@@ -13,7 +13,8 @@ func assembly() []Check {
 	return []Check{
 		{Says: "refuses to start when nobody keeps a contract", Rules: []string{"I2", "I4"}, Step: 5, Run: refusesTheFault("missing", "LabelPrinter")},
 		{Says: "refuses to start when two classes keep the same contract", Rules: []string{"I2", "I4"}, Step: 5, Run: refusesTheFault("double", "LabelPrinter", "PaperPrinter", "ScreenPrinter")},
-		{Says: "refuses to start when two classes need each other, and writes the whole circle", Rules: []string{"I2"}, Step: 5, Run: writesTheCircle},
+		{Says: "refuses to start when two classes need each other", Rules: []string{"I2"}, Step: 5, Run: refusesTheFault("circle")},
+		{Says: "writes the whole circle of the classes that need each other", Rules: []string{"I2"}, Step: 5, OfContainer: true, Run: writesTheCircle},
 	}
 }
 

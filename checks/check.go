@@ -20,6 +20,8 @@ type Check struct {
 	Rules []string
 	// Step is the step of the construction from which the core must do it.
 	Step int
+	// OfContainer is true when only a core with a container must do it: PHP and Kotlin.
+	OfContainer bool
 	// Run gives nil when the core does it.
 	Run func(context.Context, Bench) error
 }

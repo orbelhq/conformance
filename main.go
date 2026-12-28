@@ -17,13 +17,21 @@ import (
 
 const lastStep = 15
 
+// choice says which checks to do.
+type choice struct {
+	step         int
+	rule         string
+	hasContainer bool
+}
+
 func main() {
 	step := flag.Int("step", lastStep, "do the checks up to this step of the construction")
 	database := flag.String("database", "", "the address of an empty MySQL or PostgreSQL database, instead of SQLite")
 	rule := flag.String("rule", "", "do only the checks of this rule, such as H6")
+	noContainer := flag.Bool("no-container", false, "the core builds its classes in plain code, as in Go, Rust and Node.js")
 
 	flag.Usage = func() {
-		if _, err := fmt.Fprintln(flag.CommandLine.Output(), "Usage: conformance [-step 3] [-rule H6] [-database postgresql://…] <directory of the witness>"); err == nil {
+		if _, err := fmt.Fprintln(flag.CommandLine.Output(), "Usage: conformance [-step 3] [-rule H6] [-database postgresql://…] [-no-container] <directory of the witness>"); err == nil {
 			flag.PrintDefaults()
 		}
 	}
@@ -31,7 +39,8 @@ func main() {
 	flag.Parse()
 
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
-	err := conform(ctx, program.Program{Directory: flag.Arg(0), Database: *database}, choose(checks.All(), *step, *rule))
+	chosen := choice{*step, *rule, !*noContainer}.of(checks.All())
+	err := conform(ctx, program.Program{Directory: flag.Arg(0), Database: *database}, chosen)
 
 	stop()
 
@@ -57,8 +66,8 @@ func conform(ctx context.Context, witness program.Program, chosen []checks.Check
 	return report(os.Stdout, results)
 }
 
-func choose(all []checks.Check, step int, rule string) []checks.Check {
+func (c choice) of(all []checks.Check) []checks.Check {
 	return slices.DeleteFunc(all, func(check checks.Check) bool {
-		return check.Step > step || (rule != "" && !slices.Contains(check.Rules, rule))
+		return check.Step > c.step || (check.OfContainer && !c.hasContainer) || (c.rule != "" && !slices.Contains(check.Rules, c.rule))
 	})
 }

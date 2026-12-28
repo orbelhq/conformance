@@ -18,6 +18,7 @@ import (
 
 const (
 	startLimit = 20 * time.Second
+	doLimit    = time.Minute
 	pause      = 50 * time.Millisecond
 )
 
@@ -30,6 +31,12 @@ type Program struct {
 
 // Settings are the environment variables of one start. An empty value takes the setting away.
 type Settings map[string]string
+
+// Result is what a word of the program did.
+type Result struct {
+	Code int
+	Text string
+}
 
 // Serve starts the API in production, and waits until it answers.
 func (p Program) Serve(ctx context.Context, changes Settings) (*Server, error) {
@@ -47,9 +54,26 @@ func (p Program) Serve(ctx context.Context, changes Settings) (*Server, error) {
 
 // Launch starts the API and does not wait: it may refuse to start.
 func (p Program) Launch(ctx context.Context, changes Settings) (*Server, error) {
-	output := &Output{}
+	return p.launch(ctx, changes, normal(Serve))
+}
 
-	return p.launch(ctx, changes, destination{stdout: output, output: output, release: func() error { return nil }})
+// Do runs another word of the program, such as `migrate`, until it ends.
+func (p Program) Do(ctx context.Context, changes Settings, word Word) (Result, error) {
+	running, err := p.launch(ctx, changes, normal(word))
+	if err != nil {
+		return Result{}, err
+	}
+
+	code, err := running.WaitForExit(ctx, doLimit)
+
+	return Result{Code: code, Text: running.Output.Text()}, errors.Join(err, running.Kill())
+}
+
+// Copy gives the same witness in a new folder, that a check can change.
+func (p Program) Copy(folder string) (Program, error) {
+	copied := filepath.Join(folder, "witness")
+
+	return Program{Directory: copied, Database: p.Database}, os.CopyFS(copied, os.DirFS(p.Directory))
 }
 
 func (p Program) launch(ctx context.Context, changes Settings, to destination) (*Server, error) {
@@ -95,7 +119,7 @@ func (p Program) launch(ctx context.Context, changes Settings, to destination) (
 
 // command runs in a group of its own: Kill ends what it started too.
 func (p Program) command(ctx context.Context, settings Settings, to destination) *exec.Cmd {
-	command := exec.CommandContext(ctx, "./program", "serve")
+	command := to.word.command(ctx)
 	command.Dir = p.Directory
 	command.Env = environment(settings)
 	command.Stdout, command.Stderr = to.stdout, &to.output.errors

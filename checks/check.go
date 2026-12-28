@@ -8,6 +8,7 @@ import (
 	"slices"
 
 	"github.com/orbelhq/conformance/api"
+	"github.com/orbelhq/conformance/databases"
 	"github.com/orbelhq/conformance/program"
 )
 
@@ -42,6 +43,7 @@ func All() []Check {
 		logs(), logContents(), logOutputs(), tracing(),
 		starts(), jsonBodies(), values(), inputs(), addresses(), answers(), limits(), times(), stops(),
 		storage(), lists(), searches(), versions(), idempotency(), transactions(),
+		databaseStarts(), accounts(), migrations(), backups(),
 	)
 }
 
@@ -54,6 +56,18 @@ func onServer(settings program.Settings, run func(context.Context, *program.Serv
 		}
 
 		return errors.Join(run(ctx, server), server.Kill())
+	}
+}
+
+// onDatabase gives a check a database of its own, then takes it away.
+func onDatabase(recipe databases.Recipe, run func(context.Context, Bench, *databases.Database) error) func(context.Context, Bench) error {
+	return func(ctx context.Context, bench Bench) error {
+		database, err := recipe.Start(ctx)
+		if err != nil {
+			return err
+		}
+
+		return errors.Join(run(ctx, bench, database), database.Stop(ctx))
 	}
 }
 

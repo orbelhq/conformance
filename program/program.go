@@ -24,6 +24,8 @@ const (
 // Program is the witness of a core: a directory that holds an executable file named `program`.
 type Program struct {
 	Directory string
+	// Database is the address that every server shares. Without one, each server has its own SQLite file.
+	Database string
 }
 
 // Settings are the environment variables of one start. An empty value takes the setting away.
@@ -59,6 +61,10 @@ func (p Program) launch(ctx context.Context, changes Settings, to destination) (
 	settings, err := usual(ctx, folder)
 	if err != nil {
 		return nil, err
+	}
+
+	if p.Database != "" {
+		settings["DATABASE_URL"] = p.Database
 	}
 
 	maps.Copy(settings, changes)

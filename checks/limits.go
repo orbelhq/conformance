@@ -9,11 +9,7 @@ import (
 	"github.com/orbelhq/conformance/api"
 )
 
-// A megabyte is 1,000,000 bytes for some, and 1,048,576 for others. Both keep these two promises.
-const (
-	megabyte     = 1_000_000
-	overMegabyte = 1<<20 + 1
-)
+const megabyte = 1 << 20
 
 func limits() []Check {
 	return []Check{
@@ -36,7 +32,7 @@ func limitsTheBody(ctx context.Context, bench Bench) error {
 		return err
 	}
 
-	return bench.API().Post(ctx, visits, padded(aVisit(), overMegabyte)).RefusesWith(http.StatusRequestEntityTooLarge, "too_large")
+	return bench.API().Post(ctx, visits, padded(aVisit(), megabyte+1)).RefusesWith(http.StatusRequestEntityTooLarge, "too_large")
 }
 
 func letsAnAddressReceiveMore(ctx context.Context, bench Bench) error {
@@ -45,7 +41,7 @@ func letsAnAddressReceiveMore(ctx context.Context, bench Bench) error {
 		return err
 	}
 
-	return bench.API().Post(ctx, noteCounts, padded(note, 5*overMegabyte)).RefusesWith(http.StatusRequestEntityTooLarge, "too_large")
+	return bench.API().Post(ctx, noteCounts, padded(note, 5*megabyte+1)).RefusesWith(http.StatusRequestEntityTooLarge, "too_large")
 }
 
 func refusesBeforeReading(ctx context.Context, bench Bench) error {

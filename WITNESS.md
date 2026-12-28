@@ -43,7 +43,7 @@ from 1 to 50, and 1 when it is absent. The answer is:
 { "countryCode": "FR", "guests": 2, "price": { "amount": 2500, "currency": "EUR" } }
 ```
 
-`price` is the money of the core: 12.50 EUR for each guest. Two countries are refused by the domain:
+`price` is a value of the domain with two fields, in cents: 12.50 EUR for each guest. Two countries are refused by the domain:
 
 | Country | Refusal |
 | --- | --- |

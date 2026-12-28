@@ -21,6 +21,11 @@ other variables are `PATH` and `HOME`.
   `./program feature` and `./program feature preview on`. They have the same settings as `serve`.
 - Some checks give more settings: `MIGRATE_DATABASE_URL`, `DATABASE_READ_URL`, `DATABASE_CONNECTIONS`,
   `PRIVATE_SERVICES` and `LOG_HIDDEN_FIELDS`. When `program serve` creates the tables, it uses `MIGRATE_DATABASE_URL`.
+- A check adds the unique key `sender_already_waits` to the parcels. The witness has the conflict of this name.
+- The folders `faults/missing`, `faults/double` and `faults/circle` are three small witnesses that are wrong on purpose.
+  Each has its own `program`, which must refuse to start. In the first two, an action needs the contract `LabelPrinter`:
+  nobody keeps it, or both `PaperPrinter` and `ScreenPrinter` do. In the last one, `LeftHand` and `RightHand` need each
+  other.
 - Several servers run at the same time from the same directory: `program` writes nothing in it.
 
 ## Its addresses

@@ -44,7 +44,7 @@ func All() []Check {
 		starts(), jsonBodies(), values(), inputs(), addresses(), answers(), limits(), times(), stops(),
 		storage(), projectValues(), lists(), searches(), versions(), idempotency(), transactions(),
 		databaseStarts(), accounts(), migrations(), backups(),
-		isolation(), units(), connections(), pooler(), features(), slowQueries(), migrationLocks(),
+		isolation(), units(), connections(), pooler(), features(), slowQueries(), migrationLocks(), uniqueKeys(), assembly(),
 	)
 }
 

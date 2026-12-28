@@ -1,0 +1,83 @@
+package program
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"os"
+	"os/exec"
+	"syscall"
+	"time"
+)
+
+// Server is a witness that runs.
+type Server struct {
+	// Address is the host and the port of the API.
+	Address string
+	// Output is everything that the program wrote.
+	Output *Output
+
+	folder  string
+	command *exec.Cmd
+	release func() error
+	exited  chan struct{}
+	result  error
+}
+
+// Folder is where this server keeps its database. Kill deletes it.
+func (s *Server) Folder() string {
+	return s.folder
+}
+
+// AskToStop sends the order that a host sends before it takes a server away.
+func (s *Server) AskToStop() error {
+	return s.command.Process.Signal(syscall.SIGTERM)
+}
+
+// WaitForExit gives the exit code of the program, once it ended. A refusal to start is an answer, not an error.
+func (s *Server) WaitForExit(ctx context.Context, limit time.Duration) (int, error) {
+	select {
+	case <-s.exited:
+		if _, isRefusal := errors.AsType[*exec.ExitError](s.result); isRefusal {
+			return s.command.ProcessState.ExitCode(), nil
+		}
+
+		return 0, s.result
+	case <-time.After(limit):
+		return 0, fmt.Errorf("the program still runs after %s", limit)
+	case <-ctx.Done():
+		return 0, ctx.Err()
+	}
+}
+
+// Kill ends the program and everything that it started, at once.
+func (s *Server) Kill() error {
+	err := syscall.Kill(-s.command.Process.Pid, syscall.SIGKILL)
+	if errors.Is(err, syscall.ESRCH) {
+		err = nil
+	}
+
+	<-s.exited
+
+	return errors.Join(err, s.release(), os.RemoveAll(s.folder))
+}
+
+func (s *Server) waitUntilLive(ctx context.Context) error {
+	limit := time.After(startLimit)
+
+	for {
+		select {
+		case <-s.exited:
+			return fmt.Errorf("the server stopped at the start: %s", s.Output.Excerpt())
+		case <-limit:
+			return fmt.Errorf("no answer on /health/live after %s: %s", startLimit, s.Output.Excerpt())
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-time.After(pause):
+		}
+
+		if isLive(ctx, s.Address) {
+			return nil
+		}
+	}
+}

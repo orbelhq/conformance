@@ -1,0 +1,40 @@
+package checks
+
+import (
+	"encoding/json"
+	"strings"
+)
+
+// The addresses of the witness. WITNESS.md describes them.
+const (
+	visits       = "/v1/visits"
+	countries    = "/v1/countries/"
+	failures     = "/v1/failures"
+	unwritable   = "/v1/unwritable-answers"
+	pauses       = "/v1/pauses/"
+	longPauses   = "/v1/long-pauses/"
+	noteCounts   = "/v1/note-counts"
+	remarks      = "/v1/remarks"
+	unknownPlace = "/v1/nothing-here"
+)
+
+// aVisit is a right visit, with more fields when they are given, such as `"guests":2`.
+func aVisit(more ...string) string {
+	fields := append([]string{`"startsAt":"2027-01-05T10:00:00Z"`, `"phones":["+33612345678"]`}, more...)
+
+	return "{" + strings.Join(fields, ",") + "}"
+}
+
+// field writes one field of a JSON object.
+func field(name, value string) string {
+	return quoted(name) + ":" + quoted(value)
+}
+
+func quoted(text string) string {
+	written, err := json.Marshal(text)
+	if err != nil {
+		return `""`
+	}
+
+	return string(written)
+}

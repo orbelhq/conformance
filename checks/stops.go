@@ -1,0 +1,71 @@
+package checks
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"net/http"
+	"time"
+
+	"github.com/orbelhq/conformance/api"
+	"github.com/orbelhq/conformance/program"
+)
+
+const (
+	noticeTime = 5 * time.Second
+	endTime    = 25 * time.Second
+)
+
+func stops() []Check {
+	return []Check{
+		{Says: "gives 5 seconds of notice before it stops, then ends what it started", Rules: []string{"P11"}, Step: 3, Run: onServer(nil, stopsWithNotice)},
+	}
+}
+
+func stopsWithNotice(ctx context.Context, server *program.Server) error {
+	client := api.Client{Address: server.Address}
+
+	if ready := client.Get(ctx, "/health/ready"); ready.Failure() != nil || ready.Status >= http.StatusMultipleChoices {
+		return errors.Join(ready.Failure(), ready.Wrong("the status is %d before the stop", ready.Status))
+	}
+
+	if err := server.AskToStop(); err != nil {
+		return err
+	}
+
+	time.Sleep(time.Second)
+
+	if err := errors.Join(
+		client.Get(ctx, "/health/ready").Is(http.StatusServiceUnavailable),
+		client.Post(ctx, visits, aVisit()).Is(http.StatusCreated),
+	); err != nil {
+		return fmt.Errorf("one second after the order: %w", err)
+	}
+
+	// It starts during the notice, and ends after it.
+	time.Sleep(2 * time.Second)
+
+	last := client.Get(ctx, pauses+"5")
+	if err := last.Is(http.StatusOK); err != nil {
+		return fmt.Errorf("the request that was running: %w", err)
+	}
+
+	return ends(ctx, server, last)
+}
+
+func ends(ctx context.Context, server *program.Server, last api.Answer) error {
+	code, err := server.WaitForExit(ctx, noticeTime+endTime)
+	if err != nil {
+		return err
+	}
+
+	if code != 0 {
+		return fmt.Errorf("the program ended with the code %d", code)
+	}
+
+	if _, err := server.Output.Of(ctx, last.RequestID); err != nil {
+		return fmt.Errorf("the logs were not emptied: %w", err)
+	}
+
+	return nil
+}

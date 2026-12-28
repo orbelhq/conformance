@@ -13,10 +13,10 @@ func answers() []Check {
 	return []Check{
 		{Says: "gives the address of what it created", Rules: []string{"E11", "H13", "X12"}, Step: 3, Run: givesTheLocation},
 		{Says: "answers to a refusal of the business with its own code", Rules: []string{"H8"}, Step: 3, Run: answersWithTheRefusal},
-		{Says: "answers 500 to a failure, without its cause", Rules: []string{"H8", "X12"}, Step: 3, Run: hidesTheCause},
+		{Says: "answers 500 to a failure, without its cause", Rules: []string{"H8", "X12", "H25"}, Step: 3, Run: hidesTheCause},
 		{Says: "stays up after a view that JSON cannot write", Rules: []string{"H8"}, Step: 3, Run: survivesAnUnwritableView},
-		{Says: "refuses a body that is not announced as JSON", Rules: []string{"H13", "H8"}, Step: 3, Run: refusesAnotherFormat},
-		{Says: "refuses to answer in a format that it does not have", Rules: []string{"H13", "H8"}, Step: 3, Run: refusesToAnswerInAnotherFormat},
+		{Says: "refuses a body that is not announced as JSON", Rules: []string{"H13", "H8", "H25"}, Step: 3, Run: refusesAnotherFormat},
+		{Says: "refuses to answer in a format that it does not have", Rules: []string{"H13", "H8", "H25"}, Step: 3, Run: refusesToAnswerInAnotherFormat},
 		{Says: "sends the protective headers on every answer", Rules: []string{"H13"}, Step: 3, Run: sendsProtectiveHeaders},
 	}
 }
@@ -48,7 +48,7 @@ func answersWithTheRefusal(ctx context.Context, bench Bench) error {
 
 func hidesTheCause(ctx context.Context, bench Bench) error {
 	answer := bench.API().Post(ctx, failures, `{"text":"hello"}`)
-	if err := answer.Refuses(http.StatusInternalServerError); err != nil {
+	if err := answer.RefusesWith(http.StatusInternalServerError, "internal"); err != nil {
 		return err
 	}
 
@@ -62,7 +62,7 @@ func hidesTheCause(ctx context.Context, bench Bench) error {
 }
 
 func survivesAnUnwritableView(ctx context.Context, bench Bench) error {
-	if err := bench.API().Get(ctx, unwritable).Refuses(http.StatusInternalServerError); err != nil {
+	if err := bench.API().Get(ctx, unwritable).RefusesWith(http.StatusInternalServerError, "internal"); err != nil {
 		return err
 	}
 
@@ -77,7 +77,7 @@ func refusesAnotherFormat(ctx context.Context, bench Bench) error {
 	}
 
 	for _, format := range []string{"text/plain", "application/x-www-form-urlencoded", "application/jsonx", ""} {
-		if err := send(format).Refuses(http.StatusUnsupportedMediaType); err != nil {
+		if err := send(format).RefusesWith(http.StatusUnsupportedMediaType, "unsupported_media_type"); err != nil {
 			return err
 		}
 	}
@@ -93,7 +93,7 @@ func refusesToAnswerInAnotherFormat(ctx context.Context, bench Bench) error {
 	}
 
 	for _, accepted := range []string{"text/html", "application/xml", "application/json;q=0"} {
-		if err := ask(accepted).Refuses(http.StatusNotAcceptable); err != nil {
+		if err := ask(accepted).RefusesWith(http.StatusNotAcceptable, "not_acceptable"); err != nil {
 			return err
 		}
 	}

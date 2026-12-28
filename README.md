@@ -1,0 +1,41 @@
+# Orbel conformance
+
+The tests that every core of Orbel must pass: PHP, Go, Rust, Node.js and Kotlin.
+
+The rules of Orbel 4.0 promise that an API answers in the same way in the five languages. This suite checks it from the
+outside. It starts a small application, the [witness](WITNESS.md), calls it, and reads its answers and its logs. It never
+reads the code of a core.
+
+## Run it
+
+With Go, and the witness of a core on your machine:
+
+```bash
+go run . -step 3 ../php-framework/tests/Witness
+```
+
+| Option | What it does |
+| --- | --- |
+| `-step 3` | Only the checks up to this step of the construction |
+| `-rule H6` | Only the checks of this rule |
+
+It prints one line for each check, with the rules that ask for it. When a check fails, the next line says what came and
+what was expected, and the command ends with an error.
+
+## What is checked
+
+[rules/rules.txt](rules/rules.txt) lists the 232 rules that a common test must prove, each with its step. The tests of
+this repository refuse a rule of a finished step that has no check. Steps 2 and 3 are finished: the settings, the logs,
+and a request from its address to its answer.
+
+## Add a check
+
+1. Read the rule, never the code of a core. When the rule does not say what you need, ask: do not choose.
+2. Write the function in `checks/`, and name its rule and its step.
+3. Run it on a core that keeps the rule, then on the same core with the rule broken. It must fail the second time.
+
+The [shared checks](https://github.com/orbelhq/.github) and `go test ./...` must pass too.
+
+## License
+
+Orbel is open source software licensed under the [MIT license](LICENSE).

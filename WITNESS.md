@@ -17,8 +17,8 @@ other variables are `PATH` and `HOME`.
 - A server can start again on a database that already has its tables and its rows.
 - Its migrations are in the folder `migrations`. A check copies the witness and changes this folder: `program` must work
   from any place.
-- Three other words end by themselves: `./program migrate`, `./program backup backups` and
-  `./program restore backups/copy`. They have the same settings as `serve`.
+- The other words end by themselves: `./program migrate`, `./program backup backups`, `./program restore backups/copy`,
+  `./program feature` and `./program feature preview on`. They have the same settings as `serve`.
 - Some checks give more settings: `MIGRATE_DATABASE_URL`, `DATABASE_READ_URL`, `DATABASE_CONNECTIONS`,
   `PRIVATE_SERVICES` and `LOG_HIDDEN_FIELDS`. When `program serve` creates the tables, it uses `MIGRATE_DATABASE_URL`.
 - Several servers run at the same time from the same directory: `program` writes nothing in it.
@@ -36,7 +36,6 @@ Plans a visit, and answers 201 with it.
 | `startsAt` | Instant | Yes | | `invalid_date` |
 | `phones` | List of `PhoneNumber`, a text of the domain: `^\+[1-9]\d{7,14}$` | Yes | None written | `phone_number_invalid` |
 | `email` | `EmailAddress`, a text of the domain: something, `@`, then a domain with a dot | No | | `invalid_email` |
-| `reminderOn` | Day of the core | No | | `invalid_date` |
 | `note` | Text | No | 1 to 20 characters | `wrong_length` |
 | `guests` | Whole number | No, 1 | 1 to 50 | `out_of_range` |
 
@@ -96,11 +95,16 @@ Receives `text`, writes one line at the level `info`, and answers 204. The event
 `session.cookie`, `credential`, `api_key`, `private_key`, `EMAIL`, `customer.phone`, `customerPhone`, `iban`,
 `card_number`, `pin`, `otp`, `shipping.id` and `diagnosis`.
 
+### `GET /v1/previews` and `GET /v1/quotes`
+
+Both are behind the feature `preview`, and answer `{ "version": "new" }`. The second one names another action for the
+time when the feature is closed, which answers `{ "version": "old" }`.
+
 ## The parcels
 
 `Parcel` is one aggregate, stored in the database by the repository that the core gives to a project. `parcelId` is its
-identifier, a UUID version 7. An unknown parcel answers 404. Every address below answers with this view, except when a
-line says something else:
+identifier, a UUID version 7. An unknown parcel answers 404 `parcel_not_found`. Every address below answers with this
+view, except when a line says something else:
 
 ```json
 {
@@ -112,12 +116,13 @@ line says something else:
   "grams": 0,
   "status": "open",
   "insurance": { "amount": 2500, "currency": "EUR" },
+  "floor": 3,
   "lines": [{ "item": "book", "quantity": 2 }],
   "registeredAt": "2026-12-28T10:00:00.000Z"
 }
 ```
 
-`insurance` is `null` when there is none. The version of the parcel travels in the header `ETag`, as `"1"`.
+`insurance` and `floor` are `null` when there is none. The version of the parcel travels in the header `ETag`, as `"1"`.
 
 ### `POST /v1/parcels`
 
@@ -130,7 +135,11 @@ Registers a parcel, and answers 201 with it.
 | `label` | Text, searchable | Yes | 1 to 200 characters | `wrong_length` |
 | `priority` | Whole number | No, 0 | 0 to 1000 | `out_of_range` |
 | `insurance` | Value of the domain with two fields: `amount` in cents, 0 at least, and `currency`, `^[A-Z]{3}$` | No | | `invalid_money` |
+| `floor` | Value of the domain with one field, a whole number from -5 to 200 | No | | `no_such_floor` |
 | `lines` | List of a value of the domain: `item`, a text, and `quantity`, a whole number of 1 at least | No, empty | | `parcel_line_empty` |
+
+The table is named `parcels`. The core names its columns: a check reads `insurance_amount`, `insurance_currency` and
+`floor`, and writes wrong values in them.
 
 The unique tracking number is kept by the database. The action does not look for it first.
 

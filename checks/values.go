@@ -7,13 +7,12 @@ import (
 )
 
 type visitView struct {
-	ID         string   `json:"id"`
-	StartsAt   string   `json:"startsAt"`
-	Phones     []string `json:"phones"`
-	Email      string   `json:"email"`
-	ReminderOn string   `json:"reminderOn"`
-	Note       string   `json:"note"`
-	Guests     int      `json:"guests"`
+	ID       string   `json:"id"`
+	StartsAt string   `json:"startsAt"`
+	Phones   []string `json:"phones"`
+	Email    string   `json:"email"`
+	Note     string   `json:"note"`
+	Guests   int      `json:"guests"`
 }
 
 func values() []Check {
@@ -21,8 +20,6 @@ func values() []Check {
 		{Says: "gives a UUID version 7 to a new thing", Rules: []string{"H6"}, Step: 3, Run: givesAnOrderedID},
 		{Says: "shows an instant in UTC, whatever the offset it received", Rules: []string{"H6"}, Step: 3, Run: showsUTC},
 		{Says: "refuses an instant that is not one", Rules: []string{"H6", "E8"}, Step: 3, Run: refusesAWrongInstant},
-		{Says: "keeps a day as a day", Rules: []string{"H6"}, Step: 3, Run: keepsADay},
-		{Says: "refuses a day that does not exist", Rules: []string{"H6", "E8"}, Step: 3, Run: refusesAWrongDay},
 	}
 }
 
@@ -74,30 +71,5 @@ func refusesAWrongInstant(ctx context.Context, bench Bench) error {
 		body := `{"startsAt":"` + sent + `","phones":["+33612345678"]}`
 
 		return bench.API().Post(ctx, visits, body).Blames("startsAt: invalid_date")
-	})
-}
-
-func keepsADay(ctx context.Context, bench Bench) error {
-	answer := bench.API().Post(ctx, visits, aVisit(`"reminderOn":"2028-02-29"`))
-
-	var visit visitView
-	if err := answer.Read(http.StatusCreated, &visit); err != nil {
-		return err
-	}
-
-	if visit.ReminderOn != "2028-02-29" {
-		return answer.Wrong("reminderOn is %q, expected 2028-02-29", visit.ReminderOn)
-	}
-
-	return nil
-}
-
-func refusesAWrongDay(ctx context.Context, bench Bench) error {
-	return each(map[string]string{
-		"not a leap year": "2027-02-29",
-		"one digit":       "2027-1-5",
-		"instant":         "2027-01-05T08:00:00Z",
-	}, func(sent string) error {
-		return bench.API().Post(ctx, visits, aVisit(field("reminderOn", sent))).Blames("reminderOn: invalid_date")
 	})
 }

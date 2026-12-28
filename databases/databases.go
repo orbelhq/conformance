@@ -63,20 +63,34 @@ func (d *Database) start(ctx context.Context) error {
 		return err
 	}
 
-	var container struct {
-		Publishers []struct{ PublishedPort int }
-	}
-	if err := json.Unmarshal([]byte(listed), &container); err != nil {
-		return err
+	d.port, err = entrance(listed)
+
+	return err
+}
+
+// entrance gives the port of PgBouncer when there is one, or that of the database. Docker writes one JSON for each.
+func entrance(listed string) (string, error) {
+	found := ""
+
+	for line := range strings.Lines(listed) {
+		var container struct {
+			Service    string
+			Publishers []struct{ PublishedPort int }
+		}
+		if err := json.Unmarshal([]byte(line), &container); err != nil {
+			return "", err
+		}
+
+		if len(container.Publishers) > 0 && (found == "" || container.Service == pooler) {
+			found = strconv.Itoa(container.Publishers[0].PublishedPort)
+		}
 	}
 
-	if len(container.Publishers) == 0 {
-		return errors.New("docker published no port of the database")
+	if found == "" {
+		return "", errors.New("docker published no port of the database")
 	}
 
-	d.port = strconv.Itoa(container.Publishers[0].PublishedPort)
-
-	return nil
+	return found, nil
 }
 
 // Host is an address of this machine on its network, which is not a name for the machine itself such as localhost.

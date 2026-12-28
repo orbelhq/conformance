@@ -6,12 +6,10 @@ import (
 	"errors"
 	"fmt"
 	"maps"
-	"net"
 	"net/http"
 	"os"
 	"os/exec"
 	"path/filepath"
-	"strconv"
 	"syscall"
 	"time"
 )
@@ -101,6 +99,7 @@ func (p Program) launch(ctx context.Context, changes Settings, to destination) (
 
 	server := &Server{
 		Address: "127.0.0.1:" + settings["PORT"],
+		Metrics: "127.0.0.1:" + settings["METRICS_PORT"],
 		Output:  to.output,
 		folder:  folder,
 		command: command,
@@ -119,7 +118,7 @@ func (p Program) launch(ctx context.Context, changes Settings, to destination) (
 
 // command runs in a group of its own: Kill ends what it started too.
 func (p Program) command(ctx context.Context, settings Settings, to destination) *exec.Cmd {
-	command := to.word.command(ctx)
+	command := to.word(ctx)
 	command.Dir = p.Directory
 	command.Env = environment(settings)
 	command.Stdout, command.Stderr = to.stdout, &to.output.errors
@@ -161,20 +160,6 @@ func environment(settings Settings) []string {
 	}
 
 	return all
-}
-
-func freePort(ctx context.Context) (string, error) {
-	listener, err := new(net.ListenConfig).Listen(ctx, "tcp", "127.0.0.1:0")
-	if err != nil {
-		return "", err
-	}
-
-	address, isTCP := listener.Addr().(*net.TCPAddr)
-	if !isTCP {
-		return "", errors.New("the system gave no TCP port")
-	}
-
-	return strconv.Itoa(address.Port), listener.Close()
 }
 
 func isLive(ctx context.Context, address string) bool {

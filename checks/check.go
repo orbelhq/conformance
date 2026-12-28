@@ -42,9 +42,9 @@ func All() []Check {
 	return slices.Concat(
 		logs(), logContents(), hiddenFields(), logOutputs(), tracing(),
 		starts(), jsonBodies(), values(), inputs(), addresses(), answers(), limits(), times(), stops(),
-		storage(), lists(), searches(), versions(), idempotency(), transactions(),
+		storage(), projectValues(), lists(), searches(), versions(), idempotency(), transactions(),
 		databaseStarts(), accounts(), migrations(), backups(),
-		isolation(), units(), connections(),
+		isolation(), units(), connections(), pooler(), features(), slowQueries(), migrationLocks(),
 	)
 }
 

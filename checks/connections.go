@@ -36,7 +36,8 @@ func limitsItsConnections(ctx context.Context, bench Bench, database *databases.
 
 		time.Sleep(time.Second / 2)
 
-		open, err := database.Run(ctx, "SELECT count(*) FROM pg_stat_activity WHERE datname = 'app' AND pid <> pg_backend_pid();")
+		// The suite, and the watch of the container, look at the database with psql.
+		open, err := database.Run(ctx, "SELECT count(*) FROM pg_stat_activity WHERE datname = 'app' AND application_name <> 'psql';")
 		if err == nil && !slices.Contains([]string{"1", "2", "3"}, open) {
 			err = fmt.Errorf("the server has %s connections, expected 1 to 3", open)
 		}
@@ -113,7 +114,7 @@ func readsTheCopy(ctx context.Context, own project) error {
 			return err
 		}
 
-		return errors.Join(client.Get(ctx, address).Is(http.StatusOK), client.Get(ctx, address+"/copies").Refuses(http.StatusNotFound))
+		return errors.Join(client.Get(ctx, address).Is(http.StatusOK), client.Get(ctx, address+"/copies").RefusesWith(http.StatusNotFound, "parcel_not_found"))
 	})(ctx, Bench{Program: own.program})
 }
 

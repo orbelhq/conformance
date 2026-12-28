@@ -93,6 +93,16 @@ func writesAFailureOnce(ctx context.Context, bench Bench) error {
 		return err
 	}
 
+	failure, err := failureIn(lines)
+	if err != nil {
+		return err
+	}
+
+	return holdsBothCauses(failure)
+}
+
+// failureIn gives the only line that tells why a request failed.
+func failureIn(lines []program.Line) (program.Line, error) {
 	var failed []program.Line
 
 	for _, line := range lines {
@@ -102,12 +112,12 @@ func writesAFailureOnce(ctx context.Context, bench Bench) error {
 	}
 
 	if len(failed) != 1 {
-		return fmt.Errorf("%d lines tell the failure, expected 1: %v", len(failed), failed)
+		return nil, fmt.Errorf("%d lines tell the failure, expected 1: %v", len(failed), failed)
 	}
 
 	if failed[0]["level"] != "error" || failed[0]["exception.stacktrace"] == nil {
-		return fmt.Errorf("the failure is not at the level error with its stack: %v", failed[0])
+		return nil, fmt.Errorf("the failure is not at the level error with its stack: %v", failed[0])
 	}
 
-	return holdsBothCauses(failed[0])
+	return failed[0], nil
 }

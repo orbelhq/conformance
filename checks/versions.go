@@ -170,5 +170,5 @@ func removes(ctx context.Context, bench Bench) error {
 		return err
 	}
 
-	return bench.API().Get(ctx, address).Refuses(http.StatusNotFound)
+	return bench.API().Get(ctx, address).RefusesWith(http.StatusNotFound, "parcel_not_found")
 }

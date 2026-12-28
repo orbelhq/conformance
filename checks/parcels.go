@@ -20,6 +20,7 @@ type parcelView struct {
 	Grams          int        `json:"grams"`
 	Status         string     `json:"status"`
 	Insurance      *insurance `json:"insurance"`
+	Floor          *int       `json:"floor"`
 	Lines          []line     `json:"lines"`
 	RegisteredAt   string     `json:"registeredAt"`
 }

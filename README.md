@@ -24,7 +24,7 @@ what was expected, and the command ends with an error.
 
 ## What is checked
 
-[rules/rules.txt](rules/rules.txt) lists the 232 rules that a common test must prove, each with its step. The tests of
+[rules/rules.txt](rules/rules.txt) lists the 233 rules that a common test must prove, each with its step. The tests of
 this repository refuse a rule of a finished step that has no check. Steps 2 and 3 are finished: the settings, the logs,
 and a request from its address to its answer.
 

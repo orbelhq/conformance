@@ -8,7 +8,7 @@ import (
 
 func jsonBodies() []Check {
 	return []Check{
-		{Says: "refuses a body that two programs could read differently", Rules: []string{"H6"}, Step: 3, Run: refusesUnclearJSON},
+		{Says: "refuses a body that two programs could read differently", Rules: []string{"H6", "H25"}, Step: 3, Run: refusesUnclearJSON},
 		{Says: "accepts 64 levels of JSON and refuses 65", Rules: []string{"H6", "H17"}, Step: 3, Run: limitsTheDepth},
 		{Says: "answers to a JSON of 100,000 levels, and stays up", Rules: []string{"H6"}, Step: 3, Run: survivesADeepBody},
 		{Says: "refuses a name written in another case", Rules: []string{"H6", "H9"}, Step: 3, Run: refusesAnotherCase},
@@ -32,7 +32,7 @@ func refusesUnclearJSON(ctx context.Context, bench Bench) error {
 		"UTF-8 written too long":      aVisit("\"note\":\"\xc0\xaf\""),
 		"line break inside of a text": aVisit("\"note\":\"a\nb\""),
 	}, func(body string) error {
-		return bench.API().Post(ctx, visits, body).Refuses(http.StatusBadRequest)
+		return bench.API().Post(ctx, visits, body).RefusesWith(http.StatusBadRequest, "invalid_json")
 	})
 }
 
@@ -42,11 +42,11 @@ func limitsTheDepth(ctx context.Context, bench Bench) error {
 		return err
 	}
 
-	return bench.API().Post(ctx, visits, aVisit(`"note":`+nested(64))).Refuses(http.StatusBadRequest)
+	return bench.API().Post(ctx, visits, aVisit(`"note":`+nested(64))).RefusesWith(http.StatusBadRequest, "invalid_json")
 }
 
 func survivesADeepBody(ctx context.Context, bench Bench) error {
-	if err := bench.API().Post(ctx, visits, aVisit(`"note":`+nested(100_000))).Refuses(http.StatusBadRequest); err != nil {
+	if err := bench.API().Post(ctx, visits, aVisit(`"note":`+nested(100_000))).RefusesWith(http.StatusBadRequest, "invalid_json"); err != nil {
 		return err
 	}
 

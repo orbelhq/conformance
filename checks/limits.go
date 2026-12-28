@@ -17,7 +17,7 @@ const (
 
 func limits() []Check {
 	return []Check{
-		{Says: "accepts a body of 1 MB and refuses a bigger one", Rules: []string{"H17", "P5"}, Step: 3, Run: limitsTheBody},
+		{Says: "accepts a body of 1 MB and refuses a bigger one", Rules: []string{"H17", "P5", "H25"}, Step: 3, Run: limitsTheBody},
 		{Says: "lets one address receive more", Rules: []string{"P22", "H17"}, Step: 3, Run: letsAnAddressReceiveMore},
 		{Says: "refuses a body that is announced too big, before it comes", Rules: []string{"M2", "H17"}, Step: 3, Run: refusesBeforeReading},
 		{Says: "limits a text that says nothing to 10,000 characters", Rules: []string{"H17"}, Step: 3, Run: limitsAText},
@@ -36,7 +36,7 @@ func limitsTheBody(ctx context.Context, bench Bench) error {
 		return err
 	}
 
-	return bench.API().Post(ctx, visits, padded(aVisit(), overMegabyte)).Refuses(http.StatusRequestEntityTooLarge)
+	return bench.API().Post(ctx, visits, padded(aVisit(), overMegabyte)).RefusesWith(http.StatusRequestEntityTooLarge, "too_large")
 }
 
 func letsAnAddressReceiveMore(ctx context.Context, bench Bench) error {
@@ -45,7 +45,7 @@ func letsAnAddressReceiveMore(ctx context.Context, bench Bench) error {
 		return err
 	}
 
-	return bench.API().Post(ctx, noteCounts, padded(note, 5*overMegabyte)).Refuses(http.StatusRequestEntityTooLarge)
+	return bench.API().Post(ctx, noteCounts, padded(note, 5*overMegabyte)).RefusesWith(http.StatusRequestEntityTooLarge, "too_large")
 }
 
 func refusesBeforeReading(ctx context.Context, bench Bench) error {

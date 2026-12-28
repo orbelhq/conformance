@@ -40,10 +40,11 @@ func (b Bench) API() api.Client {
 // All gives every check, in the order of the construction.
 func All() []Check {
 	return slices.Concat(
-		logs(), logContents(), logOutputs(), tracing(),
+		logs(), logContents(), hiddenFields(), logOutputs(), tracing(),
 		starts(), jsonBodies(), values(), inputs(), addresses(), answers(), limits(), times(), stops(),
 		storage(), lists(), searches(), versions(), idempotency(), transactions(),
 		databaseStarts(), accounts(), migrations(), backups(),
+		isolation(), units(), connections(),
 	)
 }
 

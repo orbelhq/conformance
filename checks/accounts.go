@@ -26,8 +26,8 @@ GRANT SELECT, INSERT, UPDATE, DELETE ON app.* TO 'api'@'%';`
 
 func accounts() []Check {
 	return []Check{
-		{Says: "works on PostgreSQL with an account that cannot change a table", Rules: []string{"D16"}, Step: 4, Run: onDatabase(databases.PostgreSQL(postgreSQL), worksWithFewRights(postgreSQLAccount))},
-		{Says: "works on MySQL with an account that cannot change a table", Rules: []string{"D16"}, Step: 4, Run: onDatabase(databases.MySQL(mySQL), worksWithFewRights(mySQLAccount))},
+		{Says: "works on PostgreSQL with an account that cannot change a table", Rules: []string{"D16", "D7"}, Step: 4, Run: onDatabase(databases.PostgreSQL(postgreSQL), worksWithFewRights(postgreSQLAccount))},
+		{Says: "works on MySQL with an account that cannot change a table", Rules: []string{"D16", "D7"}, Step: 4, Run: onDatabase(databases.MySQL(mySQL), worksWithFewRights(mySQLAccount))},
 	}
 }
 

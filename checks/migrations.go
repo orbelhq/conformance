@@ -9,7 +9,7 @@ import (
 	"github.com/orbelhq/conformance/program"
 )
 
-const brokenMigration = "20990101_000000_add_shelves.sql"
+const brokenMigration = "20990102_000000_create_shelf_labels.sql"
 
 func migrations() []Check {
 	return []Check{
@@ -50,9 +50,11 @@ func startsOnItsOnlyDatabase(ctx context.Context, own project) error {
 }
 
 func repairsAMigration(ctx context.Context, own project) error {
-	first := "CREATE TABLE shelves (id VARCHAR(36) PRIMARY KEY);\n"
-
-	if err := own.write(brokenMigration, first+"CREATE TABLE shelf_labels (id VARCHAR(36) PRIMARY;\n"); err != nil {
+	err := errors.Join(
+		own.write("20990101_000000_create_shelves.sql", "CREATE TABLE shelves (id VARCHAR(36) PRIMARY KEY);\n"),
+		own.write(brokenMigration, "CREATE TABLE shelf_labels (id VARCHAR(36) PRIMARY;\n"),
+	)
+	if err != nil {
 		return err
 	}
 
@@ -60,7 +62,7 @@ func repairsAMigration(ctx context.Context, own project) error {
 		return err
 	}
 
-	if err := own.write(brokenMigration, first+"CREATE TABLE shelf_labels (id VARCHAR(36) PRIMARY KEY);\n"); err != nil {
+	if err := own.write(brokenMigration, "CREATE TABLE shelf_labels (id VARCHAR(36) PRIMARY KEY);\n"); err != nil {
 		return err
 	}
 

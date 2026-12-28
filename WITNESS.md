@@ -15,6 +15,12 @@ other variables are `PATH` and `HOME`.
 - The database is new and empty: a SQLite file for each server, or one MySQL or PostgreSQL database that all the servers
   share. `program` creates its tables before it serves. Two servers can start at the same moment on the same database.
 - A server can start again on a database that already has its tables and its rows.
+- Its migrations are in the folder `migrations`. A check copies the witness and changes this folder: `program` must work
+  from any place.
+- Three other words end by themselves: `./program migrate`, `./program backup backups` and
+  `./program restore backups/copy`. They have the same settings as `serve`.
+- Some checks give more settings: `MIGRATE_DATABASE_URL`, `DATABASE_READ_URL`, `DATABASE_CONNECTIONS`,
+  `PRIVATE_SERVICES` and `LOG_HIDDEN_FIELDS`. When `program serve` creates the tables, it uses `MIGRATE_DATABASE_URL`.
 - Several servers run at the same time from the same directory: `program` writes nothing in it.
 
 ## Its addresses
@@ -29,7 +35,7 @@ Plans a visit, and answers 201 with it.
 | --- | --- | --- | --- | --- |
 | `startsAt` | Instant | Yes | | `invalid_date` |
 | `phones` | List of `PhoneNumber`, a text of the domain: `^\+[1-9]\d{7,14}$` | Yes | None written | `phone_number_invalid` |
-| `email` | Email of the core | No | | `invalid_email` |
+| `email` | `EmailAddress`, a text of the domain: something, `@`, then a domain with a dot | No | | `invalid_email` |
 | `reminderOn` | Day of the core | No | | `invalid_date` |
 | `note` | Text | No | 1 to 20 characters | `wrong_length` |
 | `guests` | Whole number | No, 1 | 1 to 50 | `out_of_range` |
@@ -82,6 +88,13 @@ route accepts a body of 5 MB. It answers 200 with the number of characters of ea
 Receives `text`, writes it in the logs four times, and answers 204. The events are `remark.debug`, `remark.info`,
 `remark.warn` and `remark.error`, each at the level of its name, with the message `Remark written` and the field
 `remark.text`.
+
+### `POST /v1/private-remarks`
+
+Receives `text`, writes one line at the level `info`, and answers 204. The event is `remark.private`, with the message
+`Remark written`. Each of these fields holds the text: `user.password`, `client_secret`, `resetToken`, `Authorization`,
+`session.cookie`, `credential`, `api_key`, `private_key`, `EMAIL`, `customer.phone`, `customerPhone`, `iban`,
+`card_number`, `pin`, `otp`, `shipping.id` and `diagnosis`.
 
 ## The parcels
 
@@ -159,3 +172,30 @@ Each one breaks a rule on purpose. The core answers 500 to each of them, and sto
 | `POST /v1/parcels/{parcelId}/breakages` | Closes the parcel, saves it, then fails |
 | `POST /v1/parcels/{parcelId}/pairs` | Receives `otherParcelId`, adds one gram to both parcels, and saves both |
 | `GET /v1/parcels/{parcelId}/changing-reads` | A read that runs an `UPDATE` on the parcel, then answers with it |
+
+### `GET /v1/parcels/{parcelId}/copies`
+
+The same as `GET /v1/parcels/{parcelId}`, on a route that reads the copy of the database.
+
+### `GET /v1/parcel-counts` and `GET /v1/steady-parcel-counts`
+
+Receive `sender`, required, and `seconds`, from 0 to 20 and 0 when it is absent. Each one counts the parcels of this
+sender, waits, counts them again with a second statement, and answers `{ "first": 1, "second": 2 }`. The route of the
+second address asks to see one moment.
+
+### `POST /v1/parcels/{parcelId}/careful-closings`
+
+Receives `seconds`. The action reads the parcel, then counts the open parcels of its sender. When there are less than
+two, it refuses with the conflict `last_open_parcel`. Otherwise it waits, closes the parcel, saves it, and answers 204.
+Its route asks for the isolation `SERIALIZABLE`.
+
+### Short transactions and calls
+
+These four answer 204 when nothing is refused. The first and the third are outside a transaction.
+
+| Address | What the action does |
+| --- | --- |
+| `POST /v1/parcels/{parcelId}/units` | Receives `units`. `one` closes and saves the parcel in a `UnitOfWork`. `nested` does the same, then opens a second one inside. `none` closes and saves it without any |
+| `POST /v1/parcels/{parcelId}/units-inside` | Closes and saves the parcel in a `UnitOfWork`, though the action already has its transaction |
+| `POST /v1/parcels/{parcelId}/calls` | Receives `url`, and `inUnit`, false when it is absent. Calls this address with `POST`, in a `UnitOfWork` when `inUnit` is true |
+| `POST /v1/parcels/{parcelId}/calls-inside` | Receives `url`. Reads the parcel, then calls this address, though the action has its transaction |

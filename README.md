@@ -8,7 +8,7 @@ reads the code of a core.
 
 ## Run it
 
-With Go, and the witness of a core on your machine:
+With Go, Docker for the step 4, and the witness of a core on your machine:
 
 ```bash
 go run . -step 3 ../php-framework/tests/Witness
@@ -25,7 +25,7 @@ what was expected, and the command ends with an error.
 
 ## What is checked
 
-[rules/rules.txt](rules/rules.txt) lists the 233 rules that a common test must prove, each with its step. The tests of
+[rules/rules.txt](rules/rules.txt) lists the 234 rules that a common test must prove, each with its step. The tests of
 this repository refuse a rule of a finished step that has no check. Steps 2 and 3 are finished: the settings, the logs,
 and a request from its address to its answer. Step 4, the database, has a first part.
 

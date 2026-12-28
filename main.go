@@ -19,10 +19,11 @@ const lastStep = 15
 
 func main() {
 	step := flag.Int("step", lastStep, "do the checks up to this step of the construction")
+	database := flag.String("database", "", "the address of an empty MySQL or PostgreSQL database, instead of SQLite")
 	rule := flag.String("rule", "", "do only the checks of this rule, such as H6")
 
 	flag.Usage = func() {
-		if _, err := fmt.Fprintln(flag.CommandLine.Output(), "Usage: conformance [-step 3] [-rule H6] <directory of the witness>"); err == nil {
+		if _, err := fmt.Fprintln(flag.CommandLine.Output(), "Usage: conformance [-step 3] [-rule H6] [-database postgresql://…] <directory of the witness>"); err == nil {
 			flag.PrintDefaults()
 		}
 	}
@@ -30,7 +31,7 @@ func main() {
 	flag.Parse()
 
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
-	err := conform(ctx, flag.Arg(0), choose(checks.All(), *step, *rule))
+	err := conform(ctx, program.Program{Directory: flag.Arg(0), Database: *database}, choose(checks.All(), *step, *rule))
 
 	stop()
 
@@ -40,13 +41,15 @@ func main() {
 	}
 }
 
-func conform(ctx context.Context, directory string, chosen []checks.Check) error {
-	path, err := filepath.Abs(directory)
+func conform(ctx context.Context, witness program.Program, chosen []checks.Check) error {
+	path, err := filepath.Abs(witness.Directory)
 	if err != nil {
 		return err
 	}
 
-	results, err := run(ctx, program.Program{Directory: path}, chosen)
+	witness.Directory = path
+
+	results, err := run(ctx, witness, chosen)
 	if err != nil {
 		return err
 	}

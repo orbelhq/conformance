@@ -18,15 +18,16 @@ go run . -step 3 ../php-framework/tests/Witness
 | --- | --- |
 | `-step 3` | Only the checks up to this step of the construction |
 | `-rule H6` | Only the checks of this rule |
+| `-database postgresql://…` | One MySQL or PostgreSQL database for every server, instead of SQLite. It must be empty |
 
 It prints one line for each check, with the rules that ask for it. When a check fails, the next line says what came and
 what was expected, and the command ends with an error.
 
 ## What is checked
 
-[rules/rules.txt](rules/rules.txt) lists the 232 rules that a common test must prove, each with its step. The tests of
+[rules/rules.txt](rules/rules.txt) lists the 233 rules that a common test must prove, each with its step. The tests of
 this repository refuse a rule of a finished step that has no check. Steps 2 and 3 are finished: the settings, the logs,
-and a request from its address to its answer.
+and a request from its address to its answer. Step 4, the database, has a first part.
 
 ## Add a check
 

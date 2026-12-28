@@ -13,8 +13,8 @@ func addresses() []Check {
 		{Says: "reads a field from the address, and the others from the query", Rules: []string{"E2", "H6"}, Step: 3, Run: readsAddressAndQuery},
 		{Says: "refuses a field that comes from another place", Rules: []string{"E3"}, Step: 3, Run: refusesAnotherPlace},
 		{Says: "checks a value of the address with its own type", Rules: []string{"E8", "H6"}, Step: 3, Run: checksTheAddress},
-		{Says: "answers 404 to an address that nobody declared", Rules: []string{"H8"}, Step: 3, Run: answersNotFound},
-		{Says: "answers 405 with the methods of the address", Rules: []string{"H13", "H8"}, Step: 3, Run: answersNotAllowed},
+		{Says: "answers 404 to an address that nobody declared", Rules: []string{"H8", "H25"}, Step: 3, Run: answersNotFound},
+		{Says: "answers 405 with the methods of the address", Rules: []string{"H13", "H8", "H25"}, Step: 3, Run: answersNotAllowed},
 		{Says: "answers to HEAD as to GET", Rules: []string{"H13"}, Step: 3, Run: answersToHead},
 	}
 }
@@ -74,7 +74,7 @@ func answersNotFound(ctx context.Context, bench Bench) error {
 		"more than declared":  countries + "FR/cities",
 		"version not written": "/v2/visits",
 	}, func(path string) error {
-		return bench.API().Get(ctx, path).Refuses(http.StatusNotFound)
+		return bench.API().Get(ctx, path).RefusesWith(http.StatusNotFound, "route_not_found")
 	})
 }
 
@@ -84,7 +84,7 @@ func answersNotAllowed(ctx context.Context, bench Bench) error {
 		http.MethodPost: {Method: http.MethodGet, Path: visits},
 	}, func(asked api.Request) error {
 		answer := bench.API().Send(ctx, asked)
-		if err := answer.Refuses(http.StatusMethodNotAllowed); err != nil {
+		if err := answer.RefusesWith(http.StatusMethodNotAllowed, "method_not_allowed"); err != nil {
 			return err
 		}
 

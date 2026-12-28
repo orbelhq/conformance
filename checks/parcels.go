@@ -1,0 +1,109 @@
+package checks
+
+import (
+	"context"
+	"crypto/rand"
+	"errors"
+	"net/http"
+	"strings"
+	"sync"
+
+	"github.com/orbelhq/conformance/api"
+)
+
+type parcelView struct {
+	ID             string     `json:"id"`
+	TrackingNumber string     `json:"trackingNumber"`
+	Sender         string     `json:"sender"`
+	Label          string     `json:"label"`
+	Priority       int        `json:"priority"`
+	Grams          int        `json:"grams"`
+	Status         string     `json:"status"`
+	Insurance      *insurance `json:"insurance"`
+	Lines          []line     `json:"lines"`
+	RegisteredAt   string     `json:"registeredAt"`
+}
+
+type insurance struct {
+	Amount   int    `json:"amount"`
+	Currency string `json:"currency"`
+}
+
+type line struct {
+	Item     string `json:"item"`
+	Quantity int    `json:"quantity"`
+}
+
+// aParcel is a right parcel, with a number that no other one has.
+func aParcel(more ...string) string {
+	fields := append([]string{field("trackingNumber", newNumber()), field("sender", "Ada")}, more...)
+
+	return "{" + strings.Join(fields, ",") + "}"
+}
+
+func newNumber() string {
+	return rand.Text()[:10]
+}
+
+// register creates a parcel, and gives its address with it.
+func register(ctx context.Context, client api.Client, more ...string) (string, parcelView, error) {
+	var parcel parcelView
+
+	err := client.Post(ctx, parcels, aParcel(append(more, field("label", "Books"))...)).Read(http.StatusCreated, &parcel)
+
+	return parcels + "/" + parcel.ID, parcel, err
+}
+
+func readParcel(ctx context.Context, client api.Client, address string) (parcelView, error) {
+	var parcel parcelView
+
+	err := client.Get(ctx, address).Read(http.StatusOK, &parcel)
+
+	return parcel, err
+}
+
+// atOnce asks the same thing several times at the same moment.
+func atOnce(times int, ask func() api.Answer) []api.Answer {
+	answers := make([]api.Answer, times)
+
+	var all sync.WaitGroup
+
+	for number := range times {
+		all.Go(func() { answers[number] = ask() })
+	}
+
+	all.Wait()
+
+	return answers
+}
+
+// countOf says how many answers have this status, and refuses any status that is not one of the expected ones.
+func countOf(answers []api.Answer, status int, others ...int) (int, error) {
+	found := 0
+
+	var wrong error
+
+	for _, answer := range answers {
+		if answer.Is(status) == nil {
+			found++
+
+			continue
+		}
+
+		if !isOneOf(answer, others) {
+			wrong = errors.Join(wrong, answer.Failure(), answer.Wrong("the status is %d", answer.Status))
+		}
+	}
+
+	return found, wrong
+}
+
+func isOneOf(answer api.Answer, statuses []int) bool {
+	for _, status := range statuses {
+		if answer.Is(status) == nil {
+			return true
+		}
+	}
+
+	return false
+}

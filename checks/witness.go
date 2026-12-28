@@ -15,6 +15,7 @@ const (
 	longPauses   = "/v1/long-pauses/"
 	noteCounts   = "/v1/note-counts"
 	remarks      = "/v1/remarks"
+	parcels      = "/v1/parcels"
 	unknownPlace = "/v1/nothing-here"
 )
 

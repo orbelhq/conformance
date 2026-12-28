@@ -17,7 +17,7 @@ func times() []Check {
 	return []Check{
 		{Says: "cuts a caller that sends its headers for more than 5 seconds", Rules: []string{"P5"}, Step: 3, Run: cutsSlowHeaders},
 		{Says: "cuts a caller that sends its body for more than 15 seconds", Rules: []string{"P5"}, Step: 3, Run: cutsASlowBody},
-		{Says: "ends an answer that takes more than 30 seconds", Rules: []string{"P5"}, Step: 3, Run: endsASlowAnswer},
+		{Says: "ends an answer that takes more than 30 seconds", Rules: []string{"P5", "H25"}, Step: 3, Run: endsASlowAnswer},
 		{Says: "lets one address take more time", Rules: []string{"P22"}, Step: 3, Run: letsAnAddressTakeMoreTime},
 	}
 }
@@ -56,8 +56,8 @@ func endsASlowAnswer(ctx context.Context, bench Bench) error {
 		return errors.New("no end after 30 seconds")
 	}
 
-	if answer.Failure() == nil && answer.Status < http.StatusInternalServerError {
-		return answer.Wrong("the status is %d for an answer that took too long", answer.Status)
+	if err := answer.RefusesWith(http.StatusInternalServerError, "internal"); err != nil {
+		return err
 	}
 
 	return bench.API().Get(ctx, countries+"FR").Is(http.StatusOK)

@@ -13,7 +13,7 @@ func inputs() []Check {
 		{Says: "accepts both ends of a limit and refuses what is after", Rules: []string{"E8"}, Step: 3, Run: holdsBothEnds},
 		{Says: "refuses a value of another type, and never converts it", Rules: []string{"E8"}, Step: 3, Run: refusesAnotherType},
 		{Says: "asks for a field that has no usual value, and fills the others", Rules: []string{"E7", "H6"}, Step: 3, Run: asksForWhatIsRequired},
-		{Says: "refuses null for a field that can be left out", Rules: []string{"E7", "H13"}, Step: 3, Run: refusesNull},
+		{Says: "refuses null for a field that can be left out", Rules: []string{"E7", "H13", "H25"}, Step: 3, Run: refusesNull},
 		{Says: "refuses an unknown field, at any place", Rules: []string{"H9"}, Step: 3, Run: refusesAnUnknownField},
 	}
 }
@@ -115,15 +115,8 @@ func asksForWhatIsRequired(ctx context.Context, bench Bench) error {
 
 func refusesNull(ctx context.Context, bench Bench) error {
 	for _, name := range []string{"email", "note", "guests"} {
-		answer := bench.API().Post(ctx, visits, aVisit(`"`+name+`":null`))
-
-		problem, err := answer.Problem(http.StatusUnprocessableEntity)
-		if err != nil {
+		if err := bench.API().Post(ctx, visits, aVisit(`"`+name+`":null`)).Blames(name + ": wrong_type"); err != nil {
 			return err
-		}
-
-		if len(problem.Errors) != 1 || problem.Errors[0].Field != name {
-			return answer.Wrong("the fault does not name %s", name)
 		}
 	}
 

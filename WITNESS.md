@@ -12,12 +12,14 @@ other variables are `PATH` and `HOME`.
 
 - The API answers on `127.0.0.1`, on `PORT`, 20 seconds after the start at most.
 - `SIGTERM` must reach the server. A script ends with `exec`.
-- The database is a new and empty SQLite file. If the core needs tables, `program` creates them before it serves.
+- The database is new and empty: a SQLite file for each server, or one MySQL or PostgreSQL database that all the servers
+  share. `program` creates its tables before it serves. Two servers can start at the same moment on the same database.
+- A server can start again on a database that already has its tables and its rows.
 - Several servers run at the same time from the same directory: `program` writes nothing in it.
 
 ## Its addresses
 
-Everybody can call them: each route is public. Nothing is stored.
+Everybody can call them: each route is public. Only the parcels are stored.
 
 ### `POST /v1/visits`
 
@@ -43,7 +45,8 @@ from 1 to 50, and 1 when it is absent. The answer is:
 { "countryCode": "FR", "guests": 2, "price": { "amount": 2500, "currency": "EUR" } }
 ```
 
-`price` is a value of the domain with two fields, in cents: 12.50 EUR for each guest. Two countries are refused by the domain:
+`price` is a value of the domain with two fields, in cents: 12.50 EUR for each guest. Two countries are refused by the
+domain:
 
 | Country | Refusal |
 | --- | --- |
@@ -79,3 +82,80 @@ route accepts a body of 5 MB. It answers 200 with the number of characters of ea
 Receives `text`, writes it in the logs four times, and answers 204. The events are `remark.debug`, `remark.info`,
 `remark.warn` and `remark.error`, each at the level of its name, with the message `Remark written` and the field
 `remark.text`.
+
+## The parcels
+
+`Parcel` is one aggregate, stored in the database by the repository that the core gives to a project. `parcelId` is its
+identifier, a UUID version 7. An unknown parcel answers 404. Every address below answers with this view, except when a
+line says something else:
+
+```json
+{
+  "id": "01a2bebf-bad9-7eff-9eb7-f547342e8c61",
+  "trackingNumber": "AB12CD34EF",
+  "sender": "Ada",
+  "label": "Books",
+  "priority": 0,
+  "grams": 0,
+  "status": "open",
+  "insurance": { "amount": 2500, "currency": "EUR" },
+  "lines": [{ "item": "book", "quantity": 2 }],
+  "registeredAt": "2026-12-28T10:00:00.000Z"
+}
+```
+
+`insurance` is `null` when there is none. The version of the parcel travels in the header `ETag`, as `"1"`.
+
+### `POST /v1/parcels`
+
+Registers a parcel, and answers 201 with it.
+
+| Field | Type | Required | Limits | Refusal |
+| --- | --- | --- | --- | --- |
+| `trackingNumber` | Text of the domain: `^[A-Z0-9]{10}$`, unique | Yes | | `tracking_number_invalid`, or a conflict `parcel_already_registered` |
+| `sender` | Text | Yes | 1 to 40 characters | `wrong_length` |
+| `label` | Text, searchable | Yes | 1 to 200 characters | `wrong_length` |
+| `priority` | Whole number | No, 0 | 0 to 1000 | `out_of_range` |
+| `insurance` | Value of the domain with two fields: `amount` in cents, 0 at least, and `currency`, `^[A-Z]{3}$` | No | | `invalid_money` |
+| `lines` | List of a value of the domain: `item`, a text, and `quantity`, a whole number of 1 at least | No, empty | | `parcel_line_empty` |
+
+The unique tracking number is kept by the database. The action does not look for it first.
+
+### `GET /v1/parcels`
+
+Lists the parcels of one sender, page after page, with `limit` and `cursor`.
+
+| Field | Required | Values |
+| --- | --- | --- |
+| `sender` | Yes | The exact text |
+| `status` | No | `open` or `closed` |
+| `sort` | No, `-registeredAt` | `registeredAt`, `-registeredAt`, `priority`, `-priority`, `trackingNumber`, `label` |
+
+### `POST /v1/parcels/search`
+
+A search with a body: `sender`, required, then `label`, `limit` and `cursor`. `label` finds a part of the label without
+its capitals and its accents. The answer has the form of the list, sorted by label.
+
+### `GET`, `PATCH` and `DELETE /v1/parcels/{parcelId}`
+
+`PATCH` receives `label` and `priority`, both optional, with the limits above. `DELETE` answers 204. Both ask for the
+version that was read, in `If-Match`.
+
+### `POST /v1/parcels/{parcelId}/weighings`
+
+Receives `grams`, from 1 to 100,000, and `seconds`, from 0 to 20 and 0 when it is absent. The action reads the parcel,
+waits for this number of seconds, adds the grams to those of the parcel, and saves it. It answers 200.
+
+### `POST /v1/parcels/{parcelId}/closings`
+
+Closes the parcel, and answers 200. A closed parcel is refused with the conflict `parcel_already_closed`.
+
+### Three actions that are wrong
+
+Each one breaks a rule on purpose. The core answers 500 to each of them, and stores nothing.
+
+| Address | What the action does |
+| --- | --- |
+| `POST /v1/parcels/{parcelId}/breakages` | Closes the parcel, saves it, then fails |
+| `POST /v1/parcels/{parcelId}/pairs` | Receives `otherParcelId`, adds one gram to both parcels, and saves both |
+| `GET /v1/parcels/{parcelId}/changing-reads` | A read that runs an `UPDATE` on the parcel, then answers with it |

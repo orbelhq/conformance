@@ -29,7 +29,8 @@ func TestStartsAnEmptyDatabaseThatAnswers(t *testing.T) {
 		t.Error("a wrong statement gives no error")
 	}
 
-	if address := database.AddressOnHost("example.test"); !strings.HasPrefix(address, "postgresql://postgres:") || !strings.Contains(address, "@example.test:") {
+	if address := database.AddressOnHost("example.test"); !strings.HasPrefix(address, "postgresql://postgres:") ||
+		!strings.Contains(address, "@example.test:") {
 		t.Errorf("the address is %s", address)
 	}
 }

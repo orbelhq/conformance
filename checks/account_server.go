@@ -37,11 +37,17 @@ func onAccountWitness(run func(context.Context, Witness) error) func(context.Con
 }
 
 // onAccountServer gives a check its own server with accounts, on a new SQLite file.
-func onAccountServer(settings program.Settings, run func(context.Context, accountServer) error) func(context.Context, Witness) error {
+func onAccountServer(
+	settings program.Settings,
+	run func(context.Context, accountServer) error,
+) func(context.Context, Witness) error {
 	return onAccountWitness(onSQLiteProject(withAccountServer(settings, run)))
 }
 
-func withAccountServer(settings program.Settings, run func(context.Context, accountServer) error) func(context.Context, project) error {
+func withAccountServer(
+	settings program.Settings,
+	run func(context.Context, accountServer) error,
+) func(context.Context, project) error {
 	return func(ctx context.Context, own project) error {
 		own.settings["AUTH_KEY"] = authKey
 		maps.Copy(own.settings, settings)
@@ -131,14 +137,21 @@ func (s accountServer) moveEndsOneDayEarlier(ctx context.Context, database *data
 }
 
 // onPostgreSQLAccountServer gives a check a server with accounts, and the database that it uses.
-func onPostgreSQLAccountServer(run func(context.Context, accountServer, *databases.Database) error) func(context.Context, Witness) error {
-	return onAccountWitness(onDatabase(databases.PostgreSQL(postgreSQL), func(ctx context.Context, witness Witness, database *databases.Database) error {
-		return onProjectCopy(ctx, witness, func(ctx context.Context, own project) error {
-			own.settings["DATABASE_URL"] = database.Address()
+func onPostgreSQLAccountServer(
+	run func(context.Context, accountServer, *databases.Database) error,
+) func(context.Context, Witness) error {
+	return onAccountWitness(
+		onDatabase(
+			databases.PostgreSQL(postgreSQL),
+			func(ctx context.Context, witness Witness, database *databases.Database) error {
+				return onProjectCopy(ctx, witness, func(ctx context.Context, own project) error {
+					own.settings["DATABASE_URL"] = database.Address()
 
-			return withAccountServer(nil, func(ctx context.Context, server accountServer) error {
-				return run(ctx, server, database)
-			})(ctx, own)
-		})
-	}))
+					return withAccountServer(nil, func(ctx context.Context, server accountServer) error {
+						return run(ctx, server, database)
+					})(ctx, own)
+				})
+			},
+		),
+	)
 }

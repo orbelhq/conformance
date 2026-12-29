@@ -12,16 +12,20 @@ import (
 
 func storage() []Check {
 	return []Check{
-		{Says: "reads a thing again as it was stored, with its lists and its values of several fields", Rules: []string{"D6", "C27", "H4"}, Step: 4, Run: readsWhatItStored},
+		{Says: "reads a thing again as it was stored, with its lists and its values of several fields",
+			Rules: []string{"D6", "C27", "H4"}, Step: 4, Run: readsWhatItStored},
 		{Says: "answers 404 to a thing that does not exist", Rules: []string{"D6"}, Step: 4, Run: findsNothing},
-		{Says: "keeps its tables and what they hold when it starts again", Rules: []string{"L4", "D6"}, Step: 4, Run: startsAgain},
-		{Says: "prepares its tables once when two servers start together", Rules: []string{"L4"}, Step: 4, Run: startsTwoServersTogether},
+		{Says: "keeps its tables and what they hold when it starts again",
+			Rules: []string{"L4", "D6"}, Step: 4, Run: startsAgain},
+		{Says: "prepares its tables once when two servers start together",
+			Rules: []string{"L4"}, Step: 4, Run: startsTwoServersTogether},
 	}
 }
 
 func readsWhatItStored(ctx context.Context, witness Witness) error {
 	return checkEach(map[string]string{
-		"every field":    `"priority":7,"floor":-3,"insurance":{"amount":900000000000,"currency":"EUR"},"lines":[{"item":"Zoé 😀","quantity":2},{"item":"a","quantity":1}]`,
+		"every field": `"priority":7,"floor":-3,"insurance":{"amount":900000000000,"currency":"EUR"},` +
+			`"lines":[{"item":"Zoé 😀","quantity":2},{"item":"a","quantity":1}]`,
 		"no insurance":   `"lines":[{"item":"b","quantity":3}]`,
 		"nothing inside": `"priority":0`,
 	}, func(sent string) error {
@@ -46,7 +50,9 @@ func readsWhatItStored(ctx context.Context, witness Witness) error {
 }
 
 func findsNothing(ctx context.Context, witness Witness) error {
-	return witness.API().Get(ctx, parcels+"/01a2bebf-bad9-7eff-9eb7-f547342e8c61").RefusesWith(http.StatusNotFound, "parcel_not_found")
+	return witness.API().
+		Get(ctx, parcels+"/01a2bebf-bad9-7eff-9eb7-f547342e8c61").
+		RefusesWith(http.StatusNotFound, "parcel_not_found")
 }
 
 // ownDatabase is a new SQLite file, or the shared database.

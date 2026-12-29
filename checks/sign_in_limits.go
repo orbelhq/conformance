@@ -29,15 +29,22 @@ func signInLimits() []Check {
 
 	return slices.Concat(
 		[]Check{
-			{Says: "lets one address try 10 passwords on one email in 15 minutes", Rules: []string{"J5", "H22"}, Step: 6, Run: onAccountServer(behindAProxy, withMember(limitsOneEmail))},
-			{Says: "counts the 15 minutes from the first try", Rules: []string{"J5", "H22"}, Step: 6, Run: onAccountServer(behindAProxy, withMember(countsFromTheFirstTry))},
-			{Says: "counts the passwords that are tried at the same moment", Rules: []string{"J5"}, Step: 6, Run: onAccountServer(behindAProxy, withMember(countsTriesAtOnce))},
-			{Says: "lets one address try 100 passwords in 15 minutes", Rules: []string{"J5"}, Step: 6, Run: onAccountServer(behindAProxy, limitsOneAddress(100))},
-			{Says: "lets one address try SIGN_INS_PER_IP passwords in 15 minutes", Rules: []string{"J5"}, Step: 6, Run: onAccountServer(forTwelve, limitsOneAddress(12))},
-			{Says: "never says that an account exists", Rules: []string{"J5"}, Step: 6, Run: onAccountServer(behindAProxy, withMember(hidesUnknownEmails))},
+			{Says: "lets one address try 10 passwords on one email in 15 minutes",
+				Rules: []string{"J5", "H22"}, Step: 6, Run: onAccountServer(behindAProxy, withMember(limitsOneEmail))},
+			{Says: "counts the 15 minutes from the first try",
+				Rules: []string{"J5", "H22"}, Step: 6, Run: onAccountServer(behindAProxy, withMember(countsFromTheFirstTry))},
+			{Says: "counts the passwords that are tried at the same moment",
+				Rules: []string{"J5"}, Step: 6, Run: onAccountServer(behindAProxy, withMember(countsTriesAtOnce))},
+			{Says: "lets one address try 100 passwords in 15 minutes",
+				Rules: []string{"J5"}, Step: 6, Run: onAccountServer(behindAProxy, limitsOneAddress(100))},
+			{Says: "lets one address try SIGN_INS_PER_IP passwords in 15 minutes",
+				Rules: []string{"J5"}, Step: 6, Run: onAccountServer(forTwelve, limitsOneAddress(12))},
+			{Says: "never says that an account exists",
+				Rules: []string{"J5"}, Step: 6, Run: onAccountServer(behindAProxy, withMember(hidesUnknownEmails))},
 		},
 		onEachDatabaseWithAccounts(
-			Check{Says: "protects an account after 100 wrong passwords, and lets its user in from a known address", Rules: []string{"J5", "D6"}, Step: 6},
+			Check{Says: "protects an account after 100 wrong passwords, and lets its user in from a known address",
+				Rules: []string{"J5", "D6"}, Step: 6},
 			withAccountServer(behindAProxy, withMember(protectsAnAccount)),
 		),
 	)
@@ -46,7 +53,10 @@ func signInLimits() []Check {
 func limitsOneEmail(ctx context.Context, server accountServer, member user) error {
 	failures := make([]error, 0, signInsPerEmailAndAddress)
 	for range signInsPerEmailAndAddress {
-		failures = append(failures, hasWrongCredentials(server.userWithWrongPassword(memberEmail).signInFrom(ctx, oneAddress)))
+		failures = append(
+			failures,
+			hasWrongCredentials(server.userWithWrongPassword(memberEmail).signInFrom(ctx, oneAddress)),
+		)
 	}
 
 	return errors.Join(append(
@@ -58,7 +68,8 @@ func limitsOneEmail(ctx context.Context, server accountServer, member user) erro
 	)...)
 }
 
-// countsFromTheFirstTry waits before the last try: a core that begins the 15 minutes again at each try asks for all of them.
+// countsFromTheFirstTry waits before the last try: a core that begins the 15 minutes again at each try asks for all of
+// them.
 func countsFromTheFirstTry(ctx context.Context, server accountServer, member user) error {
 	const (
 		limit        = 15 * time.Minute
@@ -68,7 +79,10 @@ func countsFromTheFirstTry(ctx context.Context, server accountServer, member use
 
 	var failures []error
 	for range signInsPerEmailAndAddress {
-		failures = append(failures, hasWrongCredentials(server.userWithWrongPassword(memberEmail).signInFrom(ctx, oneAddress)))
+		failures = append(
+			failures,
+			hasWrongCredentials(server.userWithWrongPassword(memberEmail).signInFrom(ctx, oneAddress)),
+		)
 	}
 
 	time.Sleep(pause)
@@ -99,7 +113,10 @@ func countsTriesAtOnce(ctx context.Context, server accountServer, _ user) error 
 	// Too many passwords to hash at the same moment can also answer 503.
 	compared, err := countOf(answers, http.StatusUnauthorized, http.StatusTooManyRequests, http.StatusServiceUnavailable)
 	if compared == 0 || compared > signInsPerEmailAndAddress {
-		err = errors.Join(err, fmt.Errorf("%d passwords were compared, expected 1 to %d", compared, signInsPerEmailAndAddress))
+		err = errors.Join(
+			err,
+			fmt.Errorf("%d passwords were compared, expected 1 to %d", compared, signInsPerEmailAndAddress),
+		)
 	}
 
 	return err

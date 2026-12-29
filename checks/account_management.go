@@ -21,15 +21,22 @@ const (
 func accountManagement() []Check {
 	return slices.Concat(
 		[]Check{
-			{Says: "answers 401 without a session, 403 without the role, and 404 for what belongs to somebody else", Rules: []string{"J38", "H25"}, Step: 6, Run: onAccountServer(nil, withTeam(checksEachCaller))},
-			{Says: "gives and removes a role at once", Rules: []string{"J38"}, Step: 6, Run: onAccountServer(nil, withTeam(changesARole))},
-			{Says: "creates no account twice with `user create`, and gives it a role with `user add-role`", Rules: []string{"J39"}, Step: 6, Run: onAccountServer(nil, withMember(addsARole))},
-			{Says: "erases an account, whose identifier names nobody any more", Rules: []string{"J37"}, Step: 6, Run: onAccountServer(nil, withTeam(erasesAnAccount))},
-			{Says: "keeps neither the email nor the password of an erased account", Rules: []string{"J37"}, Step: 6, Run: onPostgreSQLAccountServer(keepsNothingOfAnErasedAccount)},
-			{Says: "creates an account that no password opens", Rules: []string{"J38"}, Step: 6, Run: onAccountServer(nil, withTeam(createsAnAccount))},
+			{Says: "answers 401 without a session, 403 without the role, and 404 for what belongs to somebody else",
+				Rules: []string{"J38", "H25"}, Step: 6, Run: onAccountServer(nil, withTeam(checksEachCaller))},
+			{Says: "gives and removes a role at once",
+				Rules: []string{"J38"}, Step: 6, Run: onAccountServer(nil, withTeam(changesARole))},
+			{Says: "creates no account twice with `user create`, and gives it a role with `user add-role`",
+				Rules: []string{"J39"}, Step: 6, Run: onAccountServer(nil, withMember(addsARole))},
+			{Says: "erases an account, whose identifier names nobody any more",
+				Rules: []string{"J37"}, Step: 6, Run: onAccountServer(nil, withTeam(erasesAnAccount))},
+			{Says: "keeps neither the email nor the password of an erased account",
+				Rules: []string{"J37"}, Step: 6, Run: onPostgreSQLAccountServer(keepsNothingOfAnErasedAccount)},
+			{Says: "creates an account that no password opens",
+				Rules: []string{"J38"}, Step: 6, Run: onAccountServer(nil, withTeam(createsAnAccount))},
 		},
 		onEachDatabaseWithAccounts(
-			Check{Says: "ends every session of a suspended account, and refuses it until it is resumed", Rules: []string{"J37", "D6"}, Step: 6},
+			Check{Says: "ends every session of a suspended account, and refuses it until it is resumed",
+				Rules: []string{"J37", "D6"}, Step: 6},
 			withAccountServer(nil, withTeam(suspendsAnAccount)),
 		),
 	)
@@ -87,7 +94,8 @@ func checksEachCaller(ctx context.Context, server serverWithTeam) error {
 		server.client.Post(ctx, "/v1/greetings", "").Is(http.StatusNoContent),
 		server.member.send(ctx, http.MethodGet, server.memberNote, "").Is(http.StatusOK),
 		// A role does not open what belongs to somebody else.
-		server.administrator.send(ctx, http.MethodGet, server.memberNote, "").RefusesWith(http.StatusNotFound, "note_not_found"),
+		server.administrator.send(ctx, http.MethodGet, server.memberNote, "").
+			RefusesWith(http.StatusNotFound, "note_not_found"),
 		server.client.Post(ctx, members, newMember).RefusesWith(http.StatusUnauthorized, "unauthenticated"),
 		server.member.send(ctx, http.MethodPost, members, newMember).RefusesWith(http.StatusForbidden, "forbidden"),
 		server.administrator.send(ctx, http.MethodPost, members, newMember).Is(http.StatusCreated),
@@ -99,7 +107,8 @@ func changesARole(ctx context.Context, server serverWithTeam) error {
 		server.postAboutMember(ctx, "/roles", teamRole),
 		server.member.send(ctx, http.MethodPost, members, withEmail("first@example.com")).Is(http.StatusCreated),
 		server.postAboutMember(ctx, "/role-removals", teamRole),
-		server.member.send(ctx, http.MethodPost, members, withEmail("second@example.com")).RefusesWith(http.StatusForbidden, "forbidden"),
+		server.member.send(ctx, http.MethodPost, members, withEmail("second@example.com")).
+			RefusesWith(http.StatusForbidden, "forbidden"),
 	)
 }
 
@@ -108,7 +117,8 @@ func addsARole(ctx context.Context, server accountServer, member user) error {
 		// The refusal says which command gives a role.
 		server.refuses(ctx, "add-role", program.CreateMember),
 		member.isSignedIn(ctx),
-		member.send(ctx, http.MethodPost, members, withEmail("new@example.com")).RefusesWith(http.StatusForbidden, "forbidden"),
+		member.send(ctx, http.MethodPost, members, withEmail("new@example.com")).
+			RefusesWith(http.StatusForbidden, "forbidden"),
 		server.succeeds(ctx, program.AddTeamRoleToMember),
 		member.send(ctx, http.MethodPost, members, withEmail("new@example.com")).Is(http.StatusCreated),
 	)
@@ -135,7 +145,8 @@ func erasesAnAccount(ctx context.Context, server serverWithTeam) error {
 		server.postAboutMember(ctx, "/erasures", ""),
 		server.member.isSignedOut(ctx),
 		server.member.cannotSignIn(ctx),
-		server.administrator.send(ctx, http.MethodPost, members+"/"+server.memberID+"/suspensions", "").Refuses(http.StatusNotFound),
+		server.administrator.send(ctx, http.MethodPost, members+"/"+server.memberID+"/suspensions", "").
+			Refuses(http.StatusNotFound),
 		// The email can serve again.
 		server.administrator.send(ctx, http.MethodPost, members, withEmail(memberEmail)).Is(http.StatusCreated),
 	)
@@ -176,7 +187,11 @@ func createsAnAccount(ctx context.Context, server serverWithTeam) error {
 
 	empty := user{client: server.client, email: email}.signIn(ctx)
 	if empty.Status != http.StatusUnauthorized && empty.Status != http.StatusUnprocessableEntity {
-		return errors.Join(created, again, empty.Wrong("the status is %d for an empty password, expected 401 or 422", empty.Status))
+		return errors.Join(
+			created,
+			again,
+			empty.Wrong("the status is %d for an empty password, expected 401 or 422", empty.Status),
+		)
 	}
 
 	return errors.Join(created, again, server.userWithWrongPassword(email).cannotSignIn(ctx))

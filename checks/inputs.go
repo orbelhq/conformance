@@ -11,9 +11,12 @@ func inputs() []Check {
 		{Says: "names every wrong field in one answer", Rules: []string{"E8", "H8"}, Step: 3, Run: namesEveryFault},
 		{Says: "gives the limits of a field with its fault", Rules: []string{"E8"}, Step: 3, Run: givesTheLimits},
 		{Says: "accepts both ends of a limit and refuses what is after", Rules: []string{"E8"}, Step: 3, Run: holdsBothEnds},
-		{Says: "refuses a value of another type, and never converts it", Rules: []string{"E8"}, Step: 3, Run: refusesAnotherType},
-		{Says: "asks for a field that has no usual value, and fills the others", Rules: []string{"E7", "H6"}, Step: 3, Run: asksForWhatIsRequired},
-		{Says: "refuses null for a field that can be left out", Rules: []string{"E7", "H13", "H25"}, Step: 3, Run: refusesNull},
+		{Says: "refuses a value of another type, and never converts it",
+			Rules: []string{"E8"}, Step: 3, Run: refusesAnotherType},
+		{Says: "asks for a field that has no usual value, and fills the others",
+			Rules: []string{"E7", "H6"}, Step: 3, Run: asksForWhatIsRequired},
+		{Says: "refuses null for a field that can be left out",
+			Rules: []string{"E7", "H13", "H25"}, Step: 3, Run: refusesNull},
 		{Says: "refuses an unknown field, at any place", Rules: []string{"H9"}, Step: 3, Run: refusesAnUnknownField},
 	}
 }

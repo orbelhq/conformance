@@ -13,13 +13,20 @@ import (
 
 func passwords() []Check {
 	return []Check{
-		{Says: "gives with `user create` a temporary password that only serves to choose another one", Rules: []string{"J39"}, Step: 6, Run: onAccountServer(nil, replacesATemporaryPassword)},
-		{Says: "refuses a temporary password after 7 days", Rules: []string{"J39"}, Step: 6, Run: onPostgreSQLAccountServer(refusesAnExpiredPassword)},
-		{Says: "ends every session when `user reset-password` gives a new password", Rules: []string{"J39", "J32"}, Step: 6, Run: onAccountServer(nil, withMember(resetsAPassword))},
-		{Says: "ends every session when the password changes", Rules: []string{"J3", "J32"}, Step: 6, Run: onAccountServer(nil, withMember(changesAPassword))},
-		{Says: "changes no password without the current one", Rules: []string{"J3", "J4"}, Step: 6, Run: onAccountServer(nil, withMember(asksForTheCurrentPassword))},
-		{Says: "lets a user try 10 current passwords in 15 minutes", Rules: []string{"J3", "H22"}, Step: 6, Run: onAccountServer(nil, withMember(limitsPasswordChanges))},
-		{Says: "refuses a password that is too short, too long or well known", Rules: []string{"J4"}, Step: 6, Run: onAccountServer(nil, withMember(refusesWeakPasswords))},
+		{Says: "gives with `user create` a temporary password that only serves to choose another one",
+			Rules: []string{"J39"}, Step: 6, Run: onAccountServer(nil, replacesATemporaryPassword)},
+		{Says: "refuses a temporary password after 7 days",
+			Rules: []string{"J39"}, Step: 6, Run: onPostgreSQLAccountServer(refusesAnExpiredPassword)},
+		{Says: "ends every session when `user reset-password` gives a new password",
+			Rules: []string{"J39", "J32"}, Step: 6, Run: onAccountServer(nil, withMember(resetsAPassword))},
+		{Says: "ends every session when the password changes",
+			Rules: []string{"J3", "J32"}, Step: 6, Run: onAccountServer(nil, withMember(changesAPassword))},
+		{Says: "changes no password without the current one",
+			Rules: []string{"J3", "J4"}, Step: 6, Run: onAccountServer(nil, withMember(asksForTheCurrentPassword))},
+		{Says: "lets a user try 10 current passwords in 15 minutes",
+			Rules: []string{"J3", "H22"}, Step: 6, Run: onAccountServer(nil, withMember(limitsPasswordChanges))},
+		{Says: "refuses a password that is too short, too long or well known",
+			Rules: []string{"J4"}, Step: 6, Run: onAccountServer(nil, withMember(refusesWeakPasswords))},
 	}
 }
 
@@ -67,7 +74,8 @@ func refusesAnExpiredPassword(ctx context.Context, server accountServer, databas
 		moveDays(6),
 		member.signIn(ctx).RefusesWith(http.StatusForbidden, "password_change_required"),
 		moveDays(1),
-		member.signIn(ctx, field("newPassword", chosenPassword)).RefusesWith(http.StatusForbidden, "temporary_password_expired"),
+		member.signIn(ctx, field("newPassword", chosenPassword)).
+			RefusesWith(http.StatusForbidden, "temporary_password_expired"),
 	)
 }
 
@@ -123,7 +131,10 @@ func limitsPasswordChanges(ctx context.Context, server accountServer, member use
 
 	failures := make([]error, 0, maximum)
 	for range maximum {
-		failures = append(failures, mistaken.changePassword(ctx, replacementPassword).RefusesWith(http.StatusUnprocessableEntity, "wrong_credentials"))
+		failures = append(
+			failures,
+			mistaken.changePassword(ctx, replacementPassword).RefusesWith(http.StatusUnprocessableEntity, "wrong_credentials"),
+		)
 	}
 
 	return errors.Join(append(
@@ -138,11 +149,20 @@ func refusesWeakPasswords(ctx context.Context, _ accountServer, member user) err
 	const shortest, longest = 12, 128
 
 	// The last three are in the list of the 100,000 most used passwords of the NCSC.
-	weak := []string{strings.Repeat("é", shortest-1), strings.Repeat("é", longest+1), "1q2w3e4r5t6y", "qwerty123456", "123456654321"}
+	weak := []string{
+		strings.Repeat("é", shortest-1),
+		strings.Repeat("é", longest+1),
+		"1q2w3e4r5t6y",
+		"qwerty123456",
+		"123456654321",
+	}
 
 	failures := make([]error, 0, len(weak))
 	for _, password := range weak {
-		failures = append(failures, member.changePassword(ctx, password).RefusesWith(http.StatusUnprocessableEntity, "weak_password"))
+		failures = append(
+			failures,
+			member.changePassword(ctx, password).RefusesWith(http.StatusUnprocessableEntity, "weak_password"),
+		)
 	}
 
 	for _, length := range []int{shortest, longest} {

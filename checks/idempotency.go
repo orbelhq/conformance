@@ -11,11 +11,14 @@ import (
 
 func idempotency() []Check {
 	return []Check{
-		{Says: "does once a request that comes twice with the same key", Rules: []string{"H10", "T2"}, Step: 4, Run: registersOnce},
-		{Says: "makes the second request wait for the answer of the first", Rules: []string{"H10"}, Step: 4, Run: onServer(nil, waitsForTheFirst)},
+		{Says: "does once a request that comes twice with the same key",
+			Rules: []string{"H10", "T2"}, Step: 4, Run: registersOnce},
+		{Says: "makes the second request wait for the answer of the first",
+			Rules: []string{"H10"}, Step: 4, Run: onServer(nil, waitsForTheFirst)},
 		{Says: "refuses a key that another request already used", Rules: []string{"H10"}, Step: 4, Run: refusesAUsedKey},
 		{Says: "refuses a key of less than 32 characters", Rules: []string{"H10"}, Step: 4, Run: refusesAShortKey},
-		{Says: "does not keep the key of a request that was refused, or that failed", Rules: []string{"H10", "T2"}, Step: 4, Run: forgetsARefusal},
+		{Says: "does not keep the key of a request that was refused, or that failed",
+			Rules: []string{"H10", "T2"}, Step: 4, Run: forgetsARefusal},
 	}
 }
 
@@ -90,8 +93,13 @@ func refusesAUsedKey(ctx context.Context, witness Witness) error {
 		return err
 	}
 
-	for path, body := range map[string]string{address + "/weighings": `{"grams":6}`, parcels: parcelBody(field("label", "Books"))} {
-		if err := witness.API().Send(ctx, withKey(key, path, body)).RefusesWith(http.StatusUnprocessableEntity, "idempotency_key_reused"); err != nil {
+	others := map[string]string{
+		address + "/weighings": `{"grams":6}`,
+		parcels:                parcelBody(field("label", "Books")),
+	}
+	for path, body := range others {
+		answer := witness.API().Send(ctx, withKey(key, path, body))
+		if err := answer.RefusesWith(http.StatusUnprocessableEntity, "idempotency_key_reused"); err != nil {
 			return err
 		}
 	}
@@ -112,12 +120,15 @@ func refusesAShortKey(ctx context.Context, witness Witness) error {
 		return err
 	}
 
-	isNamed := problem.Code == "idempotency_key_too_short" || (len(problem.Errors) == 1 && problem.Errors[0].Code == "idempotency_key_too_short")
+	isNamed := problem.Code == "idempotency_key_too_short" ||
+		(len(problem.Errors) == 1 && problem.Errors[0].Code == "idempotency_key_too_short")
 	if !isNamed {
 		return answer.Wrong("expected idempotency_key_too_short")
 	}
 
-	return witness.API().Send(ctx, withKey(newIdempotencyKey()[:32], address+"/weighings", `{"grams":5}`)).Is(http.StatusOK)
+	return witness.API().
+		Send(ctx, withKey(newIdempotencyKey()[:32], address+"/weighings", `{"grams":5}`)).
+		Is(http.StatusOK)
 }
 
 func forgetsARefusal(ctx context.Context, witness Witness) error {
@@ -130,9 +141,13 @@ func forgetsARefusal(ctx context.Context, witness Witness) error {
 		status     int
 		path, body string
 	}{
-		"wrong":   {http.StatusUnprocessableEntity, parcels, `{}`},
-		"refused": {http.StatusConflict, parcels, "{" + field("trackingNumber", parcel.TrackingNumber) + `,"sender":"Ada","label":"Books"}`},
-		"failed":  {http.StatusInternalServerError, address + "/breakages", ""},
+		"wrong": {http.StatusUnprocessableEntity, parcels, `{}`},
+		"refused": {
+			http.StatusConflict,
+			parcels,
+			"{" + field("trackingNumber", parcel.TrackingNumber) + `,"sender":"Ada","label":"Books"}`,
+		},
+		"failed": {http.StatusInternalServerError, address + "/breakages", ""},
 	}, func(first struct {
 		status     int
 		path, body string
@@ -143,7 +158,8 @@ func forgetsARefusal(ctx context.Context, witness Witness) error {
 			return err
 		}
 
-		if err := witness.API().Send(ctx, withKey(key, parcels, parcelBody(field("label", "Books")))).Is(http.StatusCreated); err != nil {
+		answer := witness.API().Send(ctx, withKey(key, parcels, parcelBody(field("label", "Books"))))
+		if err := answer.Is(http.StatusCreated); err != nil {
 			return fmt.Errorf("the same key, with a right request: %w", err)
 		}
 

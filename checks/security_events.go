@@ -14,9 +14,12 @@ import (
 
 func securityEvents() []Check {
 	return []Check{
-		{Says: "logs who signs in, who fails and who signs out", Rules: []string{"O12", "P9"}, Step: 6, Run: onAccountServer(nil, withMember(logsSignIns))},
-		{Says: "logs who changed an account, and which one", Rules: []string{"O12", "P9"}, Step: 6, Run: onAccountServer(nil, withTeam(logsAccountChanges))},
-		{Says: "logs the requests that it refuses", Rules: []string{"O12", "P9"}, Step: 6, Run: onAccountServer(nil, withTeam(logsRefusals))},
+		{Says: "logs who signs in, who fails and who signs out",
+			Rules: []string{"O12", "P9"}, Step: 6, Run: onAccountServer(nil, withMember(logsSignIns))},
+		{Says: "logs who changed an account, and which one",
+			Rules: []string{"O12", "P9"}, Step: 6, Run: onAccountServer(nil, withTeam(logsAccountChanges))},
+		{Says: "logs the requests that it refuses",
+			Rules: []string{"O12", "P9"}, Step: 6, Run: onAccountServer(nil, withTeam(logsRefusals))},
 	}
 }
 
@@ -79,7 +82,11 @@ func logsAccountChanges(ctx context.Context, server serverWithTeam) error {
 	return errors.Join(
 		server.logsChange(ctx, newID, securityEvent{created, "user_created", "info"}),
 		server.logsChange(ctx, server.memberID, securityEvent{manage("/roles", teamRole), "user_role_given", "info"}),
-		server.logsChange(ctx, server.memberID, securityEvent{manage("/role-removals", teamRole), "user_role_removed", "info"}),
+		server.logsChange(
+			ctx,
+			server.memberID,
+			securityEvent{manage("/role-removals", teamRole), "user_role_removed", "info"},
+		),
 		server.logsChange(ctx, server.memberID, securityEvent{manage("/suspensions", ""), "user_suspended", "info"}),
 		server.logsChange(ctx, server.memberID, securityEvent{manage("/resumptions", ""), "user_resumed", "info"}),
 		server.logsChange(ctx, server.memberID, securityEvent{manage("/erasures", ""), "user_erased", "info"}),
@@ -139,7 +146,8 @@ func logsRefusals(ctx context.Context, server serverWithTeam) error {
 	)
 }
 
-// logsNoRefusal checks that an answer 404 leaves no `authz_fail`: the core does not know that the thing is of somebody else.
+// logsNoRefusal checks that an answer 404 leaves no `authz_fail`: the core does not know that the thing is of somebody
+// else.
 func (s accountServer) logsNoRefusal(ctx context.Context, answer api.Answer) error {
 	if err := answer.Is(http.StatusNotFound); err != nil {
 		return err

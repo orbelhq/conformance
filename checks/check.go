@@ -46,21 +46,30 @@ func All() []Check {
 		starts(), jsonBodies(), values(), inputs(), addresses(), answers(), limits(), timeouts(), stops(),
 		storage(), projectValues(), lists(), searches(), parcelVersions(), idempotency(), transactions(),
 		databaseStarts(), databaseAccounts(), migrations(), backups(),
-		isolation(), shortTransactions(), connections(), replicas(), replicaOutages(), connectionPooler(), features(), slowQueries(), migrationLocks(), uniqueKeys(), dependencyInjection(),
+		isolation(), shortTransactions(), connections(), replicas(), replicaOutages(), connectionPooler(),
+		features(), slowQueries(), migrationLocks(), uniqueKeys(), dependencyInjection(),
 		rateLimits(), proxies(), origins(), outgoingCalls(),
-		accountStarts(), sessionTokens(), sessionsDuringPasswordChange(), sessionLists(), passwords(), signInLimits(), accountManagement(), securityEvents(),
+		accountStarts(), sessionTokens(), sessionsDuringPasswordChange(), sessionLists(),
+		passwords(), signInLimits(), accountManagement(), securityEvents(),
 	)
 }
 
-// onNewSQLiteServer gives a check its own server on a new SQLite file. Servers that share a database also share their limits.
-func onNewSQLiteServer(settings program.Settings, run func(context.Context, *program.Server) error) func(context.Context, Witness) error {
+// onNewSQLiteServer gives a check its own server on a new SQLite file. Servers that share a database also share their
+// limits.
+func onNewSQLiteServer(
+	settings program.Settings,
+	run func(context.Context, *program.Server) error,
+) func(context.Context, Witness) error {
 	return func(ctx context.Context, witness Witness) error {
 		return onServer(settings, run)(ctx, Witness{Program: program.Program{Directory: witness.Program.Directory}})
 	}
 }
 
 // onServer gives a check its own server, then ends it.
-func onServer(settings program.Settings, run func(context.Context, *program.Server) error) func(context.Context, Witness) error {
+func onServer(
+	settings program.Settings,
+	run func(context.Context, *program.Server) error,
+) func(context.Context, Witness) error {
 	return func(ctx context.Context, witness Witness) error {
 		server, err := witness.Program.Serve(ctx, settings)
 		if err != nil {
@@ -72,7 +81,10 @@ func onServer(settings program.Settings, run func(context.Context, *program.Serv
 }
 
 // onDatabase gives a check a database of its own, then takes it away.
-func onDatabase(configuration databases.Configuration, run func(context.Context, Witness, *databases.Database) error) func(context.Context, Witness) error {
+func onDatabase(
+	configuration databases.Configuration,
+	run func(context.Context, Witness, *databases.Database) error,
+) func(context.Context, Witness) error {
 	return func(ctx context.Context, witness Witness) error {
 		database, err := configuration.Start(ctx)
 		if err != nil {

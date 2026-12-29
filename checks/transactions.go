@@ -13,12 +13,17 @@ import (
 
 func transactions() []Check {
 	return []Check{
-		{Says: "stores nothing of an action that fails after it saved", Rules: []string{"T1", "T12"}, Step: 4, Run: storesNothingOfAFailure},
-		{Says: "refuses an action that changes two things, and stores none", Rules: []string{"C5"}, Step: 4, Run: refusesTwoThings},
+		{Says: "stores nothing of an action that fails after it saved",
+			Rules: []string{"T1", "T12"}, Step: 4, Run: storesNothingOfAFailure},
+		{Says: "refuses an action that changes two things, and stores none",
+			Rules: []string{"C5"}, Step: 4, Run: refusesTwoThings},
 		{Says: "refuses to write during a read", Rules: []string{"D2", "T1"}, Step: 4, Run: refusesToWriteInARead},
-		{Says: "ends the action of a caller that left", Rules: []string{"T6"}, Step: 4, Run: onServer(nil, finishesWithoutItsCaller)},
-		{Says: "keeps a unique thing unique when ten callers create it together", Rules: []string{"T13"}, Step: 4, Run: keepsATrackingNumberUnique},
-		{Says: "answers 503 after 5 seconds behind a lock, and still reads", Rules: []string{"T12", "T10", "H25"}, Step: 4, Run: onServer(nil, stopsWaitingForALock)},
+		{Says: "ends the action of a caller that left",
+			Rules: []string{"T6"}, Step: 4, Run: onServer(nil, finishesWithoutItsCaller)},
+		{Says: "keeps a unique thing unique when ten callers create it together",
+			Rules: []string{"T13"}, Step: 4, Run: keepsATrackingNumberUnique},
+		{Says: "answers 503 after 5 seconds behind a lock, and still reads",
+			Rules: []string{"T12", "T10", "H25"}, Step: 4, Run: onServer(nil, stopsWaitingForALock)},
 	}
 }
 
@@ -41,7 +46,8 @@ func storesNothingOfAFailure(ctx context.Context, witness Witness) error {
 		return err
 	}
 
-	if err := witness.API().Post(ctx, address+"/breakages", "").RefusesWith(http.StatusInternalServerError, "internal"); err != nil {
+	answer := witness.API().Post(ctx, address+"/breakages", "")
+	if err := answer.RefusesWith(http.StatusInternalServerError, "internal"); err != nil {
 		return err
 	}
 
@@ -59,7 +65,8 @@ func refusesTwoThings(ctx context.Context, witness Witness) error {
 		return err
 	}
 
-	if err := witness.API().Post(ctx, first+"/pairs", "{"+field("otherParcelId", other.ID)+"}").RefusesWith(http.StatusInternalServerError, "internal"); err != nil {
+	answer := witness.API().Post(ctx, first+"/pairs", "{"+field("otherParcelId", other.ID)+"}")
+	if err := answer.RefusesWith(http.StatusInternalServerError, "internal"); err != nil {
 		return err
 	}
 
@@ -72,7 +79,8 @@ func refusesToWriteInARead(ctx context.Context, witness Witness) error {
 		return err
 	}
 
-	if err := witness.API().Get(ctx, address+"/changing-reads").RefusesWith(http.StatusInternalServerError, "internal"); err != nil {
+	answer := witness.API().Get(ctx, address+"/changing-reads")
+	if err := answer.RefusesWith(http.StatusInternalServerError, "internal"); err != nil {
 		return err
 	}
 
@@ -138,7 +146,12 @@ func stopsWaitingForALock(ctx context.Context, server *program.Server) error {
 		read = errors.Join(read, fmt.Errorf("a read waited %s behind the lock", waited))
 	}
 
-	return errors.Join(read, refusesAsBusyAfterFiveSeconds(func() api.Answer { return client.Post(ctx, address+"/weighings", `{"grams":1}`) }), <-holder, hasGrams(ctx, client, address, 5))
+	return errors.Join(
+		read,
+		refusesAsBusyAfterFiveSeconds(func() api.Answer { return client.Post(ctx, address+"/weighings", `{"grams":1}`) }),
+		<-holder,
+		hasGrams(ctx, client, address, 5),
+	)
 }
 
 // refusesAsBusyAfterFiveSeconds expects a refusal after the 5 seconds that a request can wait.
@@ -146,7 +159,10 @@ func refusesAsBusyAfterFiveSeconds(ask func() api.Answer) error {
 	started := time.Now()
 
 	answer := ask()
-	if err := errors.Join(answer.RefusesWith(http.StatusServiceUnavailable, "busy"), headerContains(answer, "X-Request-Id", answer.RequestID)); err != nil {
+	if err := errors.Join(
+		answer.RefusesWith(http.StatusServiceUnavailable, "busy"),
+		headerContains(answer, "X-Request-Id", answer.RequestID),
+	); err != nil {
 		return err
 	}
 

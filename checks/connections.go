@@ -15,9 +15,13 @@ import (
 
 func connections() []Check {
 	return []Check{
-		{Says: "opens no more connections than DATABASE_CONNECTIONS says", Rules: []string{"P17"}, Step: 4, Run: onDatabase(databases.PostgreSQL(postgreSQL), limitsItsConnections)},
-		{Says: "answers 503 after 5 seconds without a free connection", Rules: []string{"P17"}, Step: 4, Run: onServer(program.Settings{"DATABASE_CONNECTIONS": "1"}, endsTheWaitForAConnection)},
-		{Says: "keeps its connections when the callers leave and the actions fail", Rules: []string{"M6"}, Step: 4, Run: onServer(program.Settings{"DATABASE_CONNECTIONS": "2"}, keepsItsConnections)},
+		{Says: "opens no more connections than DATABASE_CONNECTIONS says",
+			Rules: []string{"P17"}, Step: 4, Run: onDatabase(databases.PostgreSQL(postgreSQL), limitsItsConnections)},
+		{Says: "answers 503 after 5 seconds without a free connection",
+			Rules: []string{"P17"}, Step: 4,
+			Run: onServer(program.Settings{"DATABASE_CONNECTIONS": "1"}, endsTheWaitForAConnection)},
+		{Says: "keeps its connections when the callers leave and the actions fail",
+			Rules: []string{"M6"}, Step: 4, Run: onServer(program.Settings{"DATABASE_CONNECTIONS": "2"}, keepsItsConnections)},
 	}
 }
 
@@ -73,7 +77,10 @@ func isWithin(most int) error {
 
 // connectionsOf leaves out psql: the suite, and the watch of the container, look at the database with it.
 func connectionsOf(ctx context.Context, database *databases.Database) (int, error) {
-	open, err := database.Run(ctx, "SELECT count(*) FROM pg_stat_activity WHERE datname = 'app' AND application_name <> 'psql';")
+	open, err := database.Run(
+		ctx,
+		"SELECT count(*) FROM pg_stat_activity WHERE datname = 'app' AND application_name <> 'psql';",
+	)
 	if err != nil {
 		return 0, err
 	}
@@ -98,7 +105,11 @@ func endsTheWaitForAConnection(ctx context.Context, server *program.Server) erro
 
 	time.Sleep(time.Second)
 
-	return errors.Join(refusesAsBusyAfterFiveSeconds(func() api.Answer { return client.Get(ctx, address) }), <-holder, hasGrams(ctx, client, address, 5))
+	return errors.Join(
+		refusesAsBusyAfterFiveSeconds(func() api.Answer { return client.Get(ctx, address) }),
+		<-holder,
+		hasGrams(ctx, client, address, 5),
+	)
 }
 
 func keepsItsConnections(ctx context.Context, server *program.Server) error {
@@ -119,7 +130,8 @@ func keepsItsConnections(ctx context.Context, server *program.Server) error {
 			return left.Wrong("the answer came before the end of the action")
 		}
 
-		if err := client.Post(ctx, address+"/breakages", "").RefusesWith(http.StatusInternalServerError, "internal"); err != nil {
+		answer := client.Post(ctx, address+"/breakages", "")
+		if err := answer.RefusesWith(http.StatusInternalServerError, "internal"); err != nil {
 			return err
 		}
 	}

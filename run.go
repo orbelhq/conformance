@@ -64,7 +64,8 @@ func report(out io.Writer, results []result) error {
 			failed++
 		}
 
-		if _, err := fmt.Fprintf(out, "%s  %-14s The core %s.\n", mark, strings.Join(one.check.Rules, " "), one.check.Says); err != nil {
+		rules := strings.Join(one.check.Rules, " ")
+		if _, err := fmt.Fprintf(out, "%s  %-14s The core %s.\n", mark, rules, one.check.Says); err != nil {
 			return err
 		}
 

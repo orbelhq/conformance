@@ -19,25 +19,40 @@ const (
 
 func logContents() []Check {
 	return []Check{
-		{Says: "never writes what a caller sent in secret", Rules: []string{"O6", "P9", "X2", "P3"}, Step: 3, Run: writesNoSecret},
-		{Says: "keeps a value that looks like a log inside of its field", Rules: []string{"O8", "X2"}, Step: 3, Run: preventsLogInjection},
+		{Says: "never writes what a caller sent in secret",
+			Rules: []string{"O6", "P9", "X2", "P3"}, Step: 3, Run: writesNoSecret},
+		{Says: "keeps a value that looks like a log inside of its field",
+			Rules: []string{"O8", "X2"}, Step: 3, Run: preventsLogInjection},
 		{Says: "cuts a long value and a long line, and says it", Rules: []string{"O8"}, Step: 3, Run: cutsLongLines},
 	}
 }
 
-func writesNoSecret(ctx context.Context, witness Witness) error {
+func requestsWithSecrets() []api.Request {
 	secrets := map[string]string{
 		"Authorization": "Bearer token-zebra", "Cookie": "session=cookie-zebra",
 	}
-	sent := []api.Request{
-		{Method: http.MethodPost, Path: visits, Headers: secrets, Body: visitBody(field("email", "ada-zebra@example.com"), field("note", "note-zebra"))},
-		{Method: http.MethodPost, Path: visits, Headers: secrets, Body: visitBody(field("email", "wrong-zebra"), `"guests":0`)},
+
+	return []api.Request{
+		{
+			Method:  http.MethodPost,
+			Path:    visits,
+			Headers: secrets,
+			Body:    visitBody(field("email", "ada-zebra@example.com"), field("note", "note-zebra")),
+		},
+		{
+			Method:  http.MethodPost,
+			Path:    visits,
+			Headers: secrets,
+			Body:    visitBody(field("email", "wrong-zebra"), `"guests":0`),
+		},
 		{Method: http.MethodPost, Path: failures, Headers: secrets, Body: `{"text":"argument-zebra"}`},
 		{Method: http.MethodPost, Path: visits, Headers: secrets, Body: `{"phones":["+336zebra"`},
 		{Method: http.MethodGet, Path: countries + "FR?guests=query-zebra", Headers: secrets},
 	}
+}
 
-	for _, request := range sent {
+func writesNoSecret(ctx context.Context, witness Witness) error {
+	for _, request := range requestsWithSecrets() {
 		answer := witness.API().Send(ctx, request)
 		if answer.Failure() != nil {
 			return answer.Failure()

@@ -12,9 +12,12 @@ import (
 
 func searches() []Check {
 	return []Check{
-		{Says: "finds a text without its capitals and its accents", Rules: []string{"D9", "E12"}, Step: 4, Run: ignoresCaseAndAccents},
-		{Says: "goes on with the cursor of the body in a search", Rules: []string{"E12", "H5"}, Step: 4, Run: turnsThePagesOfASearch},
-		{Says: "refuses a filter of a search in the address", Rules: []string{"E12"}, Step: 4, Run: refusesASearchInTheAddress},
+		{Says: "finds a text without its capitals and its accents",
+			Rules: []string{"D9", "E12"}, Step: 4, Run: ignoresCaseAndAccents},
+		{Says: "goes on with the cursor of the body in a search",
+			Rules: []string{"E12", "H5"}, Step: 4, Run: turnsThePagesOfASearch},
+		{Says: "refuses a filter of a search in the address",
+			Rules: []string{"E12"}, Step: 4, Run: refusesASearchInTheAddress},
 	}
 }
 
@@ -78,7 +81,8 @@ func turnsThePagesOfASearch(ctx context.Context, witness Witness) error {
 		return errors.New("no next cursor after 2 items of 3")
 	}
 
-	if err := witness.API().Post(ctx, parcels+"/search", body+","+field("cursor", *first.NextCursor)+"}").Read(http.StatusOK, &second); err != nil {
+	answer := witness.API().Post(ctx, parcels+"/search", body+","+field("cursor", *first.NextCursor)+"}")
+	if err := answer.Read(http.StatusOK, &second); err != nil {
 		return err
 	}
 

@@ -26,8 +26,11 @@ GRANT SELECT, INSERT, UPDATE, DELETE ON app.* TO 'api'@'%';`
 
 func databaseAccounts() []Check {
 	return []Check{
-		{Says: "works on PostgreSQL with an account that cannot change a table", Rules: []string{"D16", "D7"}, Step: 4, Run: onDatabase(databases.PostgreSQL(postgreSQL), worksWithFewRights(postgreSQLAccount))},
-		{Says: "works on MySQL with an account that cannot change a table", Rules: []string{"D16", "D7"}, Step: 4, Run: onDatabase(databases.MySQL(mySQL), worksWithFewRights(mySQLAccount))},
+		{Says: "works on PostgreSQL with an account that cannot change a table",
+			Rules: []string{"D16", "D7"}, Step: 4,
+			Run: onDatabase(databases.PostgreSQL(postgreSQL), worksWithFewRights(postgreSQLAccount))},
+		{Says: "works on MySQL with an account that cannot change a table",
+			Rules: []string{"D16", "D7"}, Step: 4, Run: onDatabase(databases.MySQL(mySQL), worksWithFewRights(mySQLAccount))},
 	}
 }
 
@@ -78,7 +81,10 @@ func warnsOfTooManyRights(ctx context.Context, server *program.Server) error {
 func hasRightsWarning(server *program.Server) (bool, error) {
 	lines, err := server.Output.Lines()
 
-	return slices.ContainsFunc(lines, func(line program.Line) bool { return line["event.name"] == "database.too_many_rights" }), err
+	return slices.ContainsFunc(
+		lines,
+		func(line program.Line) bool { return line["event.name"] == "database.too_many_rights" },
+	), err
 }
 
 // storesAParcel registers a parcel, and reads it again.

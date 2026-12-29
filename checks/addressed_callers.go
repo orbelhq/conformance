@@ -119,8 +119,8 @@ func sharesRequestsPerMinute(ctx context.Context, witness Witness) error {
 	})(ctx, witness)
 }
 
-// acceptsHalfOfTheLimit asks for two callers, because the minute of one can end in the middle. A server that shares nothing
-// never accepts only 20 requests.
+// acceptsHalfOfTheLimit asks for two callers, because the minute of one can end in the middle. A server that shares
+// nothing never accepts only 20 requests.
 func acceptsHalfOfTheLimit(ctx context.Context, client api.Client) error {
 	const half = 20
 

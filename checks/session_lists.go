@@ -15,8 +15,10 @@ import (
 
 func sessionLists() []Check {
 	return []Check{
-		{Says: "shows the sessions of a user, with their device, their method and their dates", Rules: []string{"J15", "J21", "H6"}, Step: 6, Run: onAccountServer(nil, withMember(showsSessions))},
-		{Says: "ends one session of the user, and never the one of somebody else", Rules: []string{"J15"}, Step: 6, Run: onAccountServer(nil, withMember(endsOneSession))},
+		{Says: "shows the sessions of a user, with their device, their method and their dates",
+			Rules: []string{"J15", "J21", "H6"}, Step: 6, Run: onAccountServer(nil, withMember(showsSessions))},
+		{Says: "ends one session of the user, and never the one of somebody else",
+			Rules: []string{"J15"}, Step: 6, Run: onAccountServer(nil, withMember(endsOneSession))},
 	}
 }
 

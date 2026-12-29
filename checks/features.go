@@ -24,12 +24,18 @@ const (
 
 func features() []Check {
 	return []Check{
-		{Says: "hides an address whose feature nobody opened, or answers with the action that waits", Rules: []string{"E13", "E17"}, Step: 4, Run: hidesAFeature},
-		{Says: "opens every feature on the machine of a developer", Rules: []string{"E17"}, Step: 4, Run: onServer(program.Settings{"ENVIRONMENT": "local"}, opensLocally)},
-		{Says: "follows a change of a feature on every server, without a new start", Rules: []string{"E15", "E13", "L3"}, Step: 4, Run: onSQLiteProject(followsAFeature)},
-		{Says: "writes the change of a feature in the logs, and shows its state", Rules: []string{"E15"}, Step: 4, Run: onSQLiteProject(logsAFeatureChange)},
-		{Says: "refuses a feature or a state that does not exist", Rules: []string{"E15", "L7"}, Step: 4, Run: onSQLiteProject(refusesAWrongFeature)},
-		{Says: "opens a feature to a stable share of the callers, and keeps them when the share grows", Rules: []string{"E16", "E15"}, Step: 4, Run: onSQLiteProject(opensToAPercentage)},
+		{Says: "hides an address whose feature nobody opened, or answers with the action that waits",
+			Rules: []string{"E13", "E17"}, Step: 4, Run: hidesAFeature},
+		{Says: "opens every feature on the machine of a developer",
+			Rules: []string{"E17"}, Step: 4, Run: onServer(program.Settings{"ENVIRONMENT": "local"}, opensLocally)},
+		{Says: "follows a change of a feature on every server, without a new start",
+			Rules: []string{"E15", "E13", "L3"}, Step: 4, Run: onSQLiteProject(followsAFeature)},
+		{Says: "writes the change of a feature in the logs, and shows its state",
+			Rules: []string{"E15"}, Step: 4, Run: onSQLiteProject(logsAFeatureChange)},
+		{Says: "refuses a feature or a state that does not exist",
+			Rules: []string{"E15", "L7"}, Step: 4, Run: onSQLiteProject(refusesAWrongFeature)},
+		{Says: "opens a feature to a stable share of the callers, and keeps them when the share grows",
+			Rules: []string{"E16", "E15"}, Step: 4, Run: onSQLiteProject(opensToAPercentage)},
 	}
 }
 
@@ -77,7 +83,10 @@ func followsAFeature(ctx context.Context, own project) error {
 
 	return onServer(own.settings, func(ctx context.Context, first *program.Server) error {
 		return onServer(own.settings, func(ctx context.Context, second *program.Server) error {
-			clients := map[string]api.Client{"first server": {Address: first.Address}, "second server": {Address: second.Address}}
+			clients := map[string]api.Client{
+				"first server":  {Address: first.Address},
+				"second server": {Address: second.Address},
+			}
 
 			hidden := func(client api.Client) error { return isClosed(ctx, client) }
 			open := func(client api.Client) error { return isPublic(ctx, client) }
@@ -158,7 +167,12 @@ func opensToAPercentage(ctx context.Context, own project) error {
 		}
 
 		if len(ten) < 5 || len(ten) > 40 || len(twenty) <= len(ten) || len(twenty) > 70 {
-			return fmt.Errorf("%d then %d callers of %d have the feature, expected about 20 then 40", len(ten), len(twenty), callerCount)
+			return fmt.Errorf(
+				"%d then %d callers of %d have the feature, expected about 20 then 40",
+				len(ten),
+				len(twenty),
+				callerCount,
+			)
 		}
 
 		return nil

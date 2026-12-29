@@ -37,7 +37,12 @@ func NewTCPProxy(ctx context.Context, target string) (*TCPProxy, error) {
 		return nil, err
 	}
 
-	proxy := &TCPProxy{listener: listener, target: target, changed: make(chan struct{}), connections: map[net.Conn]struct{}{}}
+	proxy := &TCPProxy{
+		listener:    listener,
+		target:      target,
+		changed:     make(chan struct{}),
+		connections: map[net.Conn]struct{}{},
+	}
 
 	go proxy.accept(ctx)
 

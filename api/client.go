@@ -37,7 +37,12 @@ func (c Client) Post(ctx context.Context, path, body string) Answer {
 
 // Send asks anything. Without a header of the request, the usual one is sent: JSON, and a new X-Request-Id.
 func (c Client) Send(ctx context.Context, asked Request) Answer {
-	request, err := http.NewRequestWithContext(ctx, asked.Method, "http://"+c.Address+asked.Path, strings.NewReader(asked.Body))
+	request, err := http.NewRequestWithContext(
+		ctx,
+		asked.Method,
+		"http://"+c.Address+asked.Path,
+		strings.NewReader(asked.Body),
+	)
 	if err != nil {
 		return Answer{failure: err}
 	}

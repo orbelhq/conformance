@@ -19,13 +19,17 @@ const (
 
 func isolation() []Check {
 	return []Check{
-		{Says: "sees in a read what others stored a moment ago", Rules: []string{"T14", "T9"}, Step: 4, Run: countsTwice(parcelCounts, 1)},
-		{Says: "sees one moment in a read whose route asks for it", Rules: []string{"T14"}, Step: 4, Run: countsTwice(repeatableParcelCounts, 0)},
-		{Says: "does two writes one after the other when their route asks for it", Rules: []string{"T14", "T11"}, Step: 4, Run: keepsOneParcelOpen},
+		{Says: "sees in a read what others stored a moment ago",
+			Rules: []string{"T14", "T9"}, Step: 4, Run: countsTwice(parcelCounts, 1)},
+		{Says: "sees one moment in a read whose route asks for it",
+			Rules: []string{"T14"}, Step: 4, Run: countsTwice(repeatableParcelCounts, 0)},
+		{Says: "does two writes one after the other when their route asks for it",
+			Rules: []string{"T14", "T11"}, Step: 4, Run: keepsOneParcelOpen},
 	}
 }
 
-// countsTwice stores a parcel between two counts of the same request, and expects the second one to have this many more.
+// countsTwice stores a parcel between two counts of the same request, and expects the second one to have this many
+// more.
 func countsTwice(path string, more int) func(context.Context, Witness) error {
 	return func(ctx context.Context, witness Witness) error {
 		for range 5 {
@@ -87,7 +91,8 @@ func registerParcelOf(ctx context.Context, client api.Client, sender string) (st
 	return parcels + "/" + parcel.ID, err
 }
 
-// keepsOneParcelOpen closes the two last parcels of a sender at once. Each action first reads that the other one is open.
+// keepsOneParcelOpen closes the two last parcels of a sender at once. Each action first reads that the other one is
+// open.
 func keepsOneParcelOpen(ctx context.Context, witness Witness) error {
 	sender := randomText()
 

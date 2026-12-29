@@ -30,8 +30,10 @@ COMMIT;`
 
 func slowQueries() []Check {
 	return []Check{
-		{Says: "measures its statements, under the names of OpenTelemetry", Rules: []string{"P19"}, Step: 9, Run: measuresStatements},
-		{Says: "writes a statement of 500 ms or more in the logs, without its values, and no fast one", Rules: []string{"P19", "O6"}, Step: 4, Run: onDatabase(databases.PostgreSQL(postgreSQL), writesASlowStatement)},
+		{Says: "measures its statements, under the names of OpenTelemetry",
+			Rules: []string{"P19"}, Step: 9, Run: measuresStatements},
+		{Says: "writes a statement of 500 ms or more in the logs, without its values, and no fast one",
+			Rules: []string{"P19", "O6"}, Step: 4, Run: onDatabase(databases.PostgreSQL(postgreSQL), writesASlowStatement)},
 	}
 }
 
@@ -57,42 +59,53 @@ func measuresStatements(ctx context.Context, witness Witness) error {
 
 // writesASlowStatement makes the core wait for a parcel that another program keeps.
 func writesASlowStatement(ctx context.Context, witness Witness, database *databases.Database) error {
-	return onServer(program.Settings{"DATABASE_URL": database.Address()}, func(ctx context.Context, server *program.Server) error {
-		client := api.Client{Address: server.Address}
+	return onServer(
+		program.Settings{"DATABASE_URL": database.Address()},
+		func(ctx context.Context, server *program.Server) error {
+			client := api.Client{Address: server.Address}
 
-		created := client.Post(ctx, parcels, parcelBody(field("label", "Books")))
+			created := client.Post(ctx, parcels, parcelBody(field("label", "Books")))
 
-		var parcel parcelView
-		if err := created.Read(http.StatusCreated, &parcel); err != nil {
-			return err
-		}
-
-		quick, err := server.Output.WaitForRequestLines(ctx, created.RequestID)
-		if err != nil {
-			return err
-		}
-
-		if found := slowIn(quick); len(found) != 0 {
-			return fmt.Errorf("a fast statement is written as a slow one: %v", found)
-		}
-
-		address := parcels + "/" + parcel.ID
-		lock := tableLock{lockParcelsSQL, postgreSQLSleeps}
-
-		return lock.runWhileLocked(ctx, database, func() error {
-			answer := client.Post(ctx, address+"/weighings", `{"grams":1}`)
-			if err := answer.Is(http.StatusOK); err != nil {
+			var parcel parcelView
+			if err := created.Read(http.StatusCreated, &parcel); err != nil {
 				return err
 			}
 
-			lines, err := server.Output.WaitForRequestLines(ctx, answer.RequestID)
-			if err != nil {
+			if err := saysNothingSlow(ctx, server, created.RequestID); err != nil {
 				return err
 			}
 
-			return tellsTheStatement(slowIn(lines), parcel)
-		})
-	})(ctx, witness)
+			address := parcels + "/" + parcel.ID
+			lock := tableLock{lockParcelsSQL, postgreSQLSleeps}
+
+			return lock.runWhileLocked(ctx, database, func() error {
+				answer := client.Post(ctx, address+"/weighings", `{"grams":1}`)
+				if err := answer.Is(http.StatusOK); err != nil {
+					return err
+				}
+
+				lines, err := server.Output.WaitForRequestLines(ctx, answer.RequestID)
+				if err != nil {
+					return err
+				}
+
+				return tellsTheStatement(slowIn(lines), parcel)
+			})
+		},
+	)(ctx, witness)
+}
+
+func saysNothingSlow(ctx context.Context, server *program.Server, requestID string) error {
+	lines, err := server.Output.WaitForRequestLines(ctx, requestID)
+	if err != nil {
+		return err
+	}
+
+	if found := slowIn(lines); len(found) != 0 {
+		return fmt.Errorf("a fast statement is written as a slow one: %v", found)
+	}
+
+	return nil
 }
 
 func slowIn(lines []program.Line) []program.Line {
@@ -117,7 +130,8 @@ func tellsTheStatement(slow []program.Line, parcel parcelView) error {
 		return fmt.Errorf("duration_ms is %v, expected %s or more", line["duration_ms"], longWait)
 	}
 
-	if written := fmt.Sprint(line); strings.Contains(written, parcel.TrackingNumber) || strings.Contains(written, parcel.ID) {
+	if written := fmt.Sprint(line); strings.Contains(written, parcel.TrackingNumber) ||
+		strings.Contains(written, parcel.ID) {
 		return fmt.Errorf("the slow statement shows a value: %v", line)
 	}
 

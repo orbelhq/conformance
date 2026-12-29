@@ -13,9 +13,11 @@ const megabyte = 1 << 20
 
 func limits() []Check {
 	return []Check{
-		{Says: "accepts a body of 1 MB and refuses a bigger one", Rules: []string{"H17", "P5", "H25"}, Step: 3, Run: limitsTheBody},
+		{Says: "accepts a body of 1 MB and refuses a bigger one",
+			Rules: []string{"H17", "P5", "H25"}, Step: 3, Run: limitsTheBody},
 		{Says: "lets one address receive more", Rules: []string{"P22", "H17"}, Step: 3, Run: letsAnAddressReceiveMore},
-		{Says: "refuses a body that is announced too big, before it comes", Rules: []string{"M2", "H17"}, Step: 3, Run: refusesBeforeReading},
+		{Says: "refuses a body that is announced too big, before it comes",
+			Rules: []string{"M2", "H17"}, Step: 3, Run: refusesBeforeReading},
 		{Says: "limits a text that says nothing to 10,000 characters", Rules: []string{"H17"}, Step: 3, Run: limitsAText},
 		{Says: "limits a list that says nothing to 1,000 items", Rules: []string{"H17"}, Step: 3, Run: limitsAList},
 		{Says: "names 100 wrong fields at most", Rules: []string{"H17"}, Step: 3, Run: limitsTheFaults},
@@ -32,7 +34,9 @@ func limitsTheBody(ctx context.Context, witness Witness) error {
 		return err
 	}
 
-	return witness.API().Post(ctx, visits, padded(visitBody(), megabyte+1)).RefusesWith(http.StatusRequestEntityTooLarge, "too_large")
+	return witness.API().
+		Post(ctx, visits, padded(visitBody(), megabyte+1)).
+		RefusesWith(http.StatusRequestEntityTooLarge, "too_large")
 }
 
 func letsAnAddressReceiveMore(ctx context.Context, witness Witness) error {
@@ -41,7 +45,9 @@ func letsAnAddressReceiveMore(ctx context.Context, witness Witness) error {
 		return err
 	}
 
-	return witness.API().Post(ctx, noteCounts, padded(note, 5*megabyte+1)).RefusesWith(http.StatusRequestEntityTooLarge, "too_large")
+	return witness.API().
+		Post(ctx, noteCounts, padded(note, 5*megabyte+1)).
+		RefusesWith(http.StatusRequestEntityTooLarge, "too_large")
 }
 
 func refusesBeforeReading(ctx context.Context, witness Witness) error {
@@ -54,7 +60,10 @@ func refusesBeforeReading(ctx context.Context, witness Witness) error {
 			return err
 		}
 
-		expected := map[string]int{"POST " + visits: http.StatusRequestEntityTooLarge, "POST " + unknownPlace: http.StatusNotFound}[line]
+		expected := map[string]int{
+			"POST " + visits:       http.StatusRequestEntityTooLarge,
+			"POST " + unknownPlace: http.StatusNotFound,
+		}[line]
 		if status != expected {
 			return fmt.Errorf("the status is %d, expected %d", status, expected)
 		}

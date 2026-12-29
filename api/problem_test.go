@@ -11,7 +11,8 @@ import (
 )
 
 const rightProblem = `{"type":"about:blank","title":"Unprocessable Content","status":422,"code":"invalid_input",` +
-	`"detail":"The request is invalid.","errors":[{"field":"guests","code":"out_of_range","message":"must be between 1 and 50"}]}`
+	`"detail":"The request is invalid.","errors":[` +
+	`{"field":"guests","code":"out_of_range","message":"must be between 1 and 50"}]}`
 
 func answerWith(t *testing.T, format, body string) api.Answer {
 	t.Helper()

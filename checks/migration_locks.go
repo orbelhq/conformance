@@ -21,8 +21,11 @@ func migrationLocks() []Check {
 	onMySQL := tableLock{"START TRANSACTION; SELECT count(*) FROM parcels; SELECT SLEEP(16); COMMIT;", mySQLSleeps}
 
 	return []Check{
-		{Says: "lets the callers of PostgreSQL pass while a migration waits for a table", Rules: []string{"P20"}, Step: 4, Run: onDatabase(databases.PostgreSQL(postgreSQL), migratesABusyTable(onPostgreSQL))},
-		{Says: "lets the callers of MySQL pass while a migration waits for a table", Rules: []string{"P20"}, Step: 4, Run: onDatabase(databases.MySQL(mySQL), migratesABusyTable(onMySQL))},
+		{Says: "lets the callers of PostgreSQL pass while a migration waits for a table",
+			Rules: []string{"P20"}, Step: 4,
+			Run: onDatabase(databases.PostgreSQL(postgreSQL), migratesABusyTable(onPostgreSQL))},
+		{Says: "lets the callers of MySQL pass while a migration waits for a table",
+			Rules: []string{"P20"}, Step: 4, Run: onDatabase(databases.MySQL(mySQL), migratesABusyTable(onMySQL))},
 	}
 }
 
@@ -39,7 +42,11 @@ func migratesABusyTable(reader tableLock) func(context.Context, Witness, *databa
 					return err
 				}
 
-				return reader.runWhileLocked(ctx, database, func() error { return own.migratesWhileOthersRead(ctx, client, address) })
+				return reader.runWhileLocked(
+					ctx,
+					database,
+					func() error { return own.migratesWhileOthersRead(ctx, client, address) },
+				)
 			})(ctx, Witness{Program: own.program})
 		})
 	}

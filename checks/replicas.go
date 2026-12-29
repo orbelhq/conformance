@@ -11,10 +11,18 @@ import (
 
 func replicas() []Check {
 	return []Check{
-		{Says: "reads the replica only when the route says it", Rules: []string{"D13"}, Step: 4, Run: onSQLiteProject(withSQLiteReplica(readsFromTheReplica))},
-		{Says: "reads the main database when there is no replica", Rules: []string{"D13"}, Step: 4, Run: readsWithoutAReplica},
-		{Says: "refuses to write during a read, in the main database and in its replica", Rules: []string{"D2", "D17"}, Step: 4, Run: onSQLiteProject(withSQLiteReplica(refusesToWriteInReadsOfBothDatabases))},
-		{Says: "reads the sessions from the main database, even on the route of a replica", Rules: []string{"D17"}, Step: 6, Run: onAccountWitness(onSQLiteProject(withSQLiteReplica(withAccountServer(nil, withMember(readsTheSessionFromTheMainDatabase)))))},
+		{Says: "reads the replica only when the route says it",
+			Rules: []string{"D13"}, Step: 4, Run: onSQLiteProject(withSQLiteReplica(readsFromTheReplica))},
+		{Says: "reads the main database when there is no replica",
+			Rules: []string{"D13"}, Step: 4, Run: readsWithoutAReplica},
+		{Says: "refuses to write during a read, in the main database and in its replica",
+			Rules: []string{"D2", "D17"}, Step: 4,
+			Run: onSQLiteProject(withSQLiteReplica(refusesToWriteInReadsOfBothDatabases))},
+		{Says: "reads the sessions from the main database, even on the route of a replica",
+			Rules: []string{"D17"}, Step: 6,
+			Run: onAccountWitness(
+				onSQLiteProject(withSQLiteReplica(withAccountServer(nil, withMember(readsTheSessionFromTheMainDatabase)))),
+			)},
 	}
 }
 
@@ -59,7 +67,8 @@ func refusesToWriteInReadsOfBothDatabases(ctx context.Context, own project) erro
 	})(ctx, Witness{Program: own.program})
 }
 
-// readsTheSessionFromTheMainDatabase asks for a note that the replica does not have. It does not have the session either.
+// readsTheSessionFromTheMainDatabase asks for a note that the replica does not have. It does not have the session
+// either.
 func readsTheSessionFromTheMainDatabase(ctx context.Context, _ accountServer, member user) error {
 	note, _, err := member.createNote(ctx)
 	if err != nil {

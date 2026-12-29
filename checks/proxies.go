@@ -13,8 +13,11 @@ import (
 
 func proxies() []Check {
 	return []Check{
-		{Says: "does not believe the address that a caller gives itself, and says it once in the logs", Rules: []string{"O13", "H23"}, Step: 6, Run: onNewSQLiteServer(program.Settings{}, believesNobody)},
-		{Says: "reads the address of the caller from a declared proxy only", Rules: []string{"O13", "H23"}, Step: 6, Run: onNewSQLiteServer(program.Settings{"TRUSTED_PROXIES": "10.0.0.0/8,127.0.0.1"}, believesItsProxies)},
+		{Says: "does not believe the address that a caller gives itself, and says it once in the logs",
+			Rules: []string{"O13", "H23"}, Step: 6, Run: onNewSQLiteServer(program.Settings{}, believesNobody)},
+		{Says: "reads the address of the caller from a declared proxy only",
+			Rules: []string{"O13", "H23"}, Step: 6,
+			Run: onNewSQLiteServer(program.Settings{"TRUSTED_PROXIES": "10.0.0.0/8,127.0.0.1"}, believesItsProxies)},
 	}
 }
 
@@ -26,7 +29,8 @@ func believesNobody(ctx context.Context, server *program.Server) error {
 
 	err := refusesAfterHourlyLimit(func() api.Answer {
 		number++
-		last = addressedCaller{client, fmt.Sprintf("203.0.113.%d", number)}.send(ctx, api.Request{Method: http.MethodPost, Path: exports})
+		caller := addressedCaller{client, fmt.Sprintf("203.0.113.%d", number)}
+		last = caller.send(ctx, api.Request{Method: http.MethodPost, Path: exports})
 
 		return last
 	})

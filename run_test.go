@@ -29,8 +29,10 @@ func TestMain(m *testing.M) {
 
 func serveNothing() {
 	server := http.Server{
-		Addr:              "127.0.0.1:" + os.Getenv("PORT"),
-		Handler:           http.HandlerFunc(func(answer http.ResponseWriter, _ *http.Request) { answer.WriteHeader(http.StatusNoContent) }),
+		Addr: "127.0.0.1:" + os.Getenv("PORT"),
+		Handler: http.HandlerFunc(
+			func(answer http.ResponseWriter, _ *http.Request) { answer.WriteHeader(http.StatusNoContent) },
+		),
 		ReadHeaderTimeout: time.Minute,
 	}
 

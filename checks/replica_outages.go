@@ -16,17 +16,27 @@ import (
 func replicaOutages() []Check {
 	return slices.Concat(
 		onPostgreSQLAndMySQL(
-			Check{Says: "opens no more connections to its replica than DATABASE_CONNECTIONS says", Rules: []string{"D17", "P17"}, Step: 4},
+			Check{Says: "opens no more connections to its replica than DATABASE_CONNECTIONS says",
+				Rules: []string{"D17", "P17"}, Step: 4},
 			limitsItsConnectionsToTheReplica,
 		),
 		onPostgreSQLAndMySQL(
-			Check{Says: "answers 503 on the routes of a replica that is cut, and reads it again once it is back", Rules: []string{"D17", "H25"}, Step: 4},
+			Check{Says: "answers 503 on the routes of a replica that is cut, and reads it again once it is back",
+				Rules: []string{"D17", "H25"}, Step: 4},
 			survivesACutReplica,
 		),
-		onPostgreSQLAndMySQL(Check{Says: "starts without its replica", Rules: []string{"D17"}, Step: 4}, startsWithoutItsReplica),
-		onPostgreSQLAndMySQL(Check{Says: "goes on when its replica is frozen", Rules: []string{"D17", "P5"}, Step: 4}, survivesAFrozenReplica),
+		onPostgreSQLAndMySQL(
+			Check{Says: "starts without its replica", Rules: []string{"D17"}, Step: 4},
+			startsWithoutItsReplica,
+		),
+		onPostgreSQLAndMySQL(
+			Check{Says: "goes on when its replica is frozen", Rules: []string{"D17", "P5"}, Step: 4},
+			survivesAFrozenReplica,
+		),
 		[]Check{
-			{Says: "refuses to start with a replica of another kind of database", Rules: []string{"D17"}, Step: 4, Run: onProjectWithDatabase(databases.PostgreSQL(postgreSQL), refusesAReplicaOfAnotherEngine)},
+			{Says: "refuses to start with a replica of another kind of database",
+				Rules: []string{"D17"}, Step: 4,
+				Run: onProjectWithDatabase(databases.PostgreSQL(postgreSQL), refusesAReplicaOfAnotherEngine)},
 		},
 	)
 }
@@ -161,7 +171,10 @@ func survivesAFrozenReplica(ctx context.Context, own projectWithReplica) error {
 		for range 10 {
 			time.Sleep(time.Second / 2)
 
-			failures = append(failures, finishesWithin(connectionWaitTimeout, func() error { return readsAndWrites(ctx, client, address) }))
+			failures = append(
+				failures,
+				finishesWithin(connectionWaitTimeout, func() error { return readsAndWrites(ctx, client, address) }),
+			)
 		}
 
 		return errors.Join(append(failures, <-refused, own.recovers(ctx, client, address))...)
@@ -173,7 +186,10 @@ func finishesWithin(limit time.Duration, run func() error) error {
 
 	err := run()
 	if spent := time.Since(started); spent > limit {
-		return errors.Join(err, fmt.Errorf("the answers took %s with a frozen replica, expected %s at most", spent.Round(time.Millisecond), limit))
+		return errors.Join(
+			err,
+			fmt.Errorf("the answers took %s with a frozen replica, expected %s at most", spent.Round(time.Millisecond), limit),
+		)
 	}
 
 	return err
@@ -190,10 +206,14 @@ func refusesAReplicaOfAnotherEngine(ctx context.Context, own project) error {
 		return err
 	}
 
-	return startRefusal{own.settings, []string{"DATABASE_READ_URL", "DATABASE_URL"}}.check(ctx, Witness{Program: own.program})
+	return startRefusal{
+		own.settings,
+		[]string{"DATABASE_READ_URL", "DATABASE_URL"},
+	}.check(ctx, Witness{Program: own.program})
 }
 
-// limitsItsConnectionsToTheReplica freezes the replica: each connection that the server opens stays there to be counted.
+// limitsItsConnectionsToTheReplica freezes the replica: each connection that the server opens stays there to be
+// counted.
 func limitsItsConnectionsToTheReplica(ctx context.Context, own projectWithReplica) error {
 	own.settings["DATABASE_CONNECTIONS"] = "3"
 

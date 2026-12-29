@@ -50,7 +50,8 @@ func randomText() string {
 func register(ctx context.Context, client api.Client, more ...string) (string, parcelView, error) {
 	var parcel parcelView
 
-	err := client.Post(ctx, parcels, parcelBody(append(more, field("label", "Books"))...)).Read(http.StatusCreated, &parcel)
+	err := client.Post(ctx, parcels, parcelBody(append(more, field("label", "Books"))...)).
+		Read(http.StatusCreated, &parcel)
 
 	return parcels + "/" + parcel.ID, parcel, err
 }

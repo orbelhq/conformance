@@ -25,7 +25,12 @@ type project struct {
 func onFile(run func(context.Context, project) error) func(context.Context, Bench) error {
 	return func(ctx context.Context, bench Bench) error {
 		return onCopy(ctx, bench, func(ctx context.Context, own project) error {
-			own.settings["DATABASE_URL"] = "sqlite:" + filepath.Join(own.program.Directory, databaseFile)
+			address, err := program.EmptySQLite(own.program.Directory, databaseFile)
+			if err != nil {
+				return err
+			}
+
+			own.settings["DATABASE_URL"] = address
 
 			return run(ctx, own)
 		})

@@ -126,7 +126,11 @@ func keepsItsConnections(ctx context.Context, server *program.Server) error {
 // readsTheCopy uses a second empty database as the copy: it never has what the main one stored.
 func readsTheCopy(ctx context.Context, own project) error {
 	main := own.settings["DATABASE_URL"]
-	copied := main + "-copy"
+
+	copied, err := program.EmptySQLite(own.program.Directory, "copy.db")
+	if err != nil {
+		return err
+	}
 
 	own.settings["DATABASE_URL"] = copied
 	if err := own.does(ctx, program.Migrate); err != nil {

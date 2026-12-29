@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"net/http"
-	"path/filepath"
 	"reflect"
 
 	"github.com/orbelhq/conformance/api"
@@ -51,16 +50,21 @@ func findsNothing(ctx context.Context, bench Bench) error {
 }
 
 // ownDatabase is a new SQLite file, or the shared database.
-func ownDatabase(bench Bench) program.Settings {
+func ownDatabase(bench Bench) (program.Settings, error) {
 	if bench.Program.Database != "" {
-		return nil
+		return program.Settings{}, nil
 	}
 
-	return program.Settings{"DATABASE_URL": "sqlite:" + filepath.Join(bench.Server.Folder(), newNumber()+".db")}
+	address, err := program.EmptySQLite(bench.Server.Folder(), newNumber()+".db")
+
+	return program.Settings{"DATABASE_URL": address}, err
 }
 
 func startsAgain(ctx context.Context, bench Bench) error {
-	settings := ownDatabase(bench)
+	settings, err := ownDatabase(bench)
+	if err != nil {
+		return err
+	}
 
 	var address string
 
@@ -80,7 +84,10 @@ func startsAgain(ctx context.Context, bench Bench) error {
 }
 
 func startsTwice(ctx context.Context, bench Bench) error {
-	settings := ownDatabase(bench)
+	settings, err := ownDatabase(bench)
+	if err != nil {
+		return err
+	}
 	ends := make(chan error, 2)
 
 	for range cap(ends) {

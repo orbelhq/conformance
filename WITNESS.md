@@ -12,8 +12,9 @@ other variables are `PATH` and `HOME`.
 
 - The API answers on `127.0.0.1`, on `PORT`, 20 seconds after the start at most.
 - `SIGTERM` must reach the server. A script ends with `exec`.
-- The database is new and empty: a SQLite file for each server, or one MySQL or PostgreSQL database that all the servers
-  share. `program` creates its tables before it serves. Two servers can start at the same moment on the same database.
+- The database exists, new and empty: a SQLite file for each server, or one MySQL or PostgreSQL database that all the
+  servers share. `program` creates its tables before it serves. Two servers can start at the same moment on the same
+  database.
 - A server can start again on a database that already has its tables and its rows.
 - Its migrations are in the folder `migrations`. A check copies the witness and changes this folder: `program` must work
   from any place.

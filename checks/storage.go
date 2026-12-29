@@ -15,9 +15,9 @@ func storage() []Check {
 		{Says: "reads a thing again as it was stored, with its lists and its values of several fields",
 			Rules: []string{"D6", "C27", "H4"}, Step: 4, Run: readsWhatItStored},
 		{Says: "answers 404 to a thing that does not exist", Rules: []string{"D6"}, Step: 4, Run: findsNothing},
-		{Says: "keeps its tables and what they hold when it starts again",
+		{Says: "keeps its tables and what they hold when it migrates and starts again",
 			Rules: []string{"L4", "D6"}, Step: 4, Run: startsAgain},
-		{Says: "prepares its tables once when two servers start together",
+		{Says: "creates its tables once when two servers migrate and start together",
 			Rules: []string{"L4"}, Step: 4, Run: startsTwoServersTogether},
 	}
 }

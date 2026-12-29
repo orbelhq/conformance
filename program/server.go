@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"net/http"
 	"os"
 	"os/exec"
 	"syscall"
@@ -52,8 +53,12 @@ func (s *Server) WaitForExit(ctx context.Context, limit time.Duration) (int, err
 	}
 }
 
-// Kill ends the program and everything that it started, at once.
+// Kill ends the program and everything that it started, at once, then deletes its folder.
 func (s *Server) Kill() error {
+	return errors.Join(s.kill(), os.RemoveAll(s.folder))
+}
+
+func (s *Server) kill() error {
 	err := syscall.Kill(-s.command.Process.Pid, syscall.SIGKILL)
 	if errors.Is(err, syscall.ESRCH) {
 		err = nil
@@ -61,7 +66,7 @@ func (s *Server) Kill() error {
 
 	<-s.exited
 
-	return errors.Join(err, s.release(), os.RemoveAll(s.folder))
+	return errors.Join(err, s.release())
 }
 
 func (s *Server) waitUntilLive(ctx context.Context) error {
@@ -82,4 +87,18 @@ func (s *Server) waitUntilLive(ctx context.Context) error {
 			return nil
 		}
 	}
+}
+
+func isLive(ctx context.Context, address string) bool {
+	request, err := http.NewRequestWithContext(ctx, http.MethodGet, "http://"+address+"/health/live", http.NoBody)
+	if err != nil {
+		return false
+	}
+
+	answer, err := http.DefaultClient.Do(request)
+	if err != nil {
+		return false
+	}
+
+	return answer.Body.Close() == nil && answer.StatusCode < http.StatusMultipleChoices
 }

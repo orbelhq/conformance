@@ -1,0 +1,107 @@
+package checks
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"net/http"
+	"net/url"
+	"time"
+
+	"github.com/orbelhq/conformance/api"
+	"github.com/orbelhq/conformance/databases"
+	"github.com/orbelhq/conformance/program"
+)
+
+func silentDatabases() []Check {
+	start := func(change func(*databases.TCPProxy)) func(context.Context, Witness, *databases.Database) error {
+		return func(ctx context.Context, witness Witness, database *databases.Database) error {
+			return startsBeforeItsDatabase(ctx, witness, database, change)
+		}
+	}
+	cut, frozen := start((*databases.TCPProxy).Cut), start((*databases.TCPProxy).Freeze)
+	rules := []string{"Y2", "P10", "P17"}
+
+	return []Check{
+		{Says: "starts before its PostgreSQL, and is ready once it answers",
+			Rules: rules, Step: 6, Run: onDatabase(databases.PostgreSQL(postgreSQL), cut)},
+		{Says: "starts before its MySQL, and is ready once it answers",
+			Rules: rules, Step: 6, Run: onDatabase(databases.MySQL(mySQL), cut)},
+		{Says: "starts with a PostgreSQL that is frozen, and is ready once it answers",
+			Rules: rules, Step: 6, Run: onDatabase(databases.PostgreSQL(postgreSQL), frozen)},
+		{Says: "starts with a MySQL that is frozen, and is ready once it answers",
+			Rules: rules, Step: 6, Run: onDatabase(databases.MySQL(mySQL), frozen)},
+	}
+}
+
+// startsBeforeItsDatabase creates the tables, makes the database silent, then starts the API.
+func startsBeforeItsDatabase(
+	ctx context.Context, witness Witness, database *databases.Database, silence func(*databases.TCPProxy),
+) error {
+	address, err := url.Parse(database.Address())
+	if err != nil {
+		return err
+	}
+
+	proxy, err := databases.NewTCPProxy(ctx, address.Host)
+	if err != nil {
+		return err
+	}
+
+	address.Host = proxy.HostAndPort()
+	settings := program.Settings{"DATABASE_URL": address.String()}
+
+	err = (project{witness.Program, settings}).succeeds(ctx, program.Migrate)
+	if err == nil {
+		silence(proxy)
+
+		err = onServerWithoutMigrating(settings, func(ctx context.Context, server *program.Server) error {
+			return becomesReady(ctx, api.Client{Address: server.Address}, proxy)
+		})(ctx, witness)
+	}
+
+	return errors.Join(err, proxy.Close())
+}
+
+func becomesReady(ctx context.Context, client api.Client, proxy *databases.TCPProxy) error {
+	err := errors.Join(
+		finishesWithin(connectionWaitTimeout+statementTimeout, func() error {
+			return client.Get(ctx, "/health/ready").Is(http.StatusServiceUnavailable)
+		}),
+		finishesWithin(connectionWaitTimeout+statementTimeout, func() error {
+			return isBusy(client.Post(ctx, parcels, parcelBody(field("label", "Books"))))
+		}),
+	)
+	if err != nil {
+		return err
+	}
+
+	proxy.Restore()
+
+	return eventually(ctx, "the database", func() error {
+		_, _, err := register(ctx, client)
+
+		return errors.Join(isReady(ctx, client), err)
+	})
+}
+
+// eventually asks until the answer is right, without a new start. No rule gives a limit to a recovery: one minute is
+// far above what a server needs, and only ends the check.
+func eventually(ctx context.Context, service string, ask func() error) error {
+	const longestRecovery = time.Minute
+
+	opened := time.Now()
+
+	for {
+		err := ask()
+		if err == nil {
+			return nil
+		}
+
+		if ctx.Err() != nil || time.Since(opened) > longestRecovery {
+			return fmt.Errorf("%s after the return of %s: %w", time.Since(opened).Round(time.Second), service, err)
+		}
+
+		time.Sleep(time.Second)
+	}
+}

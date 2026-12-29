@@ -57,14 +57,18 @@ func survivesACutReplica(ctx context.Context, own projectWithReplica) error {
 
 		own.proxy.Cut()
 
-		return errors.Join(onlyReplicaRoutesAreBusy(ctx, client, address), own.recovers(ctx, client, address))
+		return errors.Join(onlyReplicaRoutesAreBusy(ctx, client, address), own.recoversOnceRestored(ctx, client, address))
 	})
 }
 
 func startsWithoutItsReplica(ctx context.Context, own projectWithReplica) error {
+	if err := own.succeeds(ctx, program.Migrate); err != nil {
+		return err
+	}
+
 	own.proxy.Cut()
 
-	return own.onServer(ctx, func(ctx context.Context, server *program.Server) error {
+	return onServerWithoutMigrating(own.settings, func(ctx context.Context, server *program.Server) error {
 		client := api.Client{Address: server.Address}
 
 		address, _, err := register(ctx, client)
@@ -72,8 +76,8 @@ func startsWithoutItsReplica(ctx context.Context, own projectWithReplica) error 
 			return err
 		}
 
-		return errors.Join(onlyReplicaRoutesAreBusy(ctx, client, address), own.recovers(ctx, client, address))
-	})
+		return errors.Join(onlyReplicaRoutesAreBusy(ctx, client, address), own.recoversOnceRestored(ctx, client, address))
+	})(ctx, Witness{Program: own.program})
 }
 
 // onlyReplicaRoutesAreBusy asks several times at once: a server with several workers must not miss it in one of them.
@@ -115,27 +119,13 @@ func readsAndWrites(ctx context.Context, client api.Client, address string) erro
 	return errors.Join(err, client.Get(ctx, address).Is(http.StatusOK), isReady(ctx, client))
 }
 
-// recovers restores the proxy, and expects the late answer of the replica without a new start. No rule gives a limit to
-// this recovery: one minute is far above what a server needs, and only ends the check.
-func (p projectWithReplica) recovers(ctx context.Context, client api.Client, address string) error {
-	const longestRecovery = time.Minute
-
+// recoversOnceRestored expects the late answer of the replica again.
+func (p projectWithReplica) recoversOnceRestored(ctx context.Context, client api.Client, address string) error {
 	p.proxy.Restore()
 
-	opened := time.Now()
-
-	for {
-		err := client.Get(ctx, address+"/copies").RefusesWith(http.StatusNotFound, "parcel_not_found")
-		if err == nil {
-			return nil
-		}
-
-		if ctx.Err() != nil || time.Since(opened) > longestRecovery {
-			return fmt.Errorf("%s after the return of the replica: %w", time.Since(opened).Round(time.Second), err)
-		}
-
-		time.Sleep(time.Second)
-	}
+	return eventually(ctx, "the replica", func() error {
+		return client.Get(ctx, address+"/copies").RefusesWith(http.StatusNotFound, "parcel_not_found")
+	})
 }
 
 // The longest wait for a connection (P17), then the longest SQL statement (P5).
@@ -177,7 +167,7 @@ func survivesAFrozenReplica(ctx context.Context, own projectWithReplica) error {
 			)
 		}
 
-		return errors.Join(append(failures, <-refused, own.recovers(ctx, client, address))...)
+		return errors.Join(append(failures, <-refused, own.recoversOnceRestored(ctx, client, address))...)
 	})
 }
 
@@ -188,7 +178,7 @@ func finishesWithin(limit time.Duration, run func() error) error {
 	if spent := time.Since(started); spent > limit {
 		return errors.Join(
 			err,
-			fmt.Errorf("the answers took %s with a frozen replica, expected %s at most", spent.Round(time.Millisecond), limit),
+			fmt.Errorf("the answers took %s with a frozen database, expected %s at most", spent.Round(time.Millisecond), limit),
 		)
 	}
 
@@ -208,7 +198,7 @@ func refusesAReplicaOfAnotherEngine(ctx context.Context, own project) error {
 
 	return startRefusal{
 		own.settings,
-		[]string{"DATABASE_READ_URL", "DATABASE_URL"},
+		[]string{"DATABASE_REPLICA_URL", "DATABASE_URL"},
 	}.check(ctx, Witness{Program: own.program})
 }
 

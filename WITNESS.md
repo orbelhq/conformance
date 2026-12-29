@@ -5,17 +5,18 @@ tests of the core. It has no other purpose than to be checked: every core answer
 
 ## How it starts
 
-The witness is a directory with an executable file named `program`. The suite runs `./program serve` in this directory,
-with its settings in environment variables: `DATABASE_URL`, `TRUSTED_PROXIES`, `PORT`, `METRICS_PORT`,
-`REQUESTS_PER_MINUTE`, and for some checks `ENVIRONMENT`, `LOG_LEVEL`, `SERVICE_NAME` and `SERVICE_VERSION`. The only
-other variables are `PATH` and `HOME`.
+The witness is a directory with an executable file named `program`. The suite runs `./program migrate` in this directory,
+then `./program serve`. Some checks run `serve` alone, on an empty database or on one that does not answer. The settings
+are in environment variables: `DATABASE_URL`, `TRUSTED_PROXIES`, `PORT`, `METRICS_PORT`,
+`REQUESTS_PER_MINUTE`, `PATH` and `HOME`, and for some checks `ENVIRONMENT`, `LOG_LEVEL`, `SERVICE_NAME`, `SERVICE_VERSION`
+and those named below.
 
-- The API answers on `127.0.0.1`, on `PORT`, 20 seconds after the start at most.
+- The API answers on `127.0.0.1`, on `PORT`, 20 seconds after the start at most, even when its database does not answer.
 - `SIGTERM` must reach the server. A script ends with `exec`.
 - The database exists, new and empty: a SQLite file for each server, or one MySQL or PostgreSQL database that all the
-  servers share. `program` creates its tables before it serves. Two servers can start at the same moment on the same
-  database.
-- A server can start again on a database that already has its tables and its rows.
+  servers share. Only `migrate` creates its tables: `serve` never does. Two servers can migrate and start at the same
+  moment on the same database.
+- `migrate` can run again on a database that already has its tables and its rows.
 - The core creates no table by itself. The folder `migrations` also holds the files that `orbel new`, `orbel add idempotency`
   and `orbel add feature-flags` write, copied from the core: `…_create_rate_limits.sql`,
   `…_create_locks.sql`, `…_create_transaction_locks.sql`, `…_create_scheduled_tasks.sql`, `…_create_idempotency_keys.sql`
@@ -26,9 +27,9 @@ other variables are `PATH` and `HOME`.
   from any place.
 - The other commands end by themselves: `./program migrate`, `./program backup backups`, `./program restore backups/copy`,
   `./program feature`, `./program feature preview on` and `./program run WriteNote text=hello`. They have the same settings as `serve`.
-- Some checks give more settings: `MIGRATE_DATABASE_URL`, `DATABASE_READ_URL`, `DATABASE_CONNECTIONS`,
-  `IDEMPOTENCY_STORE`, `ALLOWED_PRIVATE_HOSTS`, `LOG_HIDDEN_FIELDS` and `ALLOWED_ORIGINS`. When `program serve` creates the tables, it uses
-  `MIGRATE_DATABASE_URL`.
+- Some checks give more settings: `DATABASE_REPLICA_URL`, `DATABASE_CONNECTIONS`, `CACHE_STORE`, `RATE_LIMIT_STORE`,
+  `LOCK_STORE`, `IDEMPOTENCY_STORE`, `REDIS_URL`, `MEMCACHED_URL`, `ALLOWED_PRIVATE_HOSTS`, `LOG_HIDDEN_FIELDS` and
+  `ALLOWED_ORIGINS`. `program` gives them to the core as they are, and adds none.
 - The folder `later` holds the migration `20990101_000000_limit_open_parcels.sql`, which `program` does not read. A check
   moves it to `migrations`. It creates the unique key `sender_already_waits`, computed with `CASE`: a sender has one open
   parcel. The witness has the conflict of this name.
@@ -229,7 +230,7 @@ Each one breaks a rule on purpose. The core answers 500 to each of them, and sto
 
 ### `GET /v1/parcels/{parcelId}/copies`
 
-The same as `GET /v1/parcels/{parcelId}`, on a route that reads the replica of the database, `DATABASE_READ_URL`.
+The same as `GET /v1/parcels/{parcelId}`, on a route that reads the replica of the database, `DATABASE_REPLICA_URL`.
 
 ### `GET /v1/parcel-counts` and `GET /v1/repeatable-parcel-counts`
 

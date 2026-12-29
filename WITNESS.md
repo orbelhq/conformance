@@ -16,12 +16,18 @@ other variables are `PATH` and `HOME`.
   servers share. `program` creates its tables before it serves. Two servers can start at the same moment on the same
   database.
 - A server can start again on a database that already has its tables and its rows.
+- The core creates no table by itself. The folder `migrations` also holds the files that `orbel new`, `orbel add idempotency`
+  and `orbel add feature-flags` write, copied from the core: `…_create_rate_limits.sql`,
+  `…_create_locks.sql`, `…_create_transaction_locks.sql`, `…_create_scheduled_tasks.sql`, `…_create_idempotency_keys.sql`
+  and `…_create_feature_flags.sql`. The other witnesses hold those of `orbel new`, and those of `orbel add auth` when they
+  open sessions: `…_create_user_sessions.sql` and `…_create_session_revocations.sql`. `accounts` also holds the one of the
+  idempotency keys.
 - Its migrations are in the folder `migrations`. A check copies the witness and changes this folder: `program` must work
   from any place.
 - The other commands end by themselves: `./program migrate`, `./program backup backups`, `./program restore backups/copy`,
   `./program feature`, `./program feature preview on` and `./program run WriteNote text=hello`. They have the same settings as `serve`.
 - Some checks give more settings: `MIGRATE_DATABASE_URL`, `DATABASE_READ_URL`, `DATABASE_CONNECTIONS`,
-  `ALLOWED_PRIVATE_HOSTS`, `LOG_HIDDEN_FIELDS` and `ALLOWED_ORIGINS`. When `program serve` creates the tables, it uses
+  `IDEMPOTENCY_STORE`, `ALLOWED_PRIVATE_HOSTS`, `LOG_HIDDEN_FIELDS` and `ALLOWED_ORIGINS`. When `program serve` creates the tables, it uses
   `MIGRATE_DATABASE_URL`.
 - The folder `later` holds the migration `20990101_000000_limit_open_parcels.sql`, which `program` does not read. A check
   moves it to `migrations`. It creates the unique key `sender_already_waits`, computed with `CASE`: a sender has one open
@@ -36,6 +42,8 @@ other variables are `PATH` and `HOME`.
   `faults/unlimited-sign-in`, `POST /v1/sessions` is public, its action opens a session, and the route does not say
   `limitSignInAttempts`. In `faults/not-a-guard`, the project has a right sign in, and the route `POST /v1/doors` names the guard `TeamOnly`, a class that
   does not keep the contract of a guard. When the compiler of the language refuses it, `program` ends with this refusal.
+- In `faults/feature-input` and `faults/feature-answer`, `GET /v1/quotes` is behind a feature and names another action for
+  the time when it is closed. This action receives another input, or gives another answer.
 - In `faults/scattered-middlewares`, two domains, `Doors` and `Windows`, each write a global middleware in
   their own file of routes. The refusal names both files.
 - The folders `accounts` and `request-order` are two other witnesses, with their own `program` and their own
@@ -312,7 +320,8 @@ Every route below is a `POST` of this action. The checks call it with a session,
 | `/v1/limited-checkpoints` | The limit is `1 per hour`, per `ip` |
 | `/v1/checkpoints-that-fail-before` | A middleware that fails before it continues, in the same way as the action. Its failure says `The middleware is broken.` |
 | `/v1/checkpoints-that-fail-after` | A middleware that continues, then fails in the same way |
-| `/v1/repeated-checkpoints` | A middleware that continues twice |
+| `/v1/repeated-checkpoints` | `RepeatingMiddleware`, which leaves the checkpoint of its name, then continues twice |
+| `/v1/checkpoints-that-never-continue` | `StoppingMiddleware`, which leaves the checkpoint of its name, then never continues and answers 403 itself. Where the core gives a project no way to make an answer, it continues |
 | `/v1/slow-checkpoints` | `FirstGuard`, a middleware that waits 300 ms before it continues and 300 ms after, and the limit `10 per hour`, per `ip` |
 | `/v1/checkpoints-with-headers` | `HeaderMiddleware`. After the action, it adds `X-Added: yes`, then tries to give another value to `Content-Type`, `Cache-Control`, `X-Request-Id` and `X-Content-Type-Options`, and goes on when the core refuses |
 

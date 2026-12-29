@@ -2,24 +2,40 @@ package checks
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"net/http"
+	"strings"
 
 	"github.com/orbelhq/conformance/api"
+	"github.com/orbelhq/conformance/databases"
 	"github.com/orbelhq/conformance/program"
 )
+
+// keysInDatabase is what `orbel add idempotency` writes in the settings of a project.
+func keysInDatabase() program.Settings {
+	return program.Settings{"IDEMPOTENCY_STORE": "database"}
+}
 
 func idempotency() []Check {
 	return []Check{
 		{Says: "does once a request that comes twice with the same key",
-			Rules: []string{"H10", "T2"}, Step: 4, Run: registersOnce},
+			Rules: []string{"H10", "T2"}, Step: 4, Run: onIdempotentAPI(weighsOnce)},
 		{Says: "makes the second request wait for the answer of the first",
-			Rules: []string{"H10"}, Step: 4, Run: onServer(nil, waitsForTheFirst)},
-		{Says: "refuses a key that another request already used", Rules: []string{"H10"}, Step: 4, Run: refusesAUsedKey},
-		{Says: "refuses a key of less than 32 characters", Rules: []string{"H10"}, Step: 4, Run: refusesAShortKey},
+			Rules: []string{"H10"}, Step: 4, Run: onIdempotentAPI(waitsForTheFirst)},
+		{Says: "keeps apart the same key of two users",
+			Rules: []string{"H10"}, Step: 6, Run: onAccountServer(keysInDatabase(), separatesTheKeysOfUsers)},
+		{Says: "keeps neither the key nor the answer in a form that the database can show",
+			Rules: []string{"H10"}, Step: 4, Run: onDatabase(databases.PostgreSQL(postgreSQL), hidesTheKeyAndTheAnswer)},
 		{Says: "does not keep the key of a request that was refused, or that failed",
-			Rules: []string{"H10", "T2"}, Step: 4, Run: forgetsARefusal},
+			Rules: []string{"H10", "T2"}, Step: 4, Run: onIdempotentAPI(forgetsARefusal)},
 	}
+}
+
+func onIdempotentAPI(run func(context.Context, api.Client) error) func(context.Context, Witness) error {
+	return onServer(keysInDatabase(), func(ctx context.Context, server *program.Server) error {
+		return run(ctx, api.Client{Address: server.Address})
+	})
 }
 
 // newIdempotencyKey is long enough to be impossible to guess.
@@ -31,20 +47,20 @@ func withKey(key, path, body string) api.Request {
 	return api.Request{Method: http.MethodPost, Path: path, Body: body, Headers: map[string]string{"Idempotency-Key": key}}
 }
 
-func registersOnce(ctx context.Context, witness Witness) error {
-	address, _, err := register(ctx, witness.API())
+func weighsOnce(ctx context.Context, client api.Client) error {
+	address, _, err := register(ctx, client)
 	if err != nil {
 		return err
 	}
 
 	key := newIdempotencyKey()
 
-	first := witness.API().Send(ctx, withKey(key, address+"/weighings", `{"grams":5}`))
+	first := client.Send(ctx, withKey(key, address+"/weighings", `{"grams":5}`))
 	if err := first.Is(http.StatusOK); err != nil {
 		return err
 	}
 
-	second := witness.API().Send(ctx, withKey(key, address+"/weighings", `{"grams":5}`))
+	second := client.Send(ctx, withKey(key, address+"/weighings", `{"grams":5}`))
 	if err := second.Is(http.StatusOK); err != nil {
 		return err
 	}
@@ -53,12 +69,10 @@ func registersOnce(ctx context.Context, witness Witness) error {
 		return second.Wrong("expected the first answer again: %s", first.Body)
 	}
 
-	return hasGrams(ctx, witness.API(), address, 5)
+	return hasGrams(ctx, client, address, 5)
 }
 
-func waitsForTheFirst(ctx context.Context, server *program.Server) error {
-	client := api.Client{Address: server.Address}
-
+func waitsForTheFirst(ctx context.Context, client api.Client) error {
 	address, _, err := register(ctx, client)
 	if err != nil {
 		return err
@@ -82,57 +96,63 @@ func waitsForTheFirst(ctx context.Context, server *program.Server) error {
 	return hasGrams(ctx, client, address, 5)
 }
 
-func refusesAUsedKey(ctx context.Context, witness Witness) error {
-	address, _, err := register(ctx, witness.API())
-	if err != nil {
+func separatesTheKeysOfUsers(ctx context.Context, server accountServer) error {
+	member, memberErr := server.createSignedInUser(ctx, memberEmail, program.CreateMember)
+	teammate, teammateErr := server.createSignedInUser(ctx, teammateEmail, program.CreateTeammate)
+
+	if err := errors.Join(memberErr, teammateErr); err != nil {
 		return err
 	}
 
-	key := newIdempotencyKey()
-	if err := witness.API().Send(ctx, withKey(key, address+"/weighings", `{"grams":5}`)).Is(http.StatusOK); err != nil {
+	request := withKey(newIdempotencyKey(), notes, "{"+field("text", "hello")+"}")
+
+	request.Headers["Authorization"] = "Bearer " + member.token
+	first := server.client.Send(ctx, request)
+
+	request.Headers["Authorization"] = "Bearer " + teammate.token
+	second := server.client.Send(ctx, request)
+
+	if err := errors.Join(first.Is(http.StatusCreated), second.Is(http.StatusCreated)); err != nil {
 		return err
 	}
 
-	others := map[string]string{
-		address + "/weighings": `{"grams":6}`,
-		parcels:                parcelBody(field("label", "Books")),
+	if first.Body == second.Body {
+		return second.Wrong("a user received the answer that another one had")
 	}
-	for path, body := range others {
-		answer := witness.API().Send(ctx, withKey(key, path, body))
-		if err := answer.RefusesWith(http.StatusUnprocessableEntity, "idempotency_key_reused"); err != nil {
+
+	return nil
+}
+
+func hidesTheKeyAndTheAnswer(ctx context.Context, witness Witness, database *databases.Database) error {
+	settings := keysInDatabase()
+	settings["DATABASE_URL"] = database.Address()
+
+	return onServer(settings, func(ctx context.Context, server *program.Server) error {
+		const label = "A very private label"
+
+		key := newIdempotencyKey()
+		client := api.Client{Address: server.Address}
+
+		answer := client.Send(ctx, withKey(key, parcels, parcelBody(field("label", label))))
+		if err := answer.Is(http.StatusCreated); err != nil {
 			return err
 		}
-	}
 
-	return hasGrams(ctx, witness.API(), address, 5)
+		kept, err := database.Run(ctx, "SELECT row_to_json(idempotency_keys) FROM idempotency_keys;")
+		if err != nil {
+			return err
+		}
+
+		if kept == "" || strings.Contains(kept, key) || strings.Contains(kept, label) {
+			return fmt.Errorf("expected one row, without the key %s and without the answer: %.800s", key, kept)
+		}
+
+		return nil
+	})(ctx, witness)
 }
 
-func refusesAShortKey(ctx context.Context, witness Witness) error {
-	address, _, err := register(ctx, witness.API())
-	if err != nil {
-		return err
-	}
-
-	answer := witness.API().Send(ctx, withKey(newIdempotencyKey()[:31], address+"/weighings", `{"grams":5}`))
-
-	problem, err := answer.Problem(http.StatusUnprocessableEntity)
-	if err != nil {
-		return err
-	}
-
-	isNamed := problem.Code == "idempotency_key_too_short" ||
-		(len(problem.Errors) == 1 && problem.Errors[0].Code == "idempotency_key_too_short")
-	if !isNamed {
-		return answer.Wrong("expected idempotency_key_too_short")
-	}
-
-	return witness.API().
-		Send(ctx, withKey(newIdempotencyKey()[:32], address+"/weighings", `{"grams":5}`)).
-		Is(http.StatusOK)
-}
-
-func forgetsARefusal(ctx context.Context, witness Witness) error {
-	address, parcel, err := register(ctx, witness.API())
+func forgetsARefusal(ctx context.Context, client api.Client) error {
+	address, parcel, err := register(ctx, client)
 	if err != nil {
 		return err
 	}
@@ -154,11 +174,11 @@ func forgetsARefusal(ctx context.Context, witness Witness) error {
 	},
 	) error {
 		key := newIdempotencyKey()
-		if err := witness.API().Send(ctx, withKey(key, first.path, first.body)).Is(first.status); err != nil {
+		if err := client.Send(ctx, withKey(key, first.path, first.body)).Is(first.status); err != nil {
 			return err
 		}
 
-		answer := witness.API().Send(ctx, withKey(key, parcels, parcelBody(field("label", "Books"))))
+		answer := client.Send(ctx, withKey(key, parcels, parcelBody(field("label", "Books"))))
 		if err := answer.Is(http.StatusCreated); err != nil {
 			return fmt.Errorf("the same key, with a right request: %w", err)
 		}

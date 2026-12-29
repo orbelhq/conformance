@@ -66,31 +66,32 @@ func verifiesPasswords(ctx context.Context, _ accountServer, member user) error 
 	return errors.Join(append(failures, nobody.cannotSignIn(ctx))...)
 }
 
-// takesAsLongForAnUnknownUser asks in turn for a user and for nobody, so a busy machine slows both. It compares the
-// shortest answers, because the machine only makes an answer longer.
+// takesAsLongForAnUnknownUser asks in turn for a user and for nobody. It compares the two answers of each turn, because
+// a busy machine slows both, then takes the middle turn, because it can also change during one.
 func takesAsLongForAnUnknownUser(ctx context.Context, server accountServer, _ user) error {
-	const tries = signInsPerEmailAndAddress - 1
+	const turns = signInsPerEmailAndAddress - 1
 
-	var known, unknown []time.Duration
+	ratios := make([]float64, 0, turns)
 
-	for range tries {
-		knownTime, err := server.timeOfRefusal(ctx, memberEmail)
+	for range turns {
+		forUser, err := server.timeOfRefusal(ctx, memberEmail)
 		if err != nil {
 			return err
 		}
 
-		unknownTime, err := server.timeOfRefusal(ctx, "unknown@example.com")
+		forNobody, err := server.timeOfRefusal(ctx, "unknown@example.com")
 		if err != nil {
 			return err
 		}
 
-		known, unknown = append(known, knownTime), append(unknown, unknownTime)
+		ratios = append(ratios, float64(forUser)/float64(forNobody))
 	}
 
+	slices.Sort(ratios)
+
 	// Without the hash of a password, an answer is ten times faster.
-	forUser, forNobody := slices.Min(known), slices.Min(unknown)
-	if forNobody < forUser/3 || forUser < forNobody/3 {
-		return fmt.Errorf("a refusal takes %s for a user, and %s for nobody", forUser, forNobody)
+	if middle := ratios[turns/2]; middle > 3 || middle < 1.0/3 {
+		return fmt.Errorf("a refusal takes %.1f times longer for a user than for nobody: %.1f", middle, ratios)
 	}
 
 	return nil

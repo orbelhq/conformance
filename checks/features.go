@@ -26,6 +26,12 @@ func features() []Check {
 	return []Check{
 		{Says: "hides an address whose feature nobody opened, or answers with the action that waits",
 			Rules: []string{"E13", "E17"}, Step: 4, Run: hidesAFeature},
+		{Says: "refuses to start when the two actions of a feature do not receive the same thing",
+			Rules: []string{"E13"}, Step: 4,
+			Run: refusesFaultyWitness("feature-input", startRefusal{says: []string{"/v1/quotes"}})},
+		{Says: "refuses to start when the two actions of a feature do not answer the same thing",
+			Rules: []string{"E13"}, Step: 4,
+			Run: refusesFaultyWitness("feature-answer", startRefusal{says: []string{"/v1/quotes"}})},
 		{Says: "opens every feature on the machine of a developer",
 			Rules: []string{"E17"}, Step: 4, Run: onServer(program.Settings{"ENVIRONMENT": "local"}, opensLocally)},
 		{Says: "follows a change of a feature on every server, without a new start",

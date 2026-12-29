@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
 	"math"
 	"net/http"
 	"regexp"
@@ -31,6 +32,9 @@ func stepDurations() []Check {
 			Rules: []string{"Y12", "O3"}, Step: 6, Run: onCheckpointServer(nil, writesStepDurations)},
 		{Says: "measures each step of each route",
 			Rules: []string{"Y12"}, Step: 6, Run: onCheckpointServer(nil, exposesStepMetrics)},
+		{Says: "writes once how long each step of its start took",
+			Rules: []string{"Y12"}, Step: 6,
+			Run: onNewSQLiteServer(program.Settings{"ENVIRONMENT": "local"}, writesStartDurations)},
 	}
 }
 
@@ -39,6 +43,46 @@ func stepNames() []string {
 		"route", "caller", "default_limit", "middlewares", "guards", "input", "route_limits", "transaction", "action",
 		"response", "send",
 	}
+}
+
+func startStepNames() []string {
+	return []string{"logs", "settings", "discovery", "assembly", "checks", "listen"}
+}
+
+func writesStartDurations(ctx context.Context, server *program.Server) error {
+	if err := stopsAtOnce(ctx, server); err != nil {
+		return err
+	}
+
+	lines, err := server.Output.Lines()
+	if err != nil {
+		return err
+	}
+
+	written := 0
+
+	for _, line := range lines {
+		durations, err := stepDurationsOf(line, startStepNames())
+		if err != nil {
+			return err
+		}
+
+		if len(durations) > 0 && len(durations) < len(startStepNames()) {
+			return fmt.Errorf("a step of the start has no duration: %v", line)
+		}
+
+		if len(durations) > 0 && slices.Max(slices.Collect(maps.Values(durations))) == 0 {
+			return fmt.Errorf("the start took no time: %v", line)
+		}
+
+		written += len(durations) / len(startStepNames())
+	}
+
+	if written != 1 {
+		return fmt.Errorf("%d lines say how long each step of the start took, expected 1", written)
+	}
+
+	return nil
 }
 
 func writesStepDurations(ctx context.Context, server checkpointServer) error {
@@ -51,7 +95,7 @@ func writesStepDurations(ctx context.Context, server checkpointServer) error {
 		return err
 	}
 
-	durations, err := stepDurationsOf(slow)
+	durations, err := stepDurationsOf(slow, stepNames())
 	if err != nil {
 		return err
 	}
@@ -64,7 +108,7 @@ func writesStepDurations(ctx context.Context, server checkpointServer) error {
 
 // saysNothingWhenFast accepts the durations of a request that a busy machine made slow.
 func saysNothingWhenFast(line program.Line) error {
-	durations, err := stepDurationsOf(line)
+	durations, err := stepDurationsOf(line, stepNames())
 	if err != nil {
 		return err
 	}
@@ -78,7 +122,7 @@ func saysNothingWhenFast(line program.Line) error {
 }
 
 // stepDurationsOf reads the fields such as `orbel.step.action_ms`, and refuses a step that the rules do not name.
-func stepDurationsOf(line program.Line) (map[string]float64, error) {
+func stepDurationsOf(line program.Line, steps []string) (map[string]float64, error) {
 	durations := map[string]float64{}
 
 	for name, value := range line {
@@ -90,7 +134,7 @@ func stepDurationsOf(line program.Line) (map[string]float64, error) {
 		step, isDuration := strings.CutSuffix(step, "_ms")
 		duration, isNumber := value.(float64)
 
-		if !isDuration || !isNumber || !slices.Contains(stepNames(), step) {
+		if !isDuration || !isNumber || duration < 0 || !slices.Contains(steps, step) {
 			return nil, fmt.Errorf("%s is %v, expected the duration of a step", name, value)
 		}
 

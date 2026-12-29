@@ -72,11 +72,7 @@ func quotesWith(ctx context.Context, client api.Client, version string) error {
 }
 
 func hidesAFeature(ctx context.Context, witness Witness) error {
-	return onSQLiteProject(func(ctx context.Context, own project) error {
-		return onServer(own.settings, func(ctx context.Context, server *program.Server) error {
-			return isClosed(ctx, api.Client{Address: server.Address})
-		})(ctx, Witness{Program: own.program})
-	})(ctx, witness)
+	return onSQLiteProject(onProjectServer(isClosed))(ctx, witness)
 }
 
 func opensLocally(ctx context.Context, server *program.Server) error {

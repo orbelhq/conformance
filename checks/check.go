@@ -45,6 +45,7 @@ func All() []Check {
 		logs(), logContents(), hiddenFields(), logOutputs(), tracing(),
 		starts(), jsonBodies(), values(), inputs(), addresses(), answers(), limits(), timeouts(), stops(),
 		storage(), projectValues(), lists(), searches(), parcelVersions(), idempotency(), refusedIdempotencyKeys(),
+		innerEntities(),
 		transactions(),
 		databaseStarts(), databaseAccounts(), coreTables(), migrations(), pendingMigrations(), backups(),
 		isolation(), shortTransactions(), connections(), replicas(), replicaOutages(), connectionPooler(),

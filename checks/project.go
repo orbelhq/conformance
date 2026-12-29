@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"strings"
 
+	"github.com/orbelhq/conformance/api"
 	"github.com/orbelhq/conformance/databases"
 	"github.com/orbelhq/conformance/program"
 )
@@ -49,6 +50,28 @@ func onProjectWithDatabase(
 			return run(ctx, own)
 		})
 	})
+}
+
+// onProjectServer starts the server of a project.
+func onProjectServer(run func(context.Context, api.Client) error) func(context.Context, project) error {
+	return func(ctx context.Context, own project) error {
+		return onServer(own.settings, func(ctx context.Context, server *program.Server) error {
+			return run(ctx, api.Client{Address: server.Address})
+		})(ctx, Witness{Program: own.program})
+	}
+}
+
+// onEachDatabase makes three checks of one: with a project on SQLite, on PostgreSQL and on MySQL.
+func onEachDatabase(check Check, run func(context.Context, project) error) []Check {
+	onSQLite, onPostgreSQL, onMySQL := check, check, check
+	onSQLite.Says += ", on SQLite"
+	onSQLite.Run = onSQLiteProject(run)
+	onPostgreSQL.Says += ", on PostgreSQL"
+	onPostgreSQL.Run = onProjectWithDatabase(databases.PostgreSQL(postgreSQL), run)
+	onMySQL.Says += ", on MySQL"
+	onMySQL.Run = onProjectWithDatabase(databases.MySQL(mySQL), run)
+
+	return []Check{onSQLite, onPostgreSQL, onMySQL}
 }
 
 func onProjectCopy(ctx context.Context, witness Witness, run func(context.Context, project) error) error {

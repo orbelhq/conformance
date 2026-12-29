@@ -31,22 +31,17 @@ func sharedStores() []Check {
 
 type twoPriceServersCheck func(ctx context.Context, one, other priceServer) error
 
-// onTwoPriceServersInEachDatabase makes three checks of one.
 func onTwoPriceServersInEachDatabase(check Check, run twoPriceServersCheck) []Check {
-	onProject := run.onProject(nil)
-	inSQLite, inPostgreSQL, inMySQL := check, check, check
-	inSQLite.Says += ", in SQLite"
-	inSQLite.Run = onCacheWitness(onSQLiteProject(onProject))
-	inPostgreSQL.Says += ", in PostgreSQL"
-	inPostgreSQL.Run = onCacheWitness(onProjectWithDatabase(databases.PostgreSQL(postgreSQL), onProject))
-	inMySQL.Says += ", in MySQL"
-	inMySQL.Run = onCacheWitness(onProjectWithDatabase(databases.MySQL(mySQL), onProject))
+	all := onEachDatabase(check, run.onProject(nil))
+	for number, one := range all {
+		all[number].Run = onCacheWitness(one.Run)
+	}
 
-	return []Check{inSQLite, inPostgreSQL, inMySQL}
+	return all
 }
 
 func (s remoteStore) onTwoPriceServers(setting string, check Check, run twoPriceServersCheck) Check {
-	check.Says += ", in " + s.name
+	check.Says += ", on " + s.name
 	check.Run = onDatabase(
 		s.configuration,
 		func(ctx context.Context, witness Witness, database *databases.Database) error {

@@ -62,3 +62,18 @@ func MisspellPreview(ctx context.Context) *exec.Cmd {
 func OpenUnknown(ctx context.Context) *exec.Cmd {
 	return exec.CommandContext(ctx, "./program", "feature", "nothing", "on")
 }
+
+// CreateAdministrator creates the account of administrator@example.com, with the role `team`.
+func CreateAdministrator(ctx context.Context) *exec.Cmd {
+	return exec.CommandContext(ctx, "./program", "user", "administrator@example.com", "team")
+}
+
+// CreateMember creates the account of member@example.com, without a role.
+func CreateMember(ctx context.Context) *exec.Cmd {
+	return exec.CommandContext(ctx, "./program", "user", "member@example.com")
+}
+
+// RenewMemberPassword gives a new temporary password to member@example.com.
+func RenewMemberPassword(ctx context.Context) *exec.Cmd {
+	return exec.CommandContext(ctx, "./program", "user", "password", "member@example.com")
+}

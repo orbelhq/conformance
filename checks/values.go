@@ -2,6 +2,7 @@ package checks
 
 import (
 	"context"
+	"fmt"
 	"net/http"
 	"regexp"
 )
@@ -31,8 +32,12 @@ func givesAnOrderedID(ctx context.Context, witness Witness) error {
 		return err
 	}
 
-	if !regexp.MustCompile(`^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$`).MatchString(visit.ID) {
-		return answer.Wrong("id is %q, expected a UUID version 7", visit.ID)
+	return isUUIDVersion7(visit.ID)
+}
+
+func isUUIDVersion7(id string) error {
+	if !regexp.MustCompile(`^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$`).MatchString(id) {
+		return fmt.Errorf("the identifier is %q, expected a UUID version 7", id)
 	}
 
 	return nil

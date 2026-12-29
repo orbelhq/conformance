@@ -7,17 +7,18 @@ import (
 
 // The addresses of the witness. WITNESS.md describes them.
 const (
-	visits         = "/v1/visits"
-	countries      = "/v1/countries/"
-	failures       = "/v1/failures"
-	unwritable     = "/v1/unwritable-answers"
-	pauses         = "/v1/pauses/"
-	longPauses     = "/v1/long-pauses/"
-	noteCounts     = "/v1/note-counts"
-	remarks        = "/v1/remarks"
-	privateRemarks = "/v1/private-remarks"
-	parcels        = "/v1/parcels"
-	unknownPlace   = "/v1/nothing-here"
+	visits          = "/v1/visits"
+	countries       = "/v1/countries/"
+	failures        = "/v1/failures"
+	unwritable      = "/v1/unwritable-answers"
+	pauses          = "/v1/pauses/"
+	longPauses      = "/v1/long-pauses/"
+	noteCounts      = "/v1/note-counts"
+	remarks         = "/v1/remarks"
+	libraryMessages = "/v1/library-messages"
+	privateRemarks  = "/v1/private-remarks"
+	parcels         = "/v1/parcels"
+	unknownPlace    = "/v1/nothing-here"
 )
 
 // visitBody is a right visit, with more fields when they are given, such as `"guests":2`.

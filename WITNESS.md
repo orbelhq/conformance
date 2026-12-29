@@ -18,10 +18,10 @@ other variables are `PATH` and `HOME`.
 - A server can start again on a database that already has its tables and its rows.
 - Its migrations are in the folder `migrations`. A check copies the witness and changes this folder: `program` must work
   from any place.
-- The other words end by themselves: `./program migrate`, `./program backup backups`, `./program restore backups/copy`,
+- The other commands end by themselves: `./program migrate`, `./program backup backups`, `./program restore backups/copy`,
   `./program feature` and `./program feature preview on`. They have the same settings as `serve`.
 - Some checks give more settings: `MIGRATE_DATABASE_URL`, `DATABASE_READ_URL`, `DATABASE_CONNECTIONS`,
-  `PRIVATE_SERVICES`, `LOG_HIDDEN_FIELDS` and `ALLOWED_ORIGINS`. When `program serve` creates the tables, it uses
+  `ALLOWED_PRIVATE_HOSTS`, `LOG_HIDDEN_FIELDS` and `ALLOWED_ORIGINS`. When `program serve` creates the tables, it uses
   `MIGRATE_DATABASE_URL`.
 - The folder `later` holds the migration `20990101_000000_limit_open_parcels.sql`, which `program` does not read. A check
   moves it to `migrations`. It creates the unique key `sender_already_waits`, computed with `CASE`: a sender has one open
@@ -214,13 +214,13 @@ Each one breaks a rule on purpose. The core answers 500 to each of them, and sto
 
 The same as `GET /v1/parcels/{parcelId}`, on a route that reads the copy of the database.
 
-### `GET /v1/parcel-counts` and `GET /v1/steady-parcel-counts`
+### `GET /v1/parcel-counts` and `GET /v1/repeatable-parcel-counts`
 
 Receive `sender`, required, and `seconds`, from 0 to 20 and 0 when it is absent. Each one counts the parcels of this
 sender, waits, counts them again with a second statement, and answers `{ "first": 1, "second": 2 }`. The route of the
-second address asks to see one moment.
+second address asks for the isolation `REPEATABLE READ`.
 
-### `POST /v1/parcels/{parcelId}/careful-closings`
+### `POST /v1/parcels/{parcelId}/serializable-closings`
 
 Receives `seconds`. The action reads the parcel, then counts the open parcels of its sender. When there are less than
 two, it refuses with the conflict `last_open_parcel`. Otherwise it waits, closes the parcel, saves it, and answers 204.

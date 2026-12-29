@@ -5,20 +5,20 @@ const (
 	name = "app"
 	// service is the one of the database in the file that Docker reads.
 	service = "database"
-	// pooler is the one of PgBouncer, when the recipe has one.
+	// pooler is the one of PgBouncer, when the configuration has one.
 	pooler = "pooler"
 )
 
-// Recipe says which database to start.
-type Recipe struct {
-	kind      kind
+// Configuration says which database to start.
+type Configuration struct {
+	engine    engine
 	image     string
 	arguments []string
 	hasPooler bool
 }
 
-// kind is what changes from one database to another.
-type kind struct {
+// engine is what changes from one database to another.
+type engine struct {
 	scheme string
 	user   string
 	port   string
@@ -28,7 +28,7 @@ type kind struct {
 }
 
 // PostgreSQL starts this image, with more arguments for the server when they are given.
-func PostgreSQL(image string, arguments ...string) Recipe {
+func PostgreSQL(image string, arguments ...string) Configuration {
 	settings := func(password string) map[string]string {
 		return map[string]string{
 			"CLIENT":            "psql --quiet --tuples-only --no-align --set ON_ERROR_STOP=1 postgresql://postgres:" + password + "@127.0.0.1/" + name,
@@ -37,27 +37,27 @@ func PostgreSQL(image string, arguments ...string) Recipe {
 		}
 	}
 
-	return Recipe{kind: kind{"postgresql", "postgres", "5432", settings}, image: image, arguments: arguments}
+	return Configuration{engine: engine{"postgresql", "postgres", "5432", settings}, image: image, arguments: arguments}
 }
 
 // BehindPgBouncer gives the address of a PgBouncer that keeps two connections, each one for the time of a transaction.
-func (r Recipe) BehindPgBouncer() Recipe {
+func (r Configuration) BehindPgBouncer() Configuration {
 	r.hasPooler = true
 
 	return r
 }
 
 // MySQL starts this image, with more arguments for the server when they are given.
-func MySQL(image string, arguments ...string) Recipe {
-	return Recipe{kind: likeMySQL("mysql"), image: image, arguments: arguments}
+func MySQL(image string, arguments ...string) Configuration {
+	return Configuration{engine: mySQLEngine("mysql"), image: image, arguments: arguments}
 }
 
 // MariaDB starts this image. It speaks like MySQL, and is not MySQL.
-func MariaDB(image string) Recipe {
-	return Recipe{kind: likeMySQL("mariadb"), image: image}
+func MariaDB(image string) Configuration {
+	return Configuration{engine: mySQLEngine("mariadb"), image: image}
 }
 
-func likeMySQL(tool string) kind {
+func mySQLEngine(tool string) engine {
 	settings := func(password string) map[string]string {
 		return map[string]string{
 			"CLIENT":              tool + " --host=127.0.0.1 --user=root --password=" + password + " --skip-column-names " + name,
@@ -66,23 +66,23 @@ func likeMySQL(tool string) kind {
 		}
 	}
 
-	return kind{"mysql", "root", "3306", settings}
+	return engine{"mysql", "root", "3306", settings}
 }
 
 type composition struct {
-	Services map[string]container `json:"services"`
+	Services map[string]composeService `json:"services"`
 }
 
-type container struct {
-	Image       string            `json:"image"`
-	DependsOn   map[string]state  `json:"depends_on,omitempty"`
-	Command     []string          `json:"command,omitempty"`
-	Environment map[string]string `json:"environment"`
-	Ports       []string          `json:"ports"`
-	Healthcheck healthcheck       `json:"healthcheck"`
+type composeService struct {
+	Image       string                `json:"image"`
+	DependsOn   map[string]dependency `json:"depends_on,omitempty"`
+	Command     []string              `json:"command,omitempty"`
+	Environment map[string]string     `json:"environment"`
+	Ports       []string              `json:"ports"`
+	Healthcheck healthcheck           `json:"healthcheck"`
 }
 
-type state struct {
+type dependency struct {
 	Condition string `json:"condition"`
 }
 
@@ -93,12 +93,12 @@ type healthcheck struct {
 	Retries     int      `json:"retries"`
 }
 
-func (r Recipe) composition(password string) composition {
-	services := map[string]container{service: {
+func (r Configuration) composeFile(password string) composition {
+	services := map[string]composeService{service: {
 		Image:       r.image,
 		Command:     r.arguments,
-		Environment: r.kind.settings(password),
-		Ports:       []string{r.kind.port},
+		Environment: r.engine.settings(password),
+		Ports:       []string{r.engine.port},
 		// Docker reads two dollars as one, and leaves the word to the container.
 		Healthcheck: healthcheck{Test: []string{"CMD-SHELL", "echo 'SELECT 1;' | $$CLIENT"}, Interval: "500ms", StartPeriod: "1s", Retries: 120},
 	}}
@@ -110,10 +110,10 @@ func (r Recipe) composition(password string) composition {
 	return composition{services}
 }
 
-func pgBouncer(password string) container {
-	return container{
+func pgBouncer(password string) composeService {
+	return composeService{
 		Image:     "edoburu/pgbouncer:v1.26.2-p0",
-		DependsOn: map[string]state{service: {Condition: "service_healthy"}},
+		DependsOn: map[string]dependency{service: {Condition: "service_healthy"}},
 		Environment: map[string]string{
 			"AUTH_TYPE":         "scram-sha-256",
 			"DATABASE_URL":      "postgresql://postgres:" + password + "@" + service + "/" + name,

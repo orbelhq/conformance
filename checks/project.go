@@ -21,10 +21,10 @@ type project struct {
 	settings program.Settings
 }
 
-// onFile gives a check its own project, on a SQLite file.
-func onFile(run func(context.Context, project) error) func(context.Context, Bench) error {
-	return func(ctx context.Context, bench Bench) error {
-		return onCopy(ctx, bench, func(ctx context.Context, own project) error {
+// onSQLiteProject gives a check its own project, on a SQLite file.
+func onSQLiteProject(run func(context.Context, project) error) func(context.Context, Witness) error {
+	return func(ctx context.Context, witness Witness) error {
+		return onProjectCopy(ctx, witness, func(ctx context.Context, own project) error {
 			address, err := program.EmptySQLite(own.program.Directory, databaseFile)
 			if err != nil {
 				return err
@@ -37,10 +37,10 @@ func onFile(run func(context.Context, project) error) func(context.Context, Benc
 	}
 }
 
-// onAddressOf gives a check its own project, on this database.
-func onAddressOf(recipe databases.Recipe, run func(context.Context, project) error) func(context.Context, Bench) error {
-	return onDatabase(recipe, func(ctx context.Context, bench Bench, database *databases.Database) error {
-		return onCopy(ctx, bench, func(ctx context.Context, own project) error {
+// onProjectWithDatabase gives a check its own project, on this database.
+func onProjectWithDatabase(configuration databases.Configuration, run func(context.Context, project) error) func(context.Context, Witness) error {
+	return onDatabase(configuration, func(ctx context.Context, witness Witness, database *databases.Database) error {
+		return onProjectCopy(ctx, witness, func(ctx context.Context, own project) error {
 			own.settings["DATABASE_URL"] = database.Address()
 
 			return run(ctx, own)
@@ -48,13 +48,13 @@ func onAddressOf(recipe databases.Recipe, run func(context.Context, project) err
 	})
 }
 
-func onCopy(ctx context.Context, bench Bench, run func(context.Context, project) error) error {
+func onProjectCopy(ctx context.Context, witness Witness, run func(context.Context, project) error) error {
 	folder, err := os.MkdirTemp("", "conformance-")
 	if err != nil {
 		return err
 	}
 
-	copied, err := bench.Program.Copy(folder)
+	copied, err := witness.Program.Copy(folder)
 	if err == nil {
 		err = run(ctx, project{copied, program.Settings{}})
 	}
@@ -70,8 +70,8 @@ func (p project) write(name, sql string) error {
 	return os.WriteFile(filepath.Join(p.migrations(), name), []byte(sql), 0o600)
 }
 
-func (p project) does(ctx context.Context, word program.Word) error {
-	result, err := p.program.Do(ctx, p.settings, word)
+func (p project) succeeds(ctx context.Context, command program.Command) error {
+	result, err := p.program.Run(ctx, p.settings, command)
 	if err == nil && result.Code != 0 {
 		err = fmt.Errorf("the program ended with the code %d: %.800s", result.Code, result.Text)
 	}
@@ -79,8 +79,8 @@ func (p project) does(ctx context.Context, word program.Word) error {
 	return err
 }
 
-func (p project) refuses(ctx context.Context, says string, word program.Word) error {
-	result, err := p.program.Do(ctx, p.settings, word)
+func (p project) refuses(ctx context.Context, says string, command program.Command) error {
+	result, err := p.program.Run(ctx, p.settings, command)
 	if err != nil {
 		return err
 	}
@@ -96,8 +96,8 @@ func (p project) refuses(ctx context.Context, says string, word program.Word) er
 	return nil
 }
 
-// keepOnly moves the migrations to the folder of one database.
-func (p project) keepOnly(database string) error {
+// moveMigrationsTo moves the migrations to the folder of one database.
+func (p project) moveMigrationsTo(database string) error {
 	moved := p.migrations() + "-moved"
 	if err := os.Rename(p.migrations(), moved); err != nil {
 		return err

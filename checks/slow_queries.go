@@ -17,7 +17,7 @@ import (
 const longWait = 2900 * time.Millisecond
 
 // The other program keeps the parcels until 3 seconds after the core starts to wait for them.
-const keepsUntilSomebodyWaits = `BEGIN;
+const lockParcelsSQL = `BEGIN;
 SELECT id FROM parcels FOR UPDATE;
 DO $$ BEGIN
 	FOR turn IN 1..600 LOOP
@@ -35,12 +35,12 @@ func slowQueries() []Check {
 	}
 }
 
-func measuresStatements(ctx context.Context, bench Bench) error {
-	if _, _, err := register(ctx, bench.API()); err != nil {
+func measuresStatements(ctx context.Context, witness Witness) error {
+	if _, _, err := register(ctx, witness.API()); err != nil {
 		return err
 	}
 
-	answer := api.Client{Address: bench.Server.Metrics}.Get(ctx, "/metrics")
+	answer := api.Client{Address: witness.Server.Metrics}.Get(ctx, "/metrics")
 	if err := answer.Is(http.StatusOK); err != nil {
 		return err
 	}
@@ -56,18 +56,18 @@ func measuresStatements(ctx context.Context, bench Bench) error {
 }
 
 // writesASlowStatement makes the core wait for a parcel that another program keeps.
-func writesASlowStatement(ctx context.Context, bench Bench, database *databases.Database) error {
+func writesASlowStatement(ctx context.Context, witness Witness, database *databases.Database) error {
 	return onServer(program.Settings{"DATABASE_URL": database.Address()}, func(ctx context.Context, server *program.Server) error {
 		client := api.Client{Address: server.Address}
 
-		created := client.Post(ctx, parcels, aParcel(field("label", "Books")))
+		created := client.Post(ctx, parcels, parcelBody(field("label", "Books")))
 
 		var parcel parcelView
 		if err := created.Read(http.StatusCreated, &parcel); err != nil {
 			return err
 		}
 
-		quick, err := server.Output.Of(ctx, created.RequestID)
+		quick, err := server.Output.WaitForRequestLines(ctx, created.RequestID)
 		if err != nil {
 			return err
 		}
@@ -77,22 +77,22 @@ func writesASlowStatement(ctx context.Context, bench Bench, database *databases.
 		}
 
 		address := parcels + "/" + parcel.ID
-		writer := occupation{keepsUntilSomebodyWaits, postgreSQLSleeps}
+		lock := tableLock{lockParcelsSQL, postgreSQLSleeps}
 
-		return writer.during(ctx, database, func() error {
+		return lock.runWhileLocked(ctx, database, func() error {
 			answer := client.Post(ctx, address+"/weighings", `{"grams":1}`)
 			if err := answer.Is(http.StatusOK); err != nil {
 				return err
 			}
 
-			lines, err := server.Output.Of(ctx, answer.RequestID)
+			lines, err := server.Output.WaitForRequestLines(ctx, answer.RequestID)
 			if err != nil {
 				return err
 			}
 
 			return tellsTheStatement(slowIn(lines), parcel)
 		})
-	})(ctx, bench)
+	})(ctx, witness)
 }
 
 func slowIn(lines []program.Line) []program.Line {

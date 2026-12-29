@@ -27,29 +27,29 @@ func padded(body string, size int) string {
 	return body + strings.Repeat(" ", size-len(body))
 }
 
-func limitsTheBody(ctx context.Context, bench Bench) error {
-	if err := bench.API().Post(ctx, visits, padded(aVisit(), megabyte)).Is(http.StatusCreated); err != nil {
+func limitsTheBody(ctx context.Context, witness Witness) error {
+	if err := witness.API().Post(ctx, visits, padded(visitBody(), megabyte)).Is(http.StatusCreated); err != nil {
 		return err
 	}
 
-	return bench.API().Post(ctx, visits, padded(aVisit(), megabyte+1)).RefusesWith(http.StatusRequestEntityTooLarge, "too_large")
+	return witness.API().Post(ctx, visits, padded(visitBody(), megabyte+1)).RefusesWith(http.StatusRequestEntityTooLarge, "too_large")
 }
 
-func letsAnAddressReceiveMore(ctx context.Context, bench Bench) error {
+func letsAnAddressReceiveMore(ctx context.Context, witness Witness) error {
 	note := `{"title":"long"}`
-	if err := bench.API().Post(ctx, noteCounts, padded(note, 5*megabyte)).Is(http.StatusOK); err != nil {
+	if err := witness.API().Post(ctx, noteCounts, padded(note, 5*megabyte)).Is(http.StatusOK); err != nil {
 		return err
 	}
 
-	return bench.API().Post(ctx, noteCounts, padded(note, 5*megabyte+1)).RefusesWith(http.StatusRequestEntityTooLarge, "too_large")
+	return witness.API().Post(ctx, noteCounts, padded(note, 5*megabyte+1)).RefusesWith(http.StatusRequestEntityTooLarge, "too_large")
 }
 
-func refusesBeforeReading(ctx context.Context, bench Bench) error {
-	return each(map[string]string{
+func refusesBeforeReading(ctx context.Context, witness Witness) error {
+	return checkEach(map[string]string{
 		"413": "POST " + visits,
 		"404": "POST " + unknownPlace,
 	}, func(line string) error {
-		status, err := bench.API().Announce(ctx, line, 50*megabyte)
+		status, err := witness.API().SendHeadersOnly(ctx, line, 50*megabyte)
 		if err != nil {
 			return err
 		}
@@ -63,9 +63,9 @@ func refusesBeforeReading(ctx context.Context, bench Bench) error {
 	})
 }
 
-func limitsAText(ctx context.Context, bench Bench) error {
+func limitsAText(ctx context.Context, witness Witness) error {
 	send := func(length int) api.Answer {
-		return bench.API().Post(ctx, noteCounts, "{"+field("title", strings.Repeat("é", length))+"}")
+		return witness.API().Post(ctx, noteCounts, "{"+field("title", strings.Repeat("é", length))+"}")
 	}
 
 	answer := send(10_000)
@@ -84,11 +84,11 @@ func limitsAText(ctx context.Context, bench Bench) error {
 	return send(10_001).Blames("title: wrong_length")
 }
 
-func limitsAList(ctx context.Context, bench Bench) error {
+func limitsAList(ctx context.Context, witness Witness) error {
 	send := func(length int) api.Answer {
 		phones := strings.TrimSuffix(strings.Repeat(`"+33612345678",`, length), ",")
 
-		return bench.API().Post(ctx, visits, `{"startsAt":"2027-01-05T10:00:00Z","phones":[`+phones+`]}`)
+		return witness.API().Post(ctx, visits, `{"startsAt":"2027-01-05T10:00:00Z","phones":[`+phones+`]}`)
 	}
 
 	if err := send(1_000).Is(http.StatusCreated); err != nil {
@@ -98,9 +98,9 @@ func limitsAList(ctx context.Context, bench Bench) error {
 	return send(1_001).Blames("phones: wrong_length")
 }
 
-func limitsTheFaults(ctx context.Context, bench Bench) error {
+func limitsTheFaults(ctx context.Context, witness Witness) error {
 	phones := strings.TrimSuffix(strings.Repeat(`"06",`, 150), ",")
-	answer := bench.API().Post(ctx, visits, `{"startsAt":"2027-01-05T10:00:00Z","phones":[`+phones+`]}`)
+	answer := witness.API().Post(ctx, visits, `{"startsAt":"2027-01-05T10:00:00Z","phones":[`+phones+`]}`)
 
 	problem, err := answer.Problem(http.StatusUnprocessableEntity)
 	if err != nil {

@@ -24,28 +24,28 @@ ALTER DEFAULT PRIVILEGES GRANT USAGE ON SEQUENCES TO api;`
 GRANT SELECT, INSERT, UPDATE, DELETE ON app.* TO 'api'@'%';`
 )
 
-func accounts() []Check {
+func databaseAccounts() []Check {
 	return []Check{
 		{Says: "works on PostgreSQL with an account that cannot change a table", Rules: []string{"D16", "D7"}, Step: 4, Run: onDatabase(databases.PostgreSQL(postgreSQL), worksWithFewRights(postgreSQLAccount))},
 		{Says: "works on MySQL with an account that cannot change a table", Rules: []string{"D16", "D7"}, Step: 4, Run: onDatabase(databases.MySQL(mySQL), worksWithFewRights(mySQLAccount))},
 	}
 }
 
-func worksWithFewRights(account string) func(context.Context, Bench, *databases.Database) error {
-	return func(ctx context.Context, bench Bench, database *databases.Database) error {
+func worksWithFewRights(account string) func(context.Context, Witness, *databases.Database) error {
+	return func(ctx context.Context, witness Witness, database *databases.Database) error {
 		if _, err := database.Run(ctx, account); err != nil {
 			return err
 		}
 
 		few := program.Settings{
-			"DATABASE_URL":         database.AddressOf(accountName, accountPassword),
+			"DATABASE_URL":         database.AddressForUser(accountName, accountPassword),
 			"MIGRATE_DATABASE_URL": database.Address(),
 		}
-		if err := onServer(few, startsWithoutAWarning)(ctx, bench); err != nil {
+		if err := onServer(few, startsWithoutAWarning)(ctx, witness); err != nil {
 			return err
 		}
 
-		return onServer(program.Settings{"DATABASE_URL": database.Address()}, warnsOfItsRights)(ctx, bench)
+		return onServer(program.Settings{"DATABASE_URL": database.Address()}, warnsOfTooManyRights)(ctx, witness)
 	}
 }
 
@@ -54,7 +54,7 @@ func startsWithoutAWarning(ctx context.Context, server *program.Server) error {
 		return err
 	}
 
-	warned, err := warnsOfRights(server)
+	warned, err := hasRightsWarning(server)
 	if err == nil && warned {
 		err = errors.New("database.too_many_rights is in the logs of an account that cannot delete a table")
 	}
@@ -62,12 +62,12 @@ func startsWithoutAWarning(ctx context.Context, server *program.Server) error {
 	return err
 }
 
-func warnsOfItsRights(ctx context.Context, server *program.Server) error {
+func warnsOfTooManyRights(ctx context.Context, server *program.Server) error {
 	if err := storesAParcel(ctx, server); err != nil {
 		return err
 	}
 
-	warned, err := warnsOfRights(server)
+	warned, err := hasRightsWarning(server)
 	if err == nil && !warned {
 		err = errors.New("no database.too_many_rights in the logs of an account that can delete a table")
 	}
@@ -75,7 +75,7 @@ func warnsOfItsRights(ctx context.Context, server *program.Server) error {
 	return err
 }
 
-func warnsOfRights(server *program.Server) (bool, error) {
+func hasRightsWarning(server *program.Server) (bool, error) {
 	lines, err := server.Output.Lines()
 
 	return slices.ContainsFunc(lines, func(line program.Line) bool { return line["event.name"] == "database.too_many_rights" }), err

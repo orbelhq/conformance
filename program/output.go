@@ -11,8 +11,8 @@ import (
 	"time"
 )
 
-// arrival is the time that a line may take to come out after the answer.
-const arrival = 3 * time.Second
+// lineDelay is the time that a line may take to come out after the answer.
+const lineDelay = 3 * time.Second
 
 // Output keeps everything that a program writes.
 type Output struct {
@@ -73,12 +73,12 @@ func (o *Output) Lines() ([]Line, error) {
 	return lines, nil
 }
 
-// Of gives the lines of one request, once the line that ends it is there.
-func (o *Output) Of(ctx context.Context, request string) ([]Line, error) {
-	limit := time.After(arrival)
+// WaitForRequestLines gives the lines of one request, once the line that ends it is there.
+func (o *Output) WaitForRequestLines(ctx context.Context, request string) ([]Line, error) {
+	limit := time.After(lineDelay)
 
 	for {
-		lines, err := o.of(request)
+		lines, err := o.requestLines(request)
 		if err != nil {
 			return nil, err
 		}
@@ -87,12 +87,12 @@ func (o *Output) Of(ctx context.Context, request string) ([]Line, error) {
 			// A line that comes too late, or twice, must be seen too.
 			time.Sleep(pause)
 
-			return o.of(request)
+			return o.requestLines(request)
 		}
 
 		select {
 		case <-limit:
-			return nil, fmt.Errorf("no http.request line with the request_id %q after %s", request, arrival)
+			return nil, fmt.Errorf("no http.request line with the request_id %q after %s", request, lineDelay)
 		case <-ctx.Done():
 			return nil, ctx.Err()
 		case <-time.After(pause):
@@ -100,7 +100,7 @@ func (o *Output) Of(ctx context.Context, request string) ([]Line, error) {
 	}
 }
 
-func (o *Output) of(request string) ([]Line, error) {
+func (o *Output) requestLines(request string) ([]Line, error) {
 	lines, err := o.Lines()
 
 	return slices.DeleteFunc(lines, func(line Line) bool { return line["request_id"] != request }), err

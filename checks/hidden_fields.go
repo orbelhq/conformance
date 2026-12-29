@@ -27,15 +27,15 @@ func privateFields() []string {
 	}
 }
 
-func hidesPrivateFields(ctx context.Context, bench Bench) error {
-	return writesPrivately(ctx, bench.Server, privateFields(), []string{"shipping.id", "diagnosis"})
+func hidesPrivateFields(ctx context.Context, witness Witness) error {
+	return redactsFields(ctx, witness.Server, privateFields(), []string{"shipping.id", "diagnosis"})
 }
 
 func hidesTheFieldsOfTheProject(ctx context.Context, server *program.Server) error {
-	return writesPrivately(ctx, server, append(privateFields(), "diagnosis"), []string{"shipping.id"})
+	return redactsFields(ctx, server, append(privateFields(), "diagnosis"), []string{"shipping.id"})
 }
 
-func writesPrivately(ctx context.Context, server *program.Server, private, readable []string) error {
+func redactsFields(ctx context.Context, server *program.Server, private, readable []string) error {
 	const text = "seven green lamps"
 
 	answer := api.Client{Address: server.Address}.Post(ctx, privateRemarks, "{"+field("text", text)+"}")
@@ -44,7 +44,7 @@ func writesPrivately(ctx context.Context, server *program.Server, private, reada
 	}
 
 	// The lines are found by their request_id: a core that hides it fails here.
-	lines, err := server.Output.Of(ctx, answer.RequestID)
+	lines, err := server.Output.WaitForRequestLines(ctx, answer.RequestID)
 	if err != nil {
 		return err
 	}

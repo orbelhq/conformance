@@ -25,7 +25,7 @@ func sessionTokens() []Check {
 			{Says: "stores neither a token nor a password, and hashes with Argon2id", Rules: []string{"J2", "J4"}, Step: 6, Run: onAccountServer(nil, withMember(storesNoToken))},
 			{Says: "says that a session lasts one day", Rules: []string{"J3"}, Step: 6, Run: onAccountServer(nil, withMember(lastsDays(1)))},
 			{Says: "says that a session lasts SESSION_DAYS", Rules: []string{"J3"}, Step: 6, Run: onAccountServer(program.Settings{"SESSION_DAYS": "365"}, withMember(lastsDays(365)))},
-			{Says: "refuses a session that is over", Rules: []string{"J3"}, Step: 6, Run: onPostgreSQL(refusesAnExpiredSession)},
+			{Says: "refuses a session that is over", Rules: []string{"J3"}, Step: 6, Run: onPostgreSQLAccountServer(refusesAnExpiredSession)},
 			{Says: "ends a session at once when the user signs out", Rules: []string{"J3"}, Step: 6, Run: onAccountServer(nil, withMember(signsOut))},
 			{Says: "ends the oldest session after 100", Rules: []string{"J16"}, Step: 6, Run: onAccountServer(program.Settings{"TRUSTED_PROXIES": "127.0.0.1"}, withMember(endsTheOldestSession(100)))},
 		},

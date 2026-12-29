@@ -30,7 +30,7 @@ type Program struct {
 // Settings are the environment variables of one start. An empty value takes the setting away.
 type Settings map[string]string
 
-// Result is what a word of the program did.
+// Result is what a command of the program did.
 type Result struct {
 	Code int
 	Text string
@@ -52,12 +52,12 @@ func (p Program) Serve(ctx context.Context, changes Settings) (*Server, error) {
 
 // Launch starts the API and does not wait: it may refuse to start.
 func (p Program) Launch(ctx context.Context, changes Settings) (*Server, error) {
-	return p.launch(ctx, changes, normal(Serve))
+	return p.launch(ctx, changes, keptOutput(Serve))
 }
 
-// Do runs another word of the program, such as `migrate`, until it ends.
-func (p Program) Do(ctx context.Context, changes Settings, word Word) (Result, error) {
-	running, err := p.launch(ctx, changes, normal(word))
+// Run runs another command of the program, such as `migrate`, until it ends.
+func (p Program) Run(ctx context.Context, changes Settings, command Command) (Result, error) {
+	running, err := p.launch(ctx, changes, keptOutput(command))
 	if err != nil {
 		return Result{}, err
 	}
@@ -74,13 +74,13 @@ func (p Program) Copy(folder string) (Program, error) {
 	return Program{Directory: copied, Database: p.Database}, os.CopyFS(copied, os.DirFS(p.Directory))
 }
 
-func (p Program) launch(ctx context.Context, changes Settings, to destination) (*Server, error) {
+func (p Program) launch(ctx context.Context, changes Settings, to commandOutput) (*Server, error) {
 	folder, err := os.MkdirTemp("", "conformance-")
 	if err != nil {
 		return nil, err
 	}
 
-	settings, err := usual(ctx, folder)
+	settings, err := productionSettings(ctx, folder)
 	if err != nil {
 		return nil, err
 	}
@@ -117,10 +117,10 @@ func (p Program) launch(ctx context.Context, changes Settings, to destination) (
 }
 
 // command runs in a group of its own: Kill ends what it started too.
-func (p Program) command(ctx context.Context, settings Settings, to destination) *exec.Cmd {
-	command := to.word(ctx)
+func (p Program) command(ctx context.Context, settings Settings, to commandOutput) *exec.Cmd {
+	command := to.command(ctx)
 	command.Dir = p.Directory
-	command.Env = environment(settings)
+	command.Env = environmentVariables(settings)
 	command.Stdout, command.Stderr = to.stdout, &to.output.errors
 	command.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
 	command.WaitDelay = time.Second
@@ -128,8 +128,8 @@ func (p Program) command(ctx context.Context, settings Settings, to destination)
 	return command
 }
 
-// usual gives what a production server needs, and nothing that is optional.
-func usual(ctx context.Context, folder string) (Settings, error) {
+// productionSettings gives what a production server needs, and nothing that is optional.
+func productionSettings(ctx context.Context, folder string) (Settings, error) {
 	port, err := freePort(ctx)
 	if err != nil {
 		return nil, err
@@ -154,8 +154,8 @@ func usual(ctx context.Context, folder string) (Settings, error) {
 	}, nil
 }
 
-// environment keeps from this machine only what a language needs to run.
-func environment(settings Settings) []string {
+// environmentVariables keeps from this machine only what a language needs to run.
+func environmentVariables(settings Settings) []string {
 	all := []string{"PATH=" + os.Getenv("PATH"), "HOME=" + os.Getenv("HOME")}
 
 	for name, value := range settings {

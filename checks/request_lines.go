@@ -17,12 +17,12 @@ const (
 	innerFailure = "The disk is full."
 )
 
-type expectedRequest struct {
+type expectedRequestLine struct {
 	path, route, level, reason string
 	status                     int
 }
 
-func (e expectedRequest) check(line program.Line) error {
+func (e expectedRequestLine) check(line program.Line) error {
 	for name, value := range map[string]any{
 		"http.request.method":       http.MethodGet,
 		"http.route":                e.route,
@@ -62,12 +62,12 @@ func isTraced(line program.Line) error {
 }
 
 // requestLine gives the only http.request line of an answer.
-func requestLine(ctx context.Context, bench Bench, answer api.Answer) (program.Line, error) {
+func requestLine(ctx context.Context, witness Witness, answer api.Answer) (program.Line, error) {
 	if answer.Failure() != nil {
 		return nil, answer.Failure()
 	}
 
-	lines, err := bench.Server.Output.Of(ctx, answer.RequestID)
+	lines, err := witness.Server.Output.WaitForRequestLines(ctx, answer.RequestID)
 	if err != nil {
 		return nil, err
 	}

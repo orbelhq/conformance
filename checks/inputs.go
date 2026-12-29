@@ -18,10 +18,10 @@ func inputs() []Check {
 	}
 }
 
-func namesEveryFault(ctx context.Context, bench Bench) error {
+func namesEveryFault(ctx context.Context, witness Witness) error {
 	body := `{"phones":["+33612345678","06"],"email":"ada","note":"","guests":0,"color":"red"}`
 
-	return bench.API().Post(ctx, visits, body).Blames(
+	return witness.API().Post(ctx, visits, body).Blames(
 		"startsAt: required",
 		"phones.1: phone_number_invalid",
 		"email: invalid_email",
@@ -31,11 +31,11 @@ func namesEveryFault(ctx context.Context, bench Bench) error {
 	)
 }
 
-func givesTheLimits(ctx context.Context, bench Bench) error {
+func givesTheLimits(ctx context.Context, witness Witness) error {
 	expected := map[string][2]int{`"guests":51`: {1, 50}, field("note", strings.Repeat("a", 21)): {1, 20}}
 
 	for sent, limits := range expected {
-		answer := bench.API().Post(ctx, visits, aVisit(sent))
+		answer := witness.API().Post(ctx, visits, visitBody(sent))
 
 		problem, err := answer.Problem(http.StatusUnprocessableEntity)
 		if err != nil {
@@ -55,29 +55,29 @@ func givesTheLimits(ctx context.Context, bench Bench) error {
 	return nil
 }
 
-func holdsBothEnds(ctx context.Context, bench Bench) error {
-	accepted := each(map[string]string{
+func holdsBothEnds(ctx context.Context, witness Witness) error {
+	accepted := checkEach(map[string]string{
 		"1 guest":          `"guests":1`,
 		"50 guests":        `"guests":50`,
 		"1 character":      field("note", "é"),
 		"20 characters":    field("note", strings.Repeat("é", 20)),
 		"no limit reached": `"guests":25`,
 	}, func(sent string) error {
-		return bench.API().Post(ctx, visits, aVisit(sent)).Is(http.StatusCreated)
+		return witness.API().Post(ctx, visits, visitBody(sent)).Is(http.StatusCreated)
 	})
 	if accepted != nil {
 		return accepted
 	}
 
-	if err := bench.API().Post(ctx, visits, aVisit(`"guests":51`)).Blames("guests: out_of_range"); err != nil {
+	if err := witness.API().Post(ctx, visits, visitBody(`"guests":51`)).Blames("guests: out_of_range"); err != nil {
 		return err
 	}
 
-	return bench.API().Post(ctx, visits, aVisit(field("note", strings.Repeat("é", 21)))).Blames("note: wrong_length")
+	return witness.API().Post(ctx, visits, visitBody(field("note", strings.Repeat("é", 21)))).Blames("note: wrong_length")
 }
 
-func refusesAnotherType(ctx context.Context, bench Bench) error {
-	return each(map[string]string{
+func refusesAnotherType(ctx context.Context, witness Witness) error {
+	return checkEach(map[string]string{
 		"text for a number":          `"guests":"2"`,
 		"number with a comma":        `"guests":2.5`,
 		"yes or no for a number":     `"guests":true`,
@@ -90,16 +90,16 @@ func refusesAnotherType(ctx context.Context, bench Bench) error {
 	}, func(sent string) error {
 		name, _, _ := strings.Cut(strings.TrimPrefix(sent, `"`), `"`)
 
-		return bench.API().Post(ctx, visits, aVisit(sent)).Blames(name + ": wrong_type")
+		return witness.API().Post(ctx, visits, visitBody(sent)).Blames(name + ": wrong_type")
 	})
 }
 
-func asksForWhatIsRequired(ctx context.Context, bench Bench) error {
-	if err := bench.API().Post(ctx, visits, `{}`).Blames("startsAt: required", "phones: required"); err != nil {
+func asksForWhatIsRequired(ctx context.Context, witness Witness) error {
+	if err := witness.API().Post(ctx, visits, `{}`).Blames("startsAt: required", "phones: required"); err != nil {
 		return err
 	}
 
-	answer := bench.API().Post(ctx, visits, aVisit())
+	answer := witness.API().Post(ctx, visits, visitBody())
 
 	var visit visitView
 	if err := answer.Read(http.StatusCreated, &visit); err != nil {
@@ -113,9 +113,9 @@ func asksForWhatIsRequired(ctx context.Context, bench Bench) error {
 	return nil
 }
 
-func refusesNull(ctx context.Context, bench Bench) error {
+func refusesNull(ctx context.Context, witness Witness) error {
 	for _, name := range []string{"email", "note", "guests"} {
-		if err := bench.API().Post(ctx, visits, aVisit(`"`+name+`":null`)).Blames(name + ": wrong_type"); err != nil {
+		if err := witness.API().Post(ctx, visits, visitBody(`"`+name+`":null`)).Blames(name + ": wrong_type"); err != nil {
 			return err
 		}
 	}
@@ -123,10 +123,10 @@ func refusesNull(ctx context.Context, bench Bench) error {
 	return nil
 }
 
-func refusesAnUnknownField(ctx context.Context, bench Bench) error {
-	if err := bench.API().Post(ctx, visits, aVisit(`"isAdmin":true`)).Blames("isAdmin: unknown_field"); err != nil {
+func refusesAnUnknownField(ctx context.Context, witness Witness) error {
+	if err := witness.API().Post(ctx, visits, visitBody(`"isAdmin":true`)).Blames("isAdmin: unknown_field"); err != nil {
 		return err
 	}
 
-	return bench.API().Get(ctx, countries+"FR?guests=2&debug=1").Blames("debug: unknown_field")
+	return witness.API().Get(ctx, countries+"FR?guests=2&debug=1").Blames("debug: unknown_field")
 }

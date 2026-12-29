@@ -145,7 +145,7 @@ func (s accountServer) logsNoRefusal(ctx context.Context, answer api.Answer) err
 		return err
 	}
 
-	lines, err := s.process.Output.Of(ctx, answer.RequestID)
+	lines, err := s.process.Output.WaitForRequestLines(ctx, answer.RequestID)
 	if slices.ContainsFunc(lines, func(line program.Line) bool { return line["event.name"] == "authz_fail" }) {
 		err = errors.Join(err, answer.Wrong("the request left a line authz_fail"))
 	}
@@ -173,7 +173,7 @@ func (s accountServer) eventLine(ctx context.Context, event securityEvent) (prog
 		return nil, err
 	}
 
-	lines, err := s.process.Output.Of(ctx, event.answer.RequestID)
+	lines, err := s.process.Output.WaitForRequestLines(ctx, event.answer.RequestID)
 	if err != nil {
 		return nil, err
 	}

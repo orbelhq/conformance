@@ -14,7 +14,7 @@ import (
 func passwords() []Check {
 	return []Check{
 		{Says: "gives with `user create` a temporary password that only serves to choose another one", Rules: []string{"J39"}, Step: 6, Run: onAccountServer(nil, replacesATemporaryPassword)},
-		{Says: "refuses a temporary password after 7 days", Rules: []string{"J39"}, Step: 6, Run: onPostgreSQL(refusesAnExpiredPassword)},
+		{Says: "refuses a temporary password after 7 days", Rules: []string{"J39"}, Step: 6, Run: onPostgreSQLAccountServer(refusesAnExpiredPassword)},
 		{Says: "ends every session when `user reset-password` gives a new password", Rules: []string{"J39", "J32"}, Step: 6, Run: onAccountServer(nil, withMember(resetsAPassword))},
 		{Says: "ends every session when the password changes", Rules: []string{"J3", "J32"}, Step: 6, Run: onAccountServer(nil, withMember(changesAPassword))},
 		{Says: "changes no password without the current one", Rules: []string{"J3", "J4"}, Step: 6, Run: onAccountServer(nil, withMember(asksForTheCurrentPassword))},

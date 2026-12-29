@@ -23,8 +23,8 @@ func values() []Check {
 	}
 }
 
-func givesAnOrderedID(ctx context.Context, bench Bench) error {
-	answer := bench.API().Post(ctx, visits, aVisit())
+func givesAnOrderedID(ctx context.Context, witness Witness) error {
+	answer := witness.API().Post(ctx, visits, visitBody())
 
 	var visit visitView
 	if err := answer.Read(http.StatusCreated, &visit); err != nil {
@@ -38,14 +38,14 @@ func givesAnOrderedID(ctx context.Context, bench Bench) error {
 	return nil
 }
 
-func showsUTC(ctx context.Context, bench Bench) error {
-	return each(map[string]string{
+func showsUTC(ctx context.Context, witness Witness) error {
+	return checkEach(map[string]string{
 		"UTC":            "2027-01-05T08:00:00Z",
 		"two hours more": "2027-01-05T10:00:00+02:00",
 		"another day":    "2027-01-04T20:30:00-11:30",
 		"milliseconds":   "2027-01-05T08:00:00.000Z",
 	}, func(sent string) error {
-		answer := bench.API().Post(ctx, visits, `{"startsAt":"`+sent+`","phones":["+33612345678"]}`)
+		answer := witness.API().Post(ctx, visits, `{"startsAt":"`+sent+`","phones":["+33612345678"]}`)
 
 		var visit visitView
 		if err := answer.Read(http.StatusCreated, &visit); err != nil {
@@ -60,8 +60,8 @@ func showsUTC(ctx context.Context, bench Bench) error {
 	})
 }
 
-func refusesAWrongInstant(ctx context.Context, bench Bench) error {
-	return each(map[string]string{
+func refusesAWrongInstant(ctx context.Context, witness Witness) error {
+	return checkEach(map[string]string{
 		"no offset":            "2027-01-05T08:00:00",
 		"day that is missing":  "2027-02-30T08:00:00Z",
 		"hour that is missing": "2027-01-05T25:00:00Z",
@@ -70,6 +70,6 @@ func refusesAWrongInstant(ctx context.Context, bench Bench) error {
 	}, func(sent string) error {
 		body := `{"startsAt":"` + sent + `","phones":["+33612345678"]}`
 
-		return bench.API().Post(ctx, visits, body).Blames("startsAt: invalid_date")
+		return witness.API().Post(ctx, visits, body).Blames("startsAt: invalid_date")
 	})
 }

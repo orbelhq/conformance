@@ -19,20 +19,20 @@ type parcelPage struct {
 func lists() []Check {
 	return []Check{
 		{Says: "gives 20 items without a limit, and 100 at most", Rules: []string{"H5", "H4"}, Step: 4, Run: limitsAPage},
-		{Says: "gives each item once, page after page, when many have the same value", Rules: []string{"H5"}, Step: 4, Run: walksThroughTies},
+		{Says: "gives each item once, page after page, when many have the same value", Rules: []string{"H5"}, Step: 4, Run: givesEqualValuesOnce},
 		{Says: "goes on after the last item that was seen, whatever was added since", Rules: []string{"H5"}, Step: 4, Run: ignoresWhatWasAdded},
 		{Says: "refuses a sort and a filter that nobody declared", Rules: []string{"H5"}, Step: 4, Run: refusesAnotherSort},
-		{Says: "sorts a text letter by letter, capitals and accents included", Rules: []string{"D10"}, Step: 4, Run: sortsExactly},
-		{Says: "compares a text letter by letter, capitals and accents included", Rules: []string{"D10"}, Step: 4, Run: comparesExactly},
+		{Says: "sorts a text letter by letter, capitals and accents included", Rules: []string{"D10"}, Step: 4, Run: sortsByCharacter},
+		{Says: "compares a text letter by letter, capitals and accents included", Rules: []string{"D10"}, Step: 4, Run: comparesByCharacter},
 	}
 }
 
-// fill registers parcels of a sender that nobody else uses, and gives its name.
-func fill(ctx context.Context, client api.Client, labels []string) (string, error) {
-	sender := newNumber()
+// registerParcels registers parcels of a sender that nobody else uses, and gives its name.
+func registerParcels(ctx context.Context, client api.Client, labels []string) (string, error) {
+	sender := randomText()
 
 	for number, label := range labels {
-		body := aParcelOf(sender, label, fmt.Sprintf(`"priority":%d`, number%3))
+		body := parcelBodyOf(sender, label, fmt.Sprintf(`"priority":%d`, number%3))
 		if err := client.Post(ctx, parcels, body).Is(http.StatusCreated); err != nil {
 			return "", err
 		}
@@ -41,8 +41,8 @@ func fill(ctx context.Context, client api.Client, labels []string) (string, erro
 	return sender, nil
 }
 
-func aParcelOf(sender, label, more string) string {
-	return "{" + field("trackingNumber", newNumber()) + "," + field("sender", sender) + "," + field("label", label) + "," + more + "}"
+func parcelBodyOf(sender, label, more string) string {
+	return "{" + field("trackingNumber", randomText()) + "," + field("sender", sender) + "," + field("label", label) + "," + more + "}"
 }
 
 func pageOf(ctx context.Context, client api.Client, query url.Values) (parcelPage, error) {
@@ -53,13 +53,13 @@ func pageOf(ctx context.Context, client api.Client, query url.Values) (parcelPag
 	return page, err
 }
 
-func limitsAPage(ctx context.Context, bench Bench) error {
-	sender, err := fill(ctx, bench.API(), slices.Repeat([]string{"Books"}, 21))
+func limitsAPage(ctx context.Context, witness Witness) error {
+	sender, err := registerParcels(ctx, witness.API(), slices.Repeat([]string{"Books"}, 21))
 	if err != nil {
 		return err
 	}
 
-	page, err := pageOf(ctx, bench.API(), url.Values{"sender": {sender}})
+	page, err := pageOf(ctx, witness.API(), url.Values{"sender": {sender}})
 	if err != nil {
 		return err
 	}
@@ -68,7 +68,7 @@ func limitsAPage(ctx context.Context, bench Bench) error {
 		return fmt.Errorf("%d items and the cursor %v, expected 20 and a next one", len(page.Items), page.NextCursor)
 	}
 
-	page, err = pageOf(ctx, bench.API(), url.Values{"sender": {sender}, "limit": {"100"}})
+	page, err = pageOf(ctx, witness.API(), url.Values{"sender": {sender}, "limit": {"100"}})
 	if err != nil {
 		return err
 	}
@@ -77,27 +77,27 @@ func limitsAPage(ctx context.Context, bench Bench) error {
 		return fmt.Errorf("%d items with a limit of 100, expected 21 and no next cursor", len(page.Items))
 	}
 
-	return bench.API().Get(ctx, parcels+"?limit=101&sender="+sender).Blames("limit: out_of_range")
+	return witness.API().Get(ctx, parcels+"?limit=101&sender="+sender).Blames("limit: out_of_range")
 }
 
-func walksThroughTies(ctx context.Context, bench Bench) error {
-	sender, err := fill(ctx, bench.API(), slices.Repeat([]string{"Books"}, 11))
+func givesEqualValuesOnce(ctx context.Context, witness Witness) error {
+	sender, err := registerParcels(ctx, witness.API(), slices.Repeat([]string{"Books"}, 11))
 	if err != nil {
 		return err
 	}
 
-	return each(map[string]string{"up": "priority", "down": "-priority", "newest": "-registeredAt", "oldest": "registeredAt"}, func(sort string) error {
-		found, err := walk(ctx, bench.API(), url.Values{"sender": {sender}, "sort": {sort}, "limit": {"2"}})
+	return checkEach(map[string]string{"up": "priority", "down": "-priority", "newest": "-registeredAt", "oldest": "registeredAt"}, func(sort string) error {
+		found, err := readEveryPage(ctx, witness.API(), url.Values{"sender": {sender}, "sort": {sort}, "limit": {"2"}})
 		if err != nil {
 			return err
 		}
 
-		return areOrdered(found, sort)
+		return areCompleteAndOrdered(found, sort)
 	})
 }
 
-// walk reads every page.
-func walk(ctx context.Context, client api.Client, query url.Values) ([]parcelView, error) {
+// readEveryPage reads every page.
+func readEveryPage(ctx context.Context, client api.Client, query url.Values) ([]parcelView, error) {
 	var found []parcelView
 
 	for range 20 {
@@ -118,7 +118,7 @@ func walk(ctx context.Context, client api.Client, query url.Values) ([]parcelVie
 	return nil, fmt.Errorf("the pages never end: %d items", len(found))
 }
 
-func areOrdered(found []parcelView, sort string) error {
+func areCompleteAndOrdered(found []parcelView, sort string) error {
 	seen := map[string]bool{}
 	priorities := make([]int, 0, len(found))
 	instants := make([]string, 0, len(found))
@@ -155,13 +155,13 @@ func areOrdered(found []parcelView, sort string) error {
 	return nil
 }
 
-func ignoresWhatWasAdded(ctx context.Context, bench Bench) error {
-	sender, err := fill(ctx, bench.API(), []string{"1", "2", "3", "4"})
+func ignoresWhatWasAdded(ctx context.Context, witness Witness) error {
+	sender, err := registerParcels(ctx, witness.API(), []string{"1", "2", "3", "4"})
 	if err != nil {
 		return err
 	}
 
-	first, err := pageOf(ctx, bench.API(), url.Values{"sender": {sender}, "limit": {"2"}})
+	first, err := pageOf(ctx, witness.API(), url.Values{"sender": {sender}, "limit": {"2"}})
 	if err != nil {
 		return err
 	}
@@ -170,12 +170,12 @@ func ignoresWhatWasAdded(ctx context.Context, bench Bench) error {
 		return errors.New("no next cursor after 2 items of 4")
 	}
 
-	err = bench.API().Post(ctx, parcels, aParcelOf(sender, "5", `"priority":1`)).Is(http.StatusCreated)
+	err = witness.API().Post(ctx, parcels, parcelBodyOf(sender, "5", `"priority":1`)).Is(http.StatusCreated)
 	if err != nil {
 		return err
 	}
 
-	next, err := pageOf(ctx, bench.API(), url.Values{"sender": {sender}, "limit": {"2"}, "cursor": {*first.NextCursor}})
+	next, err := pageOf(ctx, witness.API(), url.Values{"sender": {sender}, "limit": {"2"}, "cursor": {*first.NextCursor}})
 	if err != nil {
 		return err
 	}
@@ -196,9 +196,9 @@ func labelsOf(found []parcelView) []string {
 	return labels
 }
 
-func refusesAnotherSort(ctx context.Context, bench Bench) error {
+func refusesAnotherSort(ctx context.Context, witness Witness) error {
 	for query, fault := range map[string]string{"sort=grams": "sort: unknown_choice", "label=Books": "label: unknown_field"} {
-		if err := bench.API().Get(ctx, parcels+"?sender=Ada&"+query).Blames(fault); err != nil {
+		if err := witness.API().Get(ctx, parcels+"?sender=Ada&"+query).Blames(fault); err != nil {
 			return err
 		}
 	}
@@ -206,13 +206,13 @@ func refusesAnotherSort(ctx context.Context, bench Bench) error {
 	return nil
 }
 
-func sortsExactly(ctx context.Context, bench Bench) error {
-	sender, err := fill(ctx, bench.API(), []string{"éclair", "apple", "Zebra", "eclair", "a b", "ab", "Éclair"})
+func sortsByCharacter(ctx context.Context, witness Witness) error {
+	sender, err := registerParcels(ctx, witness.API(), []string{"éclair", "apple", "Zebra", "eclair", "a b", "ab", "Éclair"})
 	if err != nil {
 		return err
 	}
 
-	found, err := walk(ctx, bench.API(), url.Values{"sender": {sender}, "sort": {"label"}, "limit": {"3"}})
+	found, err := readEveryPage(ctx, witness.API(), url.Values{"sender": {sender}, "sort": {"label"}, "limit": {"3"}})
 	if err != nil {
 		return err
 	}
@@ -225,16 +225,16 @@ func sortsExactly(ctx context.Context, bench Bench) error {
 	return nil
 }
 
-func comparesExactly(ctx context.Context, bench Bench) error {
-	base := newNumber()
+func comparesByCharacter(ctx context.Context, witness Witness) error {
+	base := randomText()
 
 	for _, sender := range []string{base + "é", base + "e", base + "É", base + "E", base + "e "} {
-		if err := bench.API().Post(ctx, parcels, aParcelOf(sender, "Books", `"priority":1`)).Is(http.StatusCreated); err != nil {
+		if err := witness.API().Post(ctx, parcels, parcelBodyOf(sender, "Books", `"priority":1`)).Is(http.StatusCreated); err != nil {
 			return err
 		}
 	}
 
-	page, err := pageOf(ctx, bench.API(), url.Values{"sender": {base + "e"}})
+	page, err := pageOf(ctx, witness.API(), url.Values{"sender": {base + "e"}})
 	if err != nil {
 		return err
 	}

@@ -20,22 +20,22 @@ const stopLimit = 30 * time.Second
 
 // Database is a server that runs in a container.
 type Database struct {
-	kind     kind
+	engine   engine
 	folder   string
 	password string
 	port     string
 }
 
 // Start gives the database once it answers.
-func (r Recipe) Start(ctx context.Context) (*Database, error) {
+func (r Configuration) Start(ctx context.Context) (*Database, error) {
 	folder, err := os.MkdirTemp("", "conformance-database-")
 	if err != nil {
 		return nil, err
 	}
 
-	database := &Database{kind: r.kind, folder: folder, password: rand.Text()}
+	database := &Database{engine: r.engine, folder: folder, password: rand.Text()}
 
-	file, err := json.Marshal(r.composition(database.password))
+	file, err := json.Marshal(r.composeFile(database.password))
 	if err != nil {
 		return nil, err
 	}
@@ -63,13 +63,13 @@ func (d *Database) start(ctx context.Context) error {
 		return err
 	}
 
-	d.port, err = entrance(listed)
+	d.port, err = publishedPort(listed)
 
 	return err
 }
 
-// entrance gives the port of PgBouncer when there is one, or that of the database. Docker writes one JSON for each.
-func entrance(listed string) (string, error) {
+// publishedPort gives the port of PgBouncer when there is one, or that of the database. Docker writes one JSON for each.
+func publishedPort(listed string) (string, error) {
 	found := ""
 
 	for line := range strings.Lines(listed) {
@@ -93,8 +93,8 @@ func entrance(listed string) (string, error) {
 	return found, nil
 }
 
-// Host is an address of this machine on its network, which is not a name for the machine itself such as localhost.
-func Host() (string, error) {
+// NetworkAddress is an address of this machine on its network, which is not a name for the machine itself such as localhost.
+func NetworkAddress() (string, error) {
 	addresses, err := net.InterfaceAddrs()
 	if err != nil {
 		return "", err
@@ -112,21 +112,21 @@ func Host() (string, error) {
 
 // Address is what DATABASE_URL holds, for the account that can do everything.
 func (d *Database) Address() string {
-	return d.AddressOf(d.kind.user, d.password)
+	return d.AddressForUser(d.engine.user, d.password)
 }
 
-// AddressOf is the address for another account.
-func (d *Database) AddressOf(user, password string) string {
-	return d.kind.scheme + "://" + user + ":" + password + "@" + d.Place("127.0.0.1") + "/" + name
+// AddressForUser is the address for another account.
+func (d *Database) AddressForUser(user, password string) string {
+	return d.engine.scheme + "://" + user + ":" + password + "@" + d.HostAndPort("127.0.0.1") + "/" + name
 }
 
-// AddressAt is the address by another name of this machine.
-func (d *Database) AddressAt(host string) string {
-	return strings.Replace(d.Address(), d.Place("127.0.0.1"), d.Place(host), 1)
+// AddressOnHost is the address by another name of this machine.
+func (d *Database) AddressOnHost(host string) string {
+	return strings.Replace(d.Address(), d.HostAndPort("127.0.0.1"), d.HostAndPort(host), 1)
 }
 
-// Place is a host and the port of the database.
-func (d *Database) Place(host string) string {
+// HostAndPort is a host and the port of the database.
+func (d *Database) HostAndPort(host string) string {
 	return net.JoinHostPort(host, d.port)
 }
 

@@ -5,8 +5,8 @@ import (
 	"os/exec"
 )
 
-// Word prepares the program for one of the things that it can be asked to do.
-type Word func(context.Context) *exec.Cmd
+// Command prepares the program for one of the things that it can be asked to do.
+type Command func(context.Context) *exec.Cmd
 
 // Serve answers the requests, until the program is stopped.
 func Serve(ctx context.Context) *exec.Cmd {

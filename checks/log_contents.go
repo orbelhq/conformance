@@ -20,47 +20,47 @@ const (
 func logContents() []Check {
 	return []Check{
 		{Says: "never writes what a caller sent in secret", Rules: []string{"O6", "P9", "X2", "P3"}, Step: 3, Run: writesNoSecret},
-		{Says: "keeps a value that looks like a log inside of its field", Rules: []string{"O8", "X2"}, Step: 3, Run: keepsAFalseLineInside},
+		{Says: "keeps a value that looks like a log inside of its field", Rules: []string{"O8", "X2"}, Step: 3, Run: preventsLogInjection},
 		{Says: "cuts a long value and a long line, and says it", Rules: []string{"O8"}, Step: 3, Run: cutsLongLines},
 	}
 }
 
-func writesNoSecret(ctx context.Context, bench Bench) error {
+func writesNoSecret(ctx context.Context, witness Witness) error {
 	secrets := map[string]string{
 		"Authorization": "Bearer token-zebra", "Cookie": "session=cookie-zebra",
 	}
 	sent := []api.Request{
-		{Method: http.MethodPost, Path: visits, Headers: secrets, Body: aVisit(field("email", "ada-zebra@example.com"), field("note", "note-zebra"))},
-		{Method: http.MethodPost, Path: visits, Headers: secrets, Body: aVisit(field("email", "wrong-zebra"), `"guests":0`)},
+		{Method: http.MethodPost, Path: visits, Headers: secrets, Body: visitBody(field("email", "ada-zebra@example.com"), field("note", "note-zebra"))},
+		{Method: http.MethodPost, Path: visits, Headers: secrets, Body: visitBody(field("email", "wrong-zebra"), `"guests":0`)},
 		{Method: http.MethodPost, Path: failures, Headers: secrets, Body: `{"text":"argument-zebra"}`},
 		{Method: http.MethodPost, Path: visits, Headers: secrets, Body: `{"phones":["+336zebra"`},
 		{Method: http.MethodGet, Path: countries + "FR?guests=query-zebra", Headers: secrets},
 	}
 
 	for _, request := range sent {
-		answer := bench.API().Send(ctx, request)
+		answer := witness.API().Send(ctx, request)
 		if answer.Failure() != nil {
 			return answer.Failure()
 		}
 
-		lines, err := bench.Server.Output.Of(ctx, answer.RequestID)
+		lines, err := witness.Server.Output.WaitForRequestLines(ctx, answer.RequestID)
 		if err != nil {
 			return err
 		}
 
-		if err := isDiscreet(lines); err != nil {
+		if err := holdsNoSecret(lines); err != nil {
 			return fmt.Errorf("%s %s: %w", request.Method, request.Path, err)
 		}
 	}
 
-	if strings.Contains(bench.Server.Output.Errors(), "zebra") {
+	if strings.Contains(witness.Server.Output.Errors(), "zebra") {
 		return errors.New("a secret is in the error output")
 	}
 
 	return nil
 }
 
-func isDiscreet(lines []program.Line) error {
+func holdsNoSecret(lines []program.Line) error {
 	for _, line := range lines {
 		if strings.Contains(fmt.Sprint(line), "zebra") {
 			return fmt.Errorf("a line shows what the caller sent: %v", line)
@@ -70,15 +70,15 @@ func isDiscreet(lines []program.Line) error {
 	return nil
 }
 
-func keepsAFalseLineInside(ctx context.Context, bench Bench) error {
+func preventsLogInjection(ctx context.Context, witness Witness) error {
 	text := "hello\r\n" + `{"level":"error","event.name":"false_line"}` + "\n" + `","admin":"true`
 
-	answer := bench.API().Post(ctx, remarks, "{"+field("text", text)+"}")
+	answer := witness.API().Post(ctx, remarks, "{"+field("text", text)+"}")
 	if err := answer.Is(http.StatusNoContent); err != nil {
 		return err
 	}
 
-	lines, err := bench.Server.Output.Of(ctx, answer.RequestID)
+	lines, err := witness.Server.Output.WaitForRequestLines(ctx, answer.RequestID)
 	if err != nil {
 		return err
 	}
@@ -93,7 +93,7 @@ func keepsAFalseLineInside(ctx context.Context, bench Bench) error {
 		}
 	}
 
-	all, err := bench.Server.Output.Lines()
+	all, err := witness.Server.Output.Lines()
 	for _, line := range all {
 		if line["event.name"] == "false_line" {
 			err = errors.New("the value made a line of its own")
@@ -103,22 +103,22 @@ func keepsAFalseLineInside(ctx context.Context, bench Bench) error {
 	return err
 }
 
-func cutsLongLines(ctx context.Context, bench Bench) error {
+func cutsLongLines(ctx context.Context, witness Witness) error {
 	for _, sent := range []api.Request{
 		{Method: http.MethodPost, Path: remarks, Body: "{" + field("text", strings.Repeat("é", 5_000)) + "}"},
 		{Method: http.MethodPost, Path: failures, Body: `{"text":"hello"}`},
 		{Method: http.MethodGet, Path: countries + strings.Repeat("a", 3_000)},
 	} {
-		answer := bench.API().Send(ctx, sent)
+		answer := witness.API().Send(ctx, sent)
 		if answer.Failure() != nil {
 			return answer.Failure()
 		}
 
-		if _, err := bench.Server.Output.Of(ctx, answer.RequestID); err != nil {
+		if _, err := witness.Server.Output.WaitForRequestLines(ctx, answer.RequestID); err != nil {
 			return err
 		}
 
-		if err := isShort(bench.Server.Output.Logs(), answer.RequestID); err != nil {
+		if err := isTruncated(witness.Server.Output.Logs(), answer.RequestID); err != nil {
 			return fmt.Errorf("%s: %w", answer.RequestID, err)
 		}
 	}
@@ -126,8 +126,8 @@ func cutsLongLines(ctx context.Context, bench Bench) error {
 	return nil
 }
 
-// isShort checks the lines of a request as they were written: at least one was cut, and says it.
-func isShort(written []string, request string) error {
+// isTruncated checks the lines of a request as they were written: at least one was cut, and says it.
+func isTruncated(written []string, request string) error {
 	isCut := false
 
 	for _, text := range written {

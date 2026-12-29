@@ -23,11 +23,11 @@ type Check struct {
 	// OfContainer is true when only a core with a container must do it: PHP and Kotlin.
 	OfContainer bool
 	// Run gives nil when the core does it.
-	Run func(context.Context, Bench) error
+	Run func(context.Context, Witness) error
 }
 
-// Bench is what a check works with.
-type Bench struct {
+// Witness is what a check works with.
+type Witness struct {
 	// Program starts another server, for a check that stops it or changes its settings.
 	Program program.Program
 	// Server already runs, and every check shares it.
@@ -35,7 +35,7 @@ type Bench struct {
 }
 
 // API asks the shared server.
-func (b Bench) API() api.Client {
+func (b Witness) API() api.Client {
 	return api.Client{Address: b.Server.Address}
 }
 
@@ -43,26 +43,26 @@ func (b Bench) API() api.Client {
 func All() []Check {
 	return slices.Concat(
 		logs(), logContents(), hiddenFields(), logOutputs(), tracing(),
-		starts(), jsonBodies(), values(), inputs(), addresses(), answers(), limits(), times(), stops(),
-		storage(), projectValues(), lists(), searches(), versions(), idempotency(), transactions(),
-		databaseStarts(), accounts(), migrations(), backups(),
-		isolation(), units(), connections(), pooler(), features(), slowQueries(), migrationLocks(), uniqueKeys(), assembly(),
+		starts(), jsonBodies(), values(), inputs(), addresses(), answers(), limits(), timeouts(), stops(),
+		storage(), projectValues(), lists(), searches(), parcelVersions(), idempotency(), transactions(),
+		databaseStarts(), databaseAccounts(), migrations(), backups(),
+		isolation(), shortTransactions(), connections(), connectionPooler(), features(), slowQueries(), migrationLocks(), uniqueKeys(), dependencyInjection(),
 		rateLimits(), proxies(), origins(), outgoingCalls(),
 		accountStarts(), sessionTokens(), sessionsDuringPasswordChange(), sessionLists(), passwords(), signInLimits(), accountManagement(), securityEvents(),
 	)
 }
 
-// onItsOwn gives a check its own server on a new SQLite file. Servers that share a database also share their limits.
-func onItsOwn(settings program.Settings, run func(context.Context, *program.Server) error) func(context.Context, Bench) error {
-	return func(ctx context.Context, bench Bench) error {
-		return onServer(settings, run)(ctx, Bench{Program: program.Program{Directory: bench.Program.Directory}})
+// onNewSQLiteServer gives a check its own server on a new SQLite file. Servers that share a database also share their limits.
+func onNewSQLiteServer(settings program.Settings, run func(context.Context, *program.Server) error) func(context.Context, Witness) error {
+	return func(ctx context.Context, witness Witness) error {
+		return onServer(settings, run)(ctx, Witness{Program: program.Program{Directory: witness.Program.Directory}})
 	}
 }
 
 // onServer gives a check its own server, then ends it.
-func onServer(settings program.Settings, run func(context.Context, *program.Server) error) func(context.Context, Bench) error {
-	return func(ctx context.Context, bench Bench) error {
-		server, err := bench.Program.Serve(ctx, settings)
+func onServer(settings program.Settings, run func(context.Context, *program.Server) error) func(context.Context, Witness) error {
+	return func(ctx context.Context, witness Witness) error {
+		server, err := witness.Program.Serve(ctx, settings)
 		if err != nil {
 			return err
 		}
@@ -72,19 +72,19 @@ func onServer(settings program.Settings, run func(context.Context, *program.Serv
 }
 
 // onDatabase gives a check a database of its own, then takes it away.
-func onDatabase(recipe databases.Recipe, run func(context.Context, Bench, *databases.Database) error) func(context.Context, Bench) error {
-	return func(ctx context.Context, bench Bench) error {
-		database, err := recipe.Start(ctx)
+func onDatabase(configuration databases.Configuration, run func(context.Context, Witness, *databases.Database) error) func(context.Context, Witness) error {
+	return func(ctx context.Context, witness Witness) error {
+		database, err := configuration.Start(ctx)
 		if err != nil {
 			return err
 		}
 
-		return errors.Join(run(ctx, bench, database), database.Stop(ctx))
+		return errors.Join(run(ctx, witness, database), database.Stop(ctx))
 	}
 }
 
-// each runs a check on several cases, and names the ones that fail.
-func each[T any](cases map[string]T, run func(T) error) error {
+// checkEach runs a check on several cases, and names the ones that fail.
+func checkEach[T any](cases map[string]T, run func(T) error) error {
 	var failures []error
 
 	for name, one := range cases {

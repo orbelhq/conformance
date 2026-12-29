@@ -35,14 +35,14 @@ type line struct {
 	Quantity int    `json:"quantity"`
 }
 
-// aParcel is a right parcel, with a number that no other one has.
-func aParcel(more ...string) string {
-	fields := append([]string{field("trackingNumber", newNumber()), field("sender", "Ada")}, more...)
+// parcelBody is a right parcel, with a number that no other one has.
+func parcelBody(more ...string) string {
+	fields := append([]string{field("trackingNumber", randomText()), field("sender", "Ada")}, more...)
 
 	return "{" + strings.Join(fields, ",") + "}"
 }
 
-func newNumber() string {
+func randomText() string {
 	return rand.Text()[:10]
 }
 
@@ -50,7 +50,7 @@ func newNumber() string {
 func register(ctx context.Context, client api.Client, more ...string) (string, parcelView, error) {
 	var parcel parcelView
 
-	err := client.Post(ctx, parcels, aParcel(append(more, field("label", "Books"))...)).Read(http.StatusCreated, &parcel)
+	err := client.Post(ctx, parcels, parcelBody(append(more, field("label", "Books"))...)).Read(http.StatusCreated, &parcel)
 
 	return parcels + "/" + parcel.ID, parcel, err
 }

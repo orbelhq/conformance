@@ -55,8 +55,8 @@ func (a Answer) Read(status int, into any) error {
 	return nil
 }
 
-// Header checks the value of a header.
-func (a Answer) Header(name, value string) error {
+// CheckHeader checks the value of a header.
+func (a Answer) CheckHeader(name, value string) error {
 	if a.failure != nil {
 		return a.failure
 	}

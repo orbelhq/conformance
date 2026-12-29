@@ -12,7 +12,7 @@ import (
 
 func searches() []Check {
 	return []Check{
-		{Says: "finds a text without its capitals and its accents", Rules: []string{"D9", "E12"}, Step: 4, Run: findsAsAPersonDoes},
+		{Says: "finds a text without its capitals and its accents", Rules: []string{"D9", "E12"}, Step: 4, Run: ignoresCaseAndAccents},
 		{Says: "goes on with the cursor of the body in a search", Rules: []string{"E12", "H5"}, Step: 4, Run: turnsThePagesOfASearch},
 		{Says: "refuses a filter of a search in the address", Rules: []string{"E12"}, Step: 4, Run: refusesASearchInTheAddress},
 	}
@@ -24,13 +24,13 @@ type search struct {
 	finds []string
 }
 
-func findsAsAPersonDoes(ctx context.Context, bench Bench) error {
-	sender, err := fill(ctx, bench.API(), []string{"Zoé's 100% cotton", "ZOE_2", "Bob"})
+func ignoresCaseAndAccents(ctx context.Context, witness Witness) error {
+	sender, err := registerParcels(ctx, witness.API(), []string{"Zoé's 100% cotton", "ZOE_2", "Bob"})
 	if err != nil {
 		return err
 	}
 
-	return each(map[string]search{
+	return checkEach(map[string]search{
 		"no accent":        {"zoe", []string{"ZOE_2", "Zoé's 100% cotton"}},
 		"accent, capitals": {"ZOÉ", []string{"ZOE_2", "Zoé's 100% cotton"}},
 		"middle of a word": {"otto", []string{"Zoé's 100% cotton"}},
@@ -39,7 +39,7 @@ func findsAsAPersonDoes(ctx context.Context, bench Bench) error {
 		"any letter":       {"b_b", nil},
 		"only a sign":      {"%", nil},
 	}, func(expected search) error {
-		return expected.check(ctx, bench.API(), sender)
+		return expected.check(ctx, witness.API(), sender)
 	})
 }
 
@@ -61,8 +61,8 @@ func (s search) check(ctx context.Context, client api.Client, sender string) err
 	return nil
 }
 
-func turnsThePagesOfASearch(ctx context.Context, bench Bench) error {
-	sender, err := fill(ctx, bench.API(), []string{"b", "a", "c"})
+func turnsThePagesOfASearch(ctx context.Context, witness Witness) error {
+	sender, err := registerParcels(ctx, witness.API(), []string{"b", "a", "c"})
 	if err != nil {
 		return err
 	}
@@ -70,7 +70,7 @@ func turnsThePagesOfASearch(ctx context.Context, bench Bench) error {
 	body := "{" + field("sender", sender) + `,"limit":2`
 
 	var first, second parcelPage
-	if err := bench.API().Post(ctx, parcels+"/search", body+"}").Read(http.StatusOK, &first); err != nil {
+	if err := witness.API().Post(ctx, parcels+"/search", body+"}").Read(http.StatusOK, &first); err != nil {
 		return err
 	}
 
@@ -78,7 +78,7 @@ func turnsThePagesOfASearch(ctx context.Context, bench Bench) error {
 		return errors.New("no next cursor after 2 items of 3")
 	}
 
-	if err := bench.API().Post(ctx, parcels+"/search", body+","+field("cursor", *first.NextCursor)+"}").Read(http.StatusOK, &second); err != nil {
+	if err := witness.API().Post(ctx, parcels+"/search", body+","+field("cursor", *first.NextCursor)+"}").Read(http.StatusOK, &second); err != nil {
 		return err
 	}
 
@@ -89,6 +89,6 @@ func turnsThePagesOfASearch(ctx context.Context, bench Bench) error {
 	return nil
 }
 
-func refusesASearchInTheAddress(ctx context.Context, bench Bench) error {
-	return bench.API().Post(ctx, parcels+"/search?label=zoe", `{"sender":"Ada"}`).Blames("label: unknown_field")
+func refusesASearchInTheAddress(ctx context.Context, witness Witness) error {
+	return witness.API().Post(ctx, parcels+"/search?label=zoe", `{"sender":"Ada"}`).Blames("label: unknown_field")
 }

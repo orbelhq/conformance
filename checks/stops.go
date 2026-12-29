@@ -38,7 +38,7 @@ func stopsWithNotice(ctx context.Context, server *program.Server) error {
 
 	if err := errors.Join(
 		client.Get(ctx, "/health/ready").Is(http.StatusServiceUnavailable),
-		client.Post(ctx, visits, aVisit()).Is(http.StatusCreated),
+		client.Post(ctx, visits, visitBody()).Is(http.StatusCreated),
 	); err != nil {
 		return fmt.Errorf("one second after the order: %w", err)
 	}
@@ -51,10 +51,10 @@ func stopsWithNotice(ctx context.Context, server *program.Server) error {
 		return fmt.Errorf("the request that was running: %w", err)
 	}
 
-	return ends(ctx, server, last)
+	return endsBackgroundWork(ctx, server, last)
 }
 
-func ends(ctx context.Context, server *program.Server, last api.Answer) error {
+func endsBackgroundWork(ctx context.Context, server *program.Server, last api.Answer) error {
 	code, err := server.WaitForExit(ctx, noticeTime+endTime)
 	if err != nil {
 		return err
@@ -64,7 +64,7 @@ func ends(ctx context.Context, server *program.Server, last api.Answer) error {
 		return fmt.Errorf("the program ended with the code %d", code)
 	}
 
-	if _, err := server.Output.Of(ctx, last.RequestID); err != nil {
+	if _, err := server.Output.WaitForRequestLines(ctx, last.RequestID); err != nil {
 		return fmt.Errorf("the logs were not emptied: %w", err)
 	}
 

@@ -17,8 +17,8 @@ const longestLock = 8 * time.Second
 
 func migrationLocks() []Check {
 	// These two programs read the parcels for 16 seconds: nobody can change the table before the end.
-	onPostgreSQL := occupation{"BEGIN; SELECT count(*) FROM parcels; SELECT pg_sleep(16); COMMIT;", postgreSQLSleeps}
-	onMySQL := occupation{"START TRANSACTION; SELECT count(*) FROM parcels; SELECT SLEEP(16); COMMIT;", mySQLSleeps}
+	onPostgreSQL := tableLock{"BEGIN; SELECT count(*) FROM parcels; SELECT pg_sleep(16); COMMIT;", postgreSQLSleeps}
+	onMySQL := tableLock{"START TRANSACTION; SELECT count(*) FROM parcels; SELECT SLEEP(16); COMMIT;", mySQLSleeps}
 
 	return []Check{
 		{Says: "lets the callers of PostgreSQL pass while a migration waits for a table", Rules: []string{"P20"}, Step: 4, Run: onDatabase(databases.PostgreSQL(postgreSQL), migratesABusyTable(onPostgreSQL))},
@@ -26,9 +26,9 @@ func migrationLocks() []Check {
 	}
 }
 
-func migratesABusyTable(reader occupation) func(context.Context, Bench, *databases.Database) error {
-	return func(ctx context.Context, bench Bench, database *databases.Database) error {
-		return onCopy(ctx, bench, func(ctx context.Context, own project) error {
+func migratesABusyTable(reader tableLock) func(context.Context, Witness, *databases.Database) error {
+	return func(ctx context.Context, witness Witness, database *databases.Database) error {
+		return onProjectCopy(ctx, witness, func(ctx context.Context, own project) error {
 			own.settings["DATABASE_URL"] = database.Address()
 
 			return onServer(own.settings, func(ctx context.Context, server *program.Server) error {
@@ -39,8 +39,8 @@ func migratesABusyTable(reader occupation) func(context.Context, Bench, *databas
 					return err
 				}
 
-				return reader.during(ctx, database, func() error { return own.migratesWhileOthersRead(ctx, client, address) })
-			})(ctx, Bench{Program: own.program})
+				return reader.runWhileLocked(ctx, database, func() error { return own.migratesWhileOthersRead(ctx, client, address) })
+			})(ctx, Witness{Program: own.program})
 		})
 	}
 }
@@ -51,7 +51,7 @@ func (p project) migratesWhileOthersRead(ctx context.Context, client api.Client,
 	}
 
 	migrated := make(chan error, 1)
-	go func() { migrated <- p.does(ctx, program.Migrate) }()
+	go func() { migrated <- p.succeeds(ctx, program.Migrate) }()
 
 	time.Sleep(2 * time.Second)
 

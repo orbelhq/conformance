@@ -11,7 +11,7 @@ import (
 
 func idempotency() []Check {
 	return []Check{
-		{Says: "does once a request that comes twice with the same key", Rules: []string{"H10", "T2"}, Step: 4, Run: doesItOnce},
+		{Says: "does once a request that comes twice with the same key", Rules: []string{"H10", "T2"}, Step: 4, Run: registersOnce},
 		{Says: "makes the second request wait for the answer of the first", Rules: []string{"H10"}, Step: 4, Run: onServer(nil, waitsForTheFirst)},
 		{Says: "refuses a key that another request already used", Rules: []string{"H10"}, Step: 4, Run: refusesAUsedKey},
 		{Says: "refuses a key of less than 32 characters", Rules: []string{"H10"}, Step: 4, Run: refusesAShortKey},
@@ -19,29 +19,29 @@ func idempotency() []Check {
 	}
 }
 
-// aKey is long enough to be impossible to guess.
-func aKey() string {
-	return newNumber() + newNumber() + newNumber() + newNumber()
+// newIdempotencyKey is long enough to be impossible to guess.
+func newIdempotencyKey() string {
+	return randomText() + randomText() + randomText() + randomText()
 }
 
 func withKey(key, path, body string) api.Request {
 	return api.Request{Method: http.MethodPost, Path: path, Body: body, Headers: map[string]string{"Idempotency-Key": key}}
 }
 
-func doesItOnce(ctx context.Context, bench Bench) error {
-	address, _, err := register(ctx, bench.API())
+func registersOnce(ctx context.Context, witness Witness) error {
+	address, _, err := register(ctx, witness.API())
 	if err != nil {
 		return err
 	}
 
-	key := aKey()
+	key := newIdempotencyKey()
 
-	first := bench.API().Send(ctx, withKey(key, address+"/weighings", `{"grams":5}`))
+	first := witness.API().Send(ctx, withKey(key, address+"/weighings", `{"grams":5}`))
 	if err := first.Is(http.StatusOK); err != nil {
 		return err
 	}
 
-	second := bench.API().Send(ctx, withKey(key, address+"/weighings", `{"grams":5}`))
+	second := witness.API().Send(ctx, withKey(key, address+"/weighings", `{"grams":5}`))
 	if err := second.Is(http.StatusOK); err != nil {
 		return err
 	}
@@ -50,7 +50,7 @@ func doesItOnce(ctx context.Context, bench Bench) error {
 		return second.Wrong("expected the first answer again: %s", first.Body)
 	}
 
-	return hasGrams(ctx, bench.API(), address, 5)
+	return hasGrams(ctx, witness.API(), address, 5)
 }
 
 func waitsForTheFirst(ctx context.Context, server *program.Server) error {
@@ -61,7 +61,7 @@ func waitsForTheFirst(ctx context.Context, server *program.Server) error {
 		return err
 	}
 
-	key := aKey()
+	key := newIdempotencyKey()
 	answers := atOnce(3, func() api.Answer {
 		return client.Send(ctx, withKey(key, address+"/weighings", `{"grams":5,"seconds":2}`))
 	})
@@ -79,33 +79,33 @@ func waitsForTheFirst(ctx context.Context, server *program.Server) error {
 	return hasGrams(ctx, client, address, 5)
 }
 
-func refusesAUsedKey(ctx context.Context, bench Bench) error {
-	address, _, err := register(ctx, bench.API())
+func refusesAUsedKey(ctx context.Context, witness Witness) error {
+	address, _, err := register(ctx, witness.API())
 	if err != nil {
 		return err
 	}
 
-	key := aKey()
-	if err := bench.API().Send(ctx, withKey(key, address+"/weighings", `{"grams":5}`)).Is(http.StatusOK); err != nil {
+	key := newIdempotencyKey()
+	if err := witness.API().Send(ctx, withKey(key, address+"/weighings", `{"grams":5}`)).Is(http.StatusOK); err != nil {
 		return err
 	}
 
-	for path, body := range map[string]string{address + "/weighings": `{"grams":6}`, parcels: aParcel(field("label", "Books"))} {
-		if err := bench.API().Send(ctx, withKey(key, path, body)).RefusesWith(http.StatusUnprocessableEntity, "idempotency_key_reused"); err != nil {
+	for path, body := range map[string]string{address + "/weighings": `{"grams":6}`, parcels: parcelBody(field("label", "Books"))} {
+		if err := witness.API().Send(ctx, withKey(key, path, body)).RefusesWith(http.StatusUnprocessableEntity, "idempotency_key_reused"); err != nil {
 			return err
 		}
 	}
 
-	return hasGrams(ctx, bench.API(), address, 5)
+	return hasGrams(ctx, witness.API(), address, 5)
 }
 
-func refusesAShortKey(ctx context.Context, bench Bench) error {
-	address, _, err := register(ctx, bench.API())
+func refusesAShortKey(ctx context.Context, witness Witness) error {
+	address, _, err := register(ctx, witness.API())
 	if err != nil {
 		return err
 	}
 
-	answer := bench.API().Send(ctx, withKey(aKey()[:31], address+"/weighings", `{"grams":5}`))
+	answer := witness.API().Send(ctx, withKey(newIdempotencyKey()[:31], address+"/weighings", `{"grams":5}`))
 
 	problem, err := answer.Problem(http.StatusUnprocessableEntity)
 	if err != nil {
@@ -117,16 +117,16 @@ func refusesAShortKey(ctx context.Context, bench Bench) error {
 		return answer.Wrong("expected idempotency_key_too_short")
 	}
 
-	return bench.API().Send(ctx, withKey(aKey()[:32], address+"/weighings", `{"grams":5}`)).Is(http.StatusOK)
+	return witness.API().Send(ctx, withKey(newIdempotencyKey()[:32], address+"/weighings", `{"grams":5}`)).Is(http.StatusOK)
 }
 
-func forgetsARefusal(ctx context.Context, bench Bench) error {
-	address, parcel, err := register(ctx, bench.API())
+func forgetsARefusal(ctx context.Context, witness Witness) error {
+	address, parcel, err := register(ctx, witness.API())
 	if err != nil {
 		return err
 	}
 
-	return each(map[string]struct {
+	return checkEach(map[string]struct {
 		status     int
 		path, body string
 	}{
@@ -138,12 +138,12 @@ func forgetsARefusal(ctx context.Context, bench Bench) error {
 		path, body string
 	},
 	) error {
-		key := aKey()
-		if err := bench.API().Send(ctx, withKey(key, first.path, first.body)).Is(first.status); err != nil {
+		key := newIdempotencyKey()
+		if err := witness.API().Send(ctx, withKey(key, first.path, first.body)).Is(first.status); err != nil {
 			return err
 		}
 
-		if err := bench.API().Send(ctx, withKey(key, parcels, aParcel(field("label", "Books")))).Is(http.StatusCreated); err != nil {
+		if err := witness.API().Send(ctx, withKey(key, parcels, parcelBody(field("label", "Books")))).Is(http.StatusCreated); err != nil {
 			return fmt.Errorf("the same key, with a right request: %w", err)
 		}
 

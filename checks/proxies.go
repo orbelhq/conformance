@@ -13,8 +13,8 @@ import (
 
 func proxies() []Check {
 	return []Check{
-		{Says: "does not believe the address that a caller gives itself, and says it once in the logs", Rules: []string{"O13", "H23"}, Step: 6, Run: onItsOwn(program.Settings{}, believesNobody)},
-		{Says: "reads the address of the caller from a declared proxy only", Rules: []string{"O13", "H23"}, Step: 6, Run: onItsOwn(program.Settings{"TRUSTED_PROXIES": "10.0.0.0/8,127.0.0.1"}, believesItsProxies)},
+		{Says: "does not believe the address that a caller gives itself, and says it once in the logs", Rules: []string{"O13", "H23"}, Step: 6, Run: onNewSQLiteServer(program.Settings{}, believesNobody)},
+		{Says: "reads the address of the caller from a declared proxy only", Rules: []string{"O13", "H23"}, Step: 6, Run: onNewSQLiteServer(program.Settings{"TRUSTED_PROXIES": "10.0.0.0/8,127.0.0.1"}, believesItsProxies)},
 	}
 }
 
@@ -24,14 +24,14 @@ func believesNobody(ctx context.Context, server *program.Server) error {
 
 	var last api.Answer
 
-	err := isLimited(func() api.Answer {
+	err := refusesAfterHourlyLimit(func() api.Answer {
 		number++
-		last = visitor{client, fmt.Sprintf("203.0.113.%d", number)}.asks(ctx, api.Request{Method: http.MethodPost, Path: exports})
+		last = addressedCaller{client, fmt.Sprintf("203.0.113.%d", number)}.send(ctx, api.Request{Method: http.MethodPost, Path: exports})
 
 		return last
 	})
 
-	if _, failure := server.Output.Of(ctx, last.RequestID); failure != nil {
+	if _, failure := server.Output.WaitForRequestLines(ctx, last.RequestID); failure != nil {
 		return errors.Join(err, failure)
 	}
 
@@ -50,5 +50,5 @@ func believesNobody(ctx context.Context, server *program.Server) error {
 
 // believesItsProxies sends what a caller wrote, then what the proxies added at the end.
 func believesItsProxies(ctx context.Context, server *program.Server) error {
-	return countsAsOne(ctx, server, "198.51.100.%d, 203.0.113.7, 10.1.2.3", "203.0.113.8, 10.1.2.3")
+	return limitsAddressesTogether(ctx, server, "198.51.100.%d, 203.0.113.7, 10.1.2.3", "203.0.113.8, 10.1.2.3")
 }

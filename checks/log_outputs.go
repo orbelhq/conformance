@@ -30,19 +30,19 @@ func logOutputs() []Check {
 	}
 }
 
-func writesNoLogFile(ctx context.Context, bench Bench) error {
-	answer := bench.API().Get(ctx, countries+"FR")
-	if _, err := bench.Server.Output.Of(ctx, answer.RequestID); err != nil {
+func writesNoLogFile(ctx context.Context, witness Witness) error {
+	answer := witness.API().Get(ctx, countries+"FR")
+	if _, err := witness.Server.Output.WaitForRequestLines(ctx, answer.RequestID); err != nil {
 		return err
 	}
 
 	return errors.Join(
-		isWithout(os.DirFS(bench.Program.Directory), answer.RequestID),
-		isWithout(os.DirFS(bench.Server.Folder()), answer.RequestID),
+		lacksRequestID(os.DirFS(witness.Program.Directory), answer.RequestID),
+		lacksRequestID(os.DirFS(witness.Server.Folder()), answer.RequestID),
 	)
 }
 
-func isWithout(folder fs.FS, request string) error {
+func lacksRequestID(folder fs.FS, request string) error {
 	return fs.WalkDir(folder, ".", func(path string, entry fs.DirEntry, err error) error {
 		if err != nil || !entry.Type().IsRegular() {
 			return err
@@ -57,7 +57,7 @@ func isWithout(folder fs.FS, request string) error {
 	})
 }
 
-func writesLevels(setting string, expected ...string) func(context.Context, Bench) error {
+func writesLevels(setting string, expected ...string) func(context.Context, Witness) error {
 	return onServer(program.Settings{"LOG_LEVEL": setting}, func(ctx context.Context, server *program.Server) error {
 		client := api.Client{Address: server.Address}
 
@@ -68,7 +68,7 @@ func writesLevels(setting string, expected ...string) func(context.Context, Benc
 
 		// A failure is written at every level: once it is there, the lines of the first request are there too.
 		failure := client.Get(ctx, unwritable)
-		if _, err := server.Output.Of(ctx, failure.RequestID); err != nil {
+		if _, err := server.Output.WaitForRequestLines(ctx, failure.RequestID); err != nil {
 			return err
 		}
 
@@ -93,9 +93,9 @@ func writesLevels(setting string, expected ...string) func(context.Context, Benc
 	})
 }
 
-func answersInto(broken program.Broken) func(context.Context, Bench) error {
-	return func(ctx context.Context, bench Bench) error {
-		server, err := bench.Program.ServeInto(ctx, broken)
+func answersInto(broken program.BrokenOutput) func(context.Context, Witness) error {
+	return func(ctx context.Context, witness Witness) error {
+		server, err := witness.Program.ServeInto(ctx, broken)
 		if err != nil {
 			return err
 		}

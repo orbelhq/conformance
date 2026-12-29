@@ -33,17 +33,17 @@ func rateLimits() []Check {
 		{Says: "refuses what is over REQUESTS_PER_MINUTE, and says when to come back", Rules: []string{"H18", "H22", "H25", "P15"}, Step: 6, Run: refusesTooMany},
 		{Says: "says the limits and what remains", Rules: []string{"H22"}, Step: 6, Run: saysWhatRemains},
 		{Says: "holds the limit of a route for all the servers together", Rules: []string{"H19"}, Step: 6, Run: holdsForAllTheServers},
-		{Says: "shares REQUESTS_PER_MINUTE between the servers that run", Rules: []string{"H18"}, Step: 6, Run: sharesTheUsualLimit},
-		{Says: "counts together the two ways to write a phone number or an email", Rules: []string{"H20", "H21"}, Step: 6, Run: onItsOwn(behindAProxy, countsTheValue)},
-		{Says: "counts a field with an address when the route says both", Rules: []string{"H20"}, Step: 6, Run: onItsOwn(behindAProxy, countsTheCouple)},
-		{Says: "counts an IPv6 network as one address", Rules: []string{"H23"}, Step: 6, Run: onItsOwn(behindAProxy, countsANetwork)},
-		{Says: "refuses to start with a limit on a name that nobody sends", Rules: []string{"H20"}, Step: 6, Run: refusesTheFault("limit-name", "colour")},
-		{Says: "refuses to start with a limit that is not well written", Rules: []string{"H20"}, Step: 6, Run: refusesTheFault("limit-text", "ten per hour")},
+		{Says: "shares REQUESTS_PER_MINUTE between the servers that run", Rules: []string{"H18"}, Step: 6, Run: sharesRequestsPerMinute},
+		{Says: "counts together the two ways to write a phone number or an email", Rules: []string{"H20", "H21"}, Step: 6, Run: onNewSQLiteServer(behindAProxy, countsWritingsOfAContactTogether)},
+		{Says: "counts a field with an address when the route says both", Rules: []string{"H20"}, Step: 6, Run: onNewSQLiteServer(behindAProxy, countsAContactForEachAddress)},
+		{Says: "counts an IPv6 network as one address", Rules: []string{"H23"}, Step: 6, Run: onNewSQLiteServer(behindAProxy, countsAnIPv6NetworkAsOneAddress)},
+		{Says: "refuses to start with a limit on a name that nobody sends", Rules: []string{"H20"}, Step: 6, Run: refusesFaultyWitness("limit-name", startRefusal{says: []string{"colour"}})},
+		{Says: "refuses to start with a limit that is not well written", Rules: []string{"H20"}, Step: 6, Run: refusesFaultyWitness("limit-text", startRefusal{says: []string{"ten per hour"}})},
 	}
 }
 
-func refusesTooMany(ctx context.Context, bench Bench) error {
-	return onItsOwn(program.Settings{"REQUESTS_PER_MINUTE": strconv.Itoa(perMinute)}, func(ctx context.Context, server *program.Server) error {
+func refusesTooMany(ctx context.Context, witness Witness) error {
+	return onNewSQLiteServer(program.Settings{"REQUESTS_PER_MINUTE": strconv.Itoa(perMinute)}, func(ctx context.Context, server *program.Server) error {
 		client := api.Client{Address: server.Address}
 		answers := atOnce(3*perMinute, func() api.Answer { return client.Get(ctx, countries+"FR") })
 
@@ -52,13 +52,13 @@ func refusesTooMany(ctx context.Context, bench Bench) error {
 			return err
 		}
 
-		// The minute of the core can end in the middle: the visitor then has a second one.
+		// The minute of the core can end in the middle: the caller then has a second one.
 		if accepted != perMinute && accepted != 2*perMinute {
 			return fmt.Errorf("%d requests were accepted, expected %d", accepted, perMinute)
 		}
 
 		return saysWhenToComeBack(client.Get(ctx, countries+"FR"))
-	})(ctx, bench)
+	})(ctx, witness)
 }
 
 func saysWhenToComeBack(refused api.Answer) error {
@@ -74,8 +74,8 @@ func saysWhenToComeBack(refused api.Answer) error {
 	return nil
 }
 
-func saysWhatRemains(ctx context.Context, bench Bench) error {
-	return onItsOwn(program.Settings{"REQUESTS_PER_MINUTE": strconv.Itoa(perMinute)}, func(ctx context.Context, server *program.Server) error {
+func saysWhatRemains(ctx context.Context, witness Witness) error {
+	return onNewSQLiteServer(program.Settings{"REQUESTS_PER_MINUTE": strconv.Itoa(perMinute)}, func(ctx context.Context, server *program.Server) error {
 		client := api.Client{Address: server.Address}
 
 		first := client.Post(ctx, exports, "")
@@ -96,7 +96,7 @@ func saysWhatRemains(ctx context.Context, bench Bench) error {
 		}
 
 		return errors.Join(err, writesNumber(second, "RateLimit", perHour-2), hidden.Is(http.StatusNoContent), writesNumber(hidden, "RateLimit", perMinute-3))
-	})(ctx, bench)
+	})(ctx, witness)
 }
 
 // writesNumber does not read the fields of the header: their names are not in an RFC yet.
@@ -109,7 +109,7 @@ func writesNumber(answer api.Answer, header string, number int) error {
 	return nil
 }
 
-func holdsForAllTheServers(ctx context.Context, bench Bench) error {
+func holdsForAllTheServers(ctx context.Context, witness Witness) error {
 	return onTwoServers(func(ctx context.Context, one, other api.Client) error {
 		answers := []api.Answer{one.Post(ctx, exports, ""), other.Post(ctx, exports, ""), one.Post(ctx, exports, "")}
 
@@ -120,5 +120,5 @@ func holdsForAllTheServers(ctx context.Context, bench Bench) error {
 			one.Post(ctx, exports, "").RefusesWith(http.StatusTooManyRequests, "too_many_requests"),
 			other.Post(ctx, exports, "").RefusesWith(http.StatusTooManyRequests, "too_many_requests"),
 		)
-	})(ctx, bench)
+	})(ctx, witness)
 }

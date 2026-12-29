@@ -70,3 +70,8 @@ func Greet(ctx context.Context) *exec.Cmd {
 func RunUnknownAction(ctx context.Context) *exec.Cmd {
 	return exec.CommandContext(ctx, "./program", "run", "PaintNote", "text=hello")
 }
+
+// PassCheckpoint runs the action of the witness `request-order`.
+func PassCheckpoint(ctx context.Context) *exec.Cmd {
+	return exec.CommandContext(ctx, "./program", "run", "PassCheckpoint", "outcome=done")
+}

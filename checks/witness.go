@@ -1,8 +1,12 @@
 package checks
 
 import (
+	"context"
 	"encoding/json"
+	"path/filepath"
 	"strings"
+
+	"github.com/orbelhq/conformance/program"
 )
 
 // The addresses of the witness. WITNESS.md describes them.
@@ -40,4 +44,11 @@ func quoted(text string) string {
 	}
 
 	return string(written)
+}
+
+// onWitnessIn gives a check another witness, which has its own folder in the first one.
+func onWitnessIn(folder string, run func(context.Context, Witness) error) func(context.Context, Witness) error {
+	return func(ctx context.Context, witness Witness) error {
+		return run(ctx, Witness{Program: program.Program{Directory: filepath.Join(witness.Program.Directory, folder)}})
+	}
 }

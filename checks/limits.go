@@ -52,18 +52,18 @@ func letsAnAddressReceiveMore(ctx context.Context, witness Witness) error {
 
 func refusesBeforeReading(ctx context.Context, witness Witness) error {
 	return checkEach(map[string]string{
-		"413": "POST " + visits,
-		"404": "POST " + unknownPlace,
-	}, func(line string) error {
-		status, err := witness.API().SendHeadersOnly(ctx, line, 50*megabyte)
+		"413": visits,
+		"404": unknownPlace,
+	}, func(path string) error {
+		status, err := witness.API().SendHeadersOnly(ctx, api.Request{Method: http.MethodPost, Path: path}, 50*megabyte)
 		if err != nil {
 			return err
 		}
 
 		expected := map[string]int{
-			"POST " + visits:       http.StatusRequestEntityTooLarge,
-			"POST " + unknownPlace: http.StatusNotFound,
-		}[line]
+			visits:       http.StatusRequestEntityTooLarge,
+			unknownPlace: http.StatusNotFound,
+		}[path]
 		if status != expected {
 			return fmt.Errorf("the status is %d, expected %d", status, expected)
 		}

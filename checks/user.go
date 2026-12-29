@@ -50,8 +50,8 @@ func (u user) signInFrom(ctx context.Context, address string) api.Answer {
 	return visitor{u.client, address}.asks(ctx, api.Request{Method: http.MethodPost, Path: sessions, Body: u.credentials()})
 }
 
-// signInAgain gives the same user, with the token of one more session.
-func (u user) signInAgain(ctx context.Context, more ...string) (user, error) {
+// openSession gives the same user, with the token of one more session.
+func (u user) openSession(ctx context.Context, more ...string) (user, error) {
 	return u.withTokenOf(u.signIn(ctx, more...))
 }
 

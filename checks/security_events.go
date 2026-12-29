@@ -15,8 +15,8 @@ import (
 func securityEvents() []Check {
 	return []Check{
 		{Says: "logs who signs in, who fails and who signs out", Rules: []string{"O12", "P9"}, Step: 6, Run: onAccountServer(nil, withMember(logsSignIns))},
-		{Says: "logs who changed an account, and which one", Rules: []string{"O12", "P9"}, Step: 6, Run: onAccountServer(nil, withManagedAccount(logsAccountChanges))},
-		{Says: "logs the requests that it refuses", Rules: []string{"O12", "P9"}, Step: 6, Run: onAccountServer(nil, withManagedAccount(logsRefusals))},
+		{Says: "logs who changed an account, and which one", Rules: []string{"O12", "P9"}, Step: 6, Run: onAccountServer(nil, withTeam(logsAccountChanges))},
+		{Says: "logs the requests that it refuses", Rules: []string{"O12", "P9"}, Step: 6, Run: onAccountServer(nil, withTeam(logsRefusals))},
 	}
 }
 
@@ -37,7 +37,7 @@ func securityEventNames() []string {
 }
 
 func logsSignIns(ctx context.Context, server accountServer, member user) error {
-	phone, err := member.signInAgain(ctx, field("deviceName", "phone"))
+	phone, err := member.openSession(ctx, field("deviceName", "phone"))
 	if err != nil {
 		return err
 	}
@@ -47,7 +47,7 @@ func logsSignIns(ctx context.Context, server accountServer, member user) error {
 		return err
 	}
 
-	other, err := member.signInAgain(ctx)
+	other, err := member.openSession(ctx)
 	if err != nil {
 		return err
 	}
@@ -67,7 +67,7 @@ func logsSignIns(ctx context.Context, server accountServer, member user) error {
 	return errors.Join(append(failures, server.logsNothingPrivate(member.token, phone.token, other.token))...)
 }
 
-func logsAccountChanges(ctx context.Context, server managedAccount) error {
+func logsAccountChanges(ctx context.Context, server serverWithTeam) error {
 	address := members + "/" + server.memberID
 	manage := func(action, body string) api.Answer {
 		return server.administrator.send(ctx, http.MethodPost, address+action, body)
@@ -88,7 +88,7 @@ func logsAccountChanges(ctx context.Context, server managedAccount) error {
 }
 
 // logsChange checks that the line names the administrator in `user.id`, and the changed account in another field.
-func (m managedAccount) logsChange(ctx context.Context, accountID string, event securityEvent) error {
+func (m serverWithTeam) logsChange(ctx context.Context, accountID string, event securityEvent) error {
 	line, err := m.eventLine(ctx, event)
 	if err != nil {
 		return err
@@ -106,14 +106,14 @@ func (m managedAccount) logsChange(ctx context.Context, accountID string, event 
 	return m.logsEvents(ctx, event)
 }
 
-func logsRefusals(ctx context.Context, server managedAccount) error {
-	const wrongValue = "777777777777"
+func logsRefusals(ctx context.Context, server serverWithTeam) error {
+	const wrongValue = "777777"
 
 	invalid := server.member.send(ctx, http.MethodPost, notes, `{"text":`+wrongValue+`}`)
 	forbidden := server.member.send(ctx, http.MethodPost, members, withEmail("new@example.com"))
 	limited := api.Answer{}
 
-	for range signInsPerEmail + 1 {
+	for range signInsPerEmailAndAddress + 1 {
 		limited = server.userWithWrongPassword("unknown@example.com").signIn(ctx)
 	}
 
@@ -122,16 +122,35 @@ func logsRefusals(ctx context.Context, server managedAccount) error {
 		err = fmt.Errorf("the line must name the wrong field, without its value: %v", line)
 	}
 
+	unreadable := server.member.send(ctx, http.MethodPost, notes, `{"text":`)
+	ofSomebodyElse := server.administrator.send(ctx, http.MethodGet, server.memberNote, "")
+
 	return errors.Join(
 		err,
+		server.logsNoRefusal(ctx, ofSomebodyElse),
 		server.logsEvents(
 			ctx,
+			securityEvent{unreadable, "input_validation_fail", "info"},
 			securityEvent{invalid, "input_validation_fail", "info"},
 			securityEvent{forbidden, "authz_fail", "warn"},
 			securityEvent{limited, "excess_rate_limit_exceeded", "warn"},
 		),
 		server.logsNothingPrivate(server.administrator.token, server.member.token),
 	)
+}
+
+// logsNoRefusal checks that an answer 404 leaves no `authz_fail`: the core does not know that the thing is of somebody else.
+func (s accountServer) logsNoRefusal(ctx context.Context, answer api.Answer) error {
+	if err := answer.Is(http.StatusNotFound); err != nil {
+		return err
+	}
+
+	lines, err := s.process.Output.Of(ctx, answer.RequestID)
+	if slices.ContainsFunc(lines, func(line program.Line) bool { return line["event.name"] == "authz_fail" }) {
+		err = errors.Join(err, answer.Wrong("the request left a line authz_fail"))
+	}
+
+	return err
 }
 
 func (s accountServer) logsEvents(ctx context.Context, events ...securityEvent) error {
@@ -167,24 +186,29 @@ func (s accountServer) eventLine(ctx context.Context, event securityEvent) (prog
 	return found[0], nil
 }
 
-// logsNothingPrivate reads every line: none has an email, a password or a token, and only a security event has the
+// logsNothingPrivate reads both outputs: none has an email, a password or a token, and only a security event has the
 // address of the caller.
 func (s accountServer) logsNothingPrivate(tokens ...string) error {
+	text := s.process.Output.Text()
+
+	for _, private := range append(tokens, "@example.com", chosenPassword, replacementPassword, wrongPassword) {
+		if strings.Contains(text, private) {
+			return fmt.Errorf("the outputs hold an email, a password or a token: %q", private)
+		}
+	}
+
 	lines, err := s.process.Output.Lines()
 	if err != nil {
 		return err
 	}
 
-	private := append(tokens, "@example.com", chosenPassword, replacementPassword, wrongPassword)
-
 	for _, line := range lines {
-		text := fmt.Sprint(line)
-		if slices.ContainsFunc(private, func(one string) bool { return strings.Contains(text, one) }) {
-			return fmt.Errorf("a line holds an email, a password or a token: %s", text)
-		}
+		// A line of the start can hold the address where the server listens.
+		isOfRequest := line["request_id"] != nil
+		isSecurityEvent := slices.Contains(securityEventNames(), fmt.Sprint(line["event.name"]))
 
-		if line["client.address"] != nil && !slices.Contains(securityEventNames(), fmt.Sprint(line["event.name"])) {
-			return fmt.Errorf("a line that is not a security event holds an address: %s", text)
+		if isOfRequest && !isSecurityEvent && strings.Contains(fmt.Sprint(line), "127.0.0.1") {
+			return fmt.Errorf("a line that is not a security event holds an address: %v", line)
 		}
 	}
 

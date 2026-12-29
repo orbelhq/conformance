@@ -54,7 +54,7 @@ func (u user) sessionsByDevice(ctx context.Context) (map[string]sessionView, err
 func showsSessions(ctx context.Context, _ accountServer, member user) error {
 	longestName := strings.Repeat("é", 100)
 
-	phone, err := member.signInAgain(ctx, field("deviceName", longestName))
+	phone, err := member.openSession(ctx, field("deviceName", longestName))
 	if err != nil {
 		return err
 	}
@@ -73,14 +73,14 @@ func showsSessions(ctx context.Context, _ accountServer, member user) error {
 	}
 
 	return errors.Join(
-		shown[""].describes(member),
-		shown[longestName].describes(phone),
+		shown[""].matchesSessionOf(member),
+		shown[longestName].matchesSessionOf(phone),
 		member.signIn(ctx, field("deviceName", longestName+"é")).Blames("deviceName: wrong_length"),
 	)
 }
 
-// describes checks what the list says of the session that this user holds.
-func (s sessionView) describes(holder user) error {
+// matchesSessionOf checks what the list says of the session that this user holds.
+func (s sessionView) matchesSessionOf(holder user) error {
 	hash := sha256.Sum256([]byte(holder.token))
 	if s.ID == "" || strings.Contains(holder.token, s.ID) || strings.Contains(hex.EncodeToString(hash[:]), strings.ToLower(s.ID)) {
 		return fmt.Errorf("the identifier %q is empty, or comes from the token", s.ID)
@@ -95,12 +95,12 @@ func (s sessionView) describes(holder user) error {
 }
 
 func endsOneSession(ctx context.Context, server accountServer, member user) error {
-	phone, err := member.signInAgain(ctx, field("deviceName", "phone"))
+	phone, err := member.openSession(ctx, field("deviceName", "phone"))
 	if err != nil {
 		return err
 	}
 
-	other, err := server.createUser(ctx, administratorEmail, program.CreateAdministrator)
+	other, err := server.createSignedInUser(ctx, administratorEmail, program.CreateAdministrator)
 	if err != nil {
 		return err
 	}

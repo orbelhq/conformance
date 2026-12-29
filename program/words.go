@@ -65,15 +65,20 @@ func OpenUnknown(ctx context.Context) *exec.Cmd {
 
 // CreateAdministrator creates the account of administrator@example.com, with the role `team`.
 func CreateAdministrator(ctx context.Context) *exec.Cmd {
-	return exec.CommandContext(ctx, "./program", "user", "administrator@example.com", "team")
+	return exec.CommandContext(ctx, "./program", "user", "create", "administrator@example.com", "--role", "team")
 }
 
 // CreateMember creates the account of member@example.com, without a role.
 func CreateMember(ctx context.Context) *exec.Cmd {
-	return exec.CommandContext(ctx, "./program", "user", "member@example.com")
+	return exec.CommandContext(ctx, "./program", "user", "create", "member@example.com")
 }
 
-// RenewMemberPassword gives a new temporary password to member@example.com.
-func RenewMemberPassword(ctx context.Context) *exec.Cmd {
-	return exec.CommandContext(ctx, "./program", "user", "password", "member@example.com")
+// AddTeamRoleToMember gives the role `team` to member@example.com.
+func AddTeamRoleToMember(ctx context.Context) *exec.Cmd {
+	return exec.CommandContext(ctx, "./program", "user", "add-role", "member@example.com", "team")
+}
+
+// ResetMemberPassword gives a new temporary password to member@example.com.
+func ResetMemberPassword(ctx context.Context) *exec.Cmd {
+	return exec.CommandContext(ctx, "./program", "user", "reset-password", "member@example.com")
 }

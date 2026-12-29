@@ -12,8 +12,8 @@ import (
 )
 
 const (
-	// signInsPerEmail is how often one address can try the password of one email in 15 minutes.
-	signInsPerEmail = 10
+	// signInsPerEmailAndAddress is how often one address can try the password of one email in 15 minutes.
+	signInsPerEmailAndAddress = 10
 	// wrongPasswordsPerDay is for one account, from every address together.
 	wrongPasswordsPerDay = 100
 
@@ -33,16 +33,16 @@ func signInLimits() []Check {
 			{Says: "lets one address try SIGN_INS_PER_IP passwords in 15 minutes", Rules: []string{"J5"}, Step: 6, Run: onAccountServer(forTwelve, limitsOneAddress(12))},
 			{Says: "never says that an account exists", Rules: []string{"J5"}, Step: 6, Run: onAccountServer(behindAProxy, withMember(hidesUnknownEmails))},
 		},
-		onEachDatabase(
+		onEachDatabaseWithAccounts(
 			Check{Says: "protects an account after 100 wrong passwords, and lets its user in from a known address", Rules: []string{"J5", "D6"}, Step: 6},
-			startAccountServer(behindAProxy, withMember(protectsAnAccount)),
+			withAccountServer(behindAProxy, withMember(protectsAnAccount)),
 		),
 	)
 }
 
 func limitsOneEmail(ctx context.Context, server accountServer, member user) error {
-	failures := make([]error, 0, signInsPerEmail)
-	for range signInsPerEmail {
+	failures := make([]error, 0, signInsPerEmailAndAddress)
+	for range signInsPerEmailAndAddress {
 		failures = append(failures, hasWrongCredentials(server.userWithWrongPassword(memberEmail).signInFrom(ctx, oneAddress)))
 	}
 
@@ -57,12 +57,12 @@ func limitsOneEmail(ctx context.Context, server accountServer, member user) erro
 
 func countsTriesAtOnce(ctx context.Context, server accountServer, _ user) error {
 	attacker := server.userWithWrongPassword(memberEmail)
-	answers := atOnce(4*signInsPerEmail, func() api.Answer { return attacker.signInFrom(ctx, oneAddress) })
+	answers := atOnce(4*signInsPerEmailAndAddress, func() api.Answer { return attacker.signInFrom(ctx, oneAddress) })
 
 	// Too many passwords to hash at the same moment can also answer 503.
 	compared, err := countOf(answers, http.StatusUnauthorized, http.StatusTooManyRequests, http.StatusServiceUnavailable)
-	if compared > signInsPerEmail {
-		err = errors.Join(err, fmt.Errorf("%d passwords were compared, expected %d at most", compared, signInsPerEmail))
+	if compared == 0 || compared > signInsPerEmailAndAddress {
+		err = errors.Join(err, fmt.Errorf("%d passwords were compared, expected 1 to %d", compared, signInsPerEmailAndAddress))
 	}
 
 	return err
@@ -101,7 +101,7 @@ func (s accountServer) sendWrongPasswords(ctx context.Context, email string) err
 	failures := make([]error, 0, wrongPasswordsPerDay)
 
 	for number := range wrongPasswordsPerDay {
-		address := fmt.Sprintf("203.0.113.%d", 1+number/(signInsPerEmail-1))
+		address := fmt.Sprintf("203.0.113.%d", 1+number/(signInsPerEmailAndAddress-1))
 		failures = append(failures, hasWrongCredentials(s.userWithWrongPassword(email).signInFrom(ctx, address)))
 	}
 
@@ -129,14 +129,14 @@ func hidesUnknownEmails(ctx context.Context, server accountServer, _ user) error
 }
 
 func isRateLimited(answer api.Answer) error {
-	return refusesForNow(answer, "too_many_requests")
+	return refusesWithRetryAfter(answer, "too_many_requests")
 }
 
 func isProtected(answer api.Answer) error {
-	return refusesForNow(answer, "account_protected")
+	return refusesWithRetryAfter(answer, "account_protected")
 }
 
-func refusesForNow(answer api.Answer, code string) error {
+func refusesWithRetryAfter(answer api.Answer, code string) error {
 	if err := answer.RefusesWith(http.StatusTooManyRequests, code); err != nil {
 		return err
 	}

@@ -13,9 +13,9 @@ import (
 
 func passwords() []Check {
 	return []Check{
-		{Says: "gives with `user` a temporary password that only serves to choose another one", Rules: []string{"J39"}, Step: 6, Run: onAccountServer(nil, replacesATemporaryPassword)},
+		{Says: "gives with `user create` a temporary password that only serves to choose another one", Rules: []string{"J39"}, Step: 6, Run: onAccountServer(nil, replacesATemporaryPassword)},
 		{Says: "refuses a temporary password after 7 days", Rules: []string{"J39"}, Step: 6, Run: onPostgreSQL(refusesAnExpiredPassword)},
-		{Says: "ends every session when `user password` gives a new password", Rules: []string{"J39", "J32"}, Step: 6, Run: onAccountServer(nil, withMember(renewsAPassword))},
+		{Says: "ends every session when `user reset-password` gives a new password", Rules: []string{"J39", "J32"}, Step: 6, Run: onAccountServer(nil, withMember(resetsAPassword))},
 		{Says: "ends every session when the password changes", Rules: []string{"J3", "J32"}, Step: 6, Run: onAccountServer(nil, withMember(changesAPassword))},
 		{Says: "changes no password without the current one", Rules: []string{"J3", "J4"}, Step: 6, Run: onAccountServer(nil, withMember(asksForTheCurrentPassword))},
 		{Says: "lets a user try 10 current passwords in 15 minutes", Rules: []string{"J3", "H22"}, Step: 6, Run: onAccountServer(nil, withMember(limitsPasswordChanges))},
@@ -24,7 +24,7 @@ func passwords() []Check {
 }
 
 func replacesATemporaryPassword(ctx context.Context, server accountServer) error {
-	password, err := server.temporaryPassword(ctx, program.CreateMember)
+	password, err := server.issueTemporaryPassword(ctx, program.CreateMember)
 	if err != nil {
 		return err
 	}
@@ -38,48 +38,57 @@ func replacesATemporaryPassword(ctx context.Context, server accountServer) error
 		hasWrongCredentials(server.userWithWrongPassword(memberEmail).signIn(ctx, next)),
 	)
 
-	signedIn, err := member.signInAgain(ctx, next)
+	signedIn, err := member.openSession(ctx, next)
 	refused = errors.Join(refused, err, signedIn.isSignedIn(ctx), member.cannotSignIn(ctx))
 
 	member.password = chosenPassword
-	_, err = member.signInAgain(ctx)
+	_, err = member.openSession(ctx)
 
 	return errors.Join(refused, err)
 }
 
 func refusesAnExpiredPassword(ctx context.Context, server accountServer, database *databases.Database) error {
-	password, err := server.temporaryPassword(ctx, program.CreateMember)
+	password, err := server.issueTemporaryPassword(ctx, program.CreateMember)
 	if err != nil {
 		return err
 	}
 
 	member := user{client: server.client, email: memberEmail, password: password}
+	moveDays := func(days int) error {
+		failures := make([]error, 0, days)
+		for range days {
+			failures = append(failures, server.moveEndsOneDayEarlier(ctx, database, "temporary_passwords.sql"))
+		}
+
+		return errors.Join(failures...)
+	}
 
 	return errors.Join(
+		moveDays(6),
 		member.signIn(ctx).RefusesWith(http.StatusForbidden, "password_change_required"),
-		server.makesOld(ctx, database, "temporary_passwords.sql"),
+		moveDays(1),
 		member.signIn(ctx, field("newPassword", chosenPassword)).RefusesWith(http.StatusForbidden, "temporary_password_expired"),
 	)
 }
 
-func renewsAPassword(ctx context.Context, server accountServer, member user) error {
-	password, err := server.temporaryPassword(ctx, program.RenewMemberPassword)
+func resetsAPassword(ctx context.Context, server accountServer, member user) error {
+	password, err := server.issueTemporaryPassword(ctx, program.ResetMemberPassword)
 	if err != nil {
 		return err
 	}
 
-	renewed := member
-	renewed.password = password
+	reset := member
+	reset.password = password
 
 	return errors.Join(
 		member.isSignedOut(ctx),
 		member.cannotSignIn(ctx),
-		renewed.signIn(ctx).RefusesWith(http.StatusForbidden, "password_change_required"),
+		reset.signIn(ctx).RefusesWith(http.StatusForbidden, "password_change_required"),
 	)
 }
 
 func changesAPassword(ctx context.Context, _ accountServer, member user) error {
-	phone, err := member.signInAgain(ctx)
+	phone, err := member.openSession(ctx)
 	if err != nil {
 		return err
 	}
@@ -88,7 +97,7 @@ func changesAPassword(ctx context.Context, _ accountServer, member user) error {
 	after := member
 	after.password = replacementPassword
 
-	_, err = after.signInAgain(ctx)
+	_, err = after.openSession(ctx)
 
 	return errors.Join(changed, member.isSignedOut(ctx), phone.isSignedOut(ctx), member.cannotSignIn(ctx), err)
 }
@@ -141,7 +150,7 @@ func refusesWeakPasswords(ctx context.Context, _ accountServer, member user) err
 		failures = append(failures, member.changePassword(ctx, accepted).Is(http.StatusNoContent))
 		member.password = accepted
 
-		signedIn, err := member.signInAgain(ctx)
+		signedIn, err := member.openSession(ctx)
 		failures = append(failures, err)
 		member = signedIn
 	}

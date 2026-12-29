@@ -243,14 +243,16 @@ Its folder is `accounts`. The project opens the accounts with a password, in one
 them: the core brings `/v1/sessions` and `/v1/password-changes`. The checks give `AUTH_KEY`, and for some of them
 `SESSION_DAYS`, `SESSIONS_PER_USER`, `SESSION_STORE` and `SIGN_INS_PER_IP`.
 
-- `./program user administrator@example.com team`, `./program user member@example.com` and
-  `./program user password member@example.com` create an account or renew its password, on the database of the server.
+- `./program user create administrator@example.com --role team` and `./program user create member@example.com` create an
+  account, on the database of the server. An email that has an account is refused, and the refusal names `add-role`.
+- `./program user add-role member@example.com team` gives a role, and `./program user reset-password member@example.com` a
+  new temporary password.
 - The temporary password has 12 characters or more and no space. It ends a line, after a colon and a space, such as
   `Temporary password: 5bV…`. No other line of this output ends in this way.
 - A password is stored as text, in the usual form of Argon2id: `$argon2id$v=19$m=19456,t=2,p=1$…`.
 - The folder `expiry` holds two files of SQL for PostgreSQL, written for the tables of the core. A check runs them while
-  the server runs. `sessions.sql` moves the end of every session into the past, and `temporary_passwords.sql` the end of
-  every temporary password.
+  the server runs, sometimes more than once. `sessions.sql` moves the end of every session to the day before, and
+  `temporary_passwords.sql` the end of every temporary password.
 
 | Address | Who can call it | What it does |
 | --- | --- | --- |

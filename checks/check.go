@@ -48,7 +48,7 @@ func All() []Check {
 		databaseStarts(), accounts(), migrations(), backups(),
 		isolation(), units(), connections(), pooler(), features(), slowQueries(), migrationLocks(), uniqueKeys(), assembly(),
 		rateLimits(), proxies(), origins(), outgoingCalls(),
-		accountStarts(), sessionTokens(), sessionLists(), passwords(), signInLimits(), accountManagement(), securityEvents(),
+		accountStarts(), sessionTokens(), sessionsDuringPasswordChange(), sessionLists(), passwords(), signInLimits(), accountManagement(), securityEvents(),
 	)
 }
 

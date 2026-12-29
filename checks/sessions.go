@@ -3,6 +3,7 @@ package checks
 import (
 	"context"
 	"encoding/base64"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"io/fs"
@@ -13,7 +14,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/orbelhq/conformance/api"
 	"github.com/orbelhq/conformance/databases"
 	"github.com/orbelhq/conformance/program"
 )
@@ -27,21 +27,17 @@ func sessionTokens() []Check {
 			{Says: "says that a session lasts SESSION_DAYS", Rules: []string{"J3"}, Step: 6, Run: onAccountServer(program.Settings{"SESSION_DAYS": "365"}, withMember(lastsDays(365)))},
 			{Says: "refuses a session that is over", Rules: []string{"J3"}, Step: 6, Run: onPostgreSQL(refusesAnExpiredSession)},
 			{Says: "ends a session at once when the user signs out", Rules: []string{"J3"}, Step: 6, Run: onAccountServer(nil, withMember(signsOut))},
-			{Says: "ends the oldest session after 100", Rules: []string{"J16"}, Step: 6, Run: onAccountServer(program.Settings{"SIGN_INS_PER_IP": "1000"}, withMember(endsTheOldestSession(100)))},
+			{Says: "ends the oldest session after 100", Rules: []string{"J16"}, Step: 6, Run: onAccountServer(program.Settings{"TRUSTED_PROXIES": "127.0.0.1"}, withMember(endsTheOldestSession(100)))},
 		},
-		onEachDatabase(
+		onEachDatabaseWithAccounts(
 			Check{Says: "ends the oldest session after SESSIONS_PER_USER", Rules: []string{"J16", "D6"}, Step: 6},
-			startAccountServer(program.Settings{"SESSIONS_PER_USER": "3"}, withMember(endsTheOldestSession(3))),
-		),
-		onEachDatabase(
-			Check{Says: "ends a session that opens while the password changes", Rules: []string{"J17", "D6"}, Step: 6},
-			startAccountServer(program.Settings{"TRUSTED_PROXIES": "127.0.0.1"}, withMember(endsSessionsOpenedMeanwhile)),
+			withAccountServer(program.Settings{"SESSIONS_PER_USER": "3", "TRUSTED_PROXIES": "127.0.0.1"}, withMember(endsTheOldestSession(3))),
 		),
 	)
 }
 
 func givesRandomTokens(ctx context.Context, _ accountServer, member user) error {
-	again, err := member.signInAgain(ctx)
+	again, err := member.openSession(ctx)
 	if err != nil {
 		return err
 	}
@@ -57,16 +53,38 @@ func givesRandomTokens(ctx context.Context, _ accountServer, member user) error 
 		return err
 	}
 
-	text := member.token
-	if decoded, err := base64.RawURLEncoding.DecodeString(strings.TrimRight(member.token, "=")); err == nil {
-		text += string(decoded)
+	return saysNothingOf(member, memberID)
+}
+
+func saysNothingOf(member user, memberID string) error {
+	digits := strings.ReplaceAll(memberID, "-", "")
+
+	identifier, err := hex.DecodeString(digits)
+	if err != nil {
+		return fmt.Errorf("the identifier %q is not a UUID: %w", memberID, err)
 	}
 
-	if strings.Contains(text, memberID) || strings.Contains(text, memberEmail) {
-		return fmt.Errorf("the token says who the user is: %q", text)
+	text := strings.Join(append(decodedParts(member.token), member.token), "\n")
+	for _, information := range []string{memberID, digits, string(identifier), member.email} {
+		if strings.Contains(text, information) {
+			return fmt.Errorf("the token says who the user is: %q", text)
+		}
 	}
 
 	return nil
+}
+
+// decodedParts reads as base64 each part of a token, such as the three of a JSON Web Token.
+func decodedParts(token string) []string {
+	var parts []string
+
+	for part := range strings.SplitSeq(token, ".") {
+		if decoded, err := base64.RawURLEncoding.DecodeString(strings.TrimRight(part, "=")); err == nil {
+			parts = append(parts, string(decoded))
+		}
+	}
+
+	return parts
 }
 
 func storesNoToken(_ context.Context, server accountServer, member user) error {
@@ -89,7 +107,12 @@ func storesNoToken(_ context.Context, server accountServer, member user) error {
 		stored += string(content)
 	}
 
-	if strings.Contains(stored, member.token) || strings.Contains(stored, member.password) {
+	readable := []string{member.token, member.password}
+	for _, decoded := range decodedParts(member.token) {
+		readable = append(readable, decoded, hex.EncodeToString([]byte(decoded)))
+	}
+
+	if slices.ContainsFunc(readable, func(secret string) bool { return strings.Contains(stored, secret) }) {
 		return errors.New("the database holds a token or a password as it is")
 	}
 
@@ -122,14 +145,14 @@ func refusesAnExpiredSession(ctx context.Context, server accountServer, database
 	return withMember(func(ctx context.Context, _ accountServer, member user) error {
 		return errors.Join(
 			member.isSignedIn(ctx),
-			server.makesOld(ctx, database, "sessions.sql"),
+			server.moveEndsOneDayEarlier(ctx, database, "sessions.sql"),
 			member.isSignedOut(ctx),
 		)
 	})(ctx, server)
 }
 
 func signsOut(ctx context.Context, _ accountServer, member user) error {
-	other, err := member.signInAgain(ctx)
+	other, err := member.openSession(ctx)
 	if err != nil {
 		return err
 	}
@@ -151,7 +174,10 @@ func endsTheOldestSession(maximum int) func(context.Context, accountServer, user
 				return fmt.Errorf("after %d more sessions: %w", number, err)
 			}
 
-			opened, err := oldest.signInAgain(ctx)
+			// Each address stays under its own limit of sign ins.
+			address := fmt.Sprintf("203.0.113.%d", 1+number/(signInsPerEmailAndAddress-1))
+
+			opened, err := oldest.withTokenOf(oldest.signInFrom(ctx, address))
 			if err != nil {
 				return err
 			}
@@ -163,64 +189,4 @@ func endsTheOldestSession(maximum int) func(context.Context, accountServer, user
 
 		return errors.Join(oldest.isSignedOut(ctx), next.isSignedIn(ctx))
 	}
-}
-
-// endsSessionsOpenedMeanwhile begins again when this machine was too slow to open a session before the end of the change.
-func endsSessionsOpenedMeanwhile(ctx context.Context, _ accountServer, member user) error {
-	const attempts = 5
-
-	next := replacementPassword
-
-	for number := range attempts {
-		// A new address each time: the wrong passwords of the last attempt count for its own.
-		opened, err := member.signInDuringChange(ctx, next, fmt.Sprintf("203.0.113.%d", number+1))
-		if err != nil || opened > 0 {
-			return err
-		}
-
-		member.password, next = next, member.password
-
-		member, err = member.signInAgain(ctx)
-		if err != nil {
-			return err
-		}
-	}
-
-	return fmt.Errorf("no session opened during %d changes of the password: this proves nothing", attempts)
-}
-
-// signInDuringChange signs in with the old password during the whole change. It gives how many sessions opened, and an
-// error when one of them still works.
-func (u user) signInDuringChange(ctx context.Context, next, address string) (int, error) {
-	const (
-		signIns = signInsPerEmail - 1
-		pause   = 12 * time.Millisecond
-	)
-
-	changed := make(chan api.Answer, 1)
-	delays := make(chan time.Duration, signIns)
-
-	for number := range signIns {
-		delays <- time.Duration(number) * pause
-	}
-
-	go func() { changed <- u.changePassword(ctx, next) }()
-
-	answers := atOnce(signIns, func() api.Answer {
-		time.Sleep(<-delays)
-
-		return u.signInFrom(ctx, address)
-	})
-
-	opened, err := countOf(answers, http.StatusCreated, http.StatusUnauthorized)
-	failures := []error{err, (<-changed).Is(http.StatusNoContent)}
-
-	for _, answer := range answers {
-		if answer.Is(http.StatusCreated) == nil {
-			session, err := u.withTokenOf(answer)
-			failures = append(failures, err, session.isSignedOut(ctx))
-		}
-	}
-
-	return opened, errors.Join(failures...)
 }

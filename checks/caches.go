@@ -14,12 +14,6 @@ import (
 	"github.com/orbelhq/conformance/program"
 )
 
-// keysWithoutEnd names the keys of Redis that never end, for which PTTL answers -1. It says it when there is no key.
-const keysWithoutEnd = `EVAL "local keys, wrong = redis.call('KEYS', '*'), {} ` +
-	`if #keys == 0 then return 'none is kept' end ` +
-	`for _, key in ipairs(keys) do if redis.call('PTTL', key) == -1 then table.insert(wrong, key) end end ` +
-	`return table.concat(wrong, ' ')" 0`
-
 func caches() []Check {
 	rules := []string{"R4"}
 
@@ -45,7 +39,7 @@ func caches() []Check {
 			{Says: "keeps a long answer whole, in MySQL", Rules: []string{"R4"}, Step: 7,
 				Run: onDatabase(databases.MySQL(mySQL), keepsALongAnswer)},
 			{Says: "gives an end to each thing that it keeps in Redis",
-				Rules: []string{"R4"}, Step: 7, Run: onDatabase(redisStore().configuration, leavesNothingWithoutEnd)},
+				Rules: []string{"R4"}, Step: 7, Run: redisStore().behindAProxy(leavesNothingWithoutEnd)},
 		},
 	)
 }
@@ -149,27 +143,19 @@ func readsOnceForTenCallers(ctx context.Context, server priceServer) error {
 	return nil
 }
 
-func leavesNothingWithoutEnd(ctx context.Context, witness Witness, redis *databases.Database) error {
-	return onPriceServer(
-		redisStore().settings("CACHE_STORE", redis.Address()),
-		func(ctx context.Context, server priceServer) error {
-			address, err := server.createPrice(ctx)
-			if err != nil {
-				return err
-			}
-
-			if _, err = server.read(ctx, address); err != nil {
-				return err
-			}
-
-			wrong, err := redis.Run(ctx, keysWithoutEnd)
-			if err == nil && wrong != "" {
-				err = fmt.Errorf("the keys of Redis: %s", wrong)
-			}
-
+func leavesNothingWithoutEnd(ctx context.Context, witness Witness, redis proxiedStore) error {
+	return onPriceServer(redis.chosenBy("CACHE_STORE"), func(ctx context.Context, server priceServer) error {
+		address, err := server.createPrice(ctx)
+		if err != nil {
 			return err
-		},
-	)(ctx, witness)
+		}
+
+		if _, err = server.read(ctx, address); err != nil {
+			return err
+		}
+
+		return redis.endsEachKeyWithin(ctx, time.Hour)
+	})(ctx, witness)
 }
 
 // keepsALongAnswer reads 200000 bytes: a TEXT of MySQL holds 65535.

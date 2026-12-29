@@ -258,7 +258,8 @@ These four answer 204 when nothing is refused. The first and the third are outsi
 ## The witness that has users
 
 Its folder is `accounts`. The core keeps the sessions, and this project keeps its users, in a domain `Users`. The checks
-give `ENCRYPTION_KEY`, and for some of them `SESSION_DAYS`, `SESSIONS_PER_USER`, `SESSION_STORE` and `SIGN_INS_PER_IP`.
+give `ENCRYPTION_KEY`, and for some of them `SESSION_DAYS`, `SESSIONS_PER_USER`, `SIGN_INS_PER_IP`, `SESSION_STORE`,
+`IDEMPOTENCY_STORE` and `REDIS_URL`.
 
 - A user has an `email`, a password that the core hashes, and a `role`: `member`, `team` or `manager`. `email` is a text
   of the domain, with the format and the refusal of `EmailAddress` in the first witness. The database keeps it unique: a

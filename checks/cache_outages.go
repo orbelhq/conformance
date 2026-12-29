@@ -5,19 +5,9 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
-	"slices"
-	"time"
 
 	"github.com/orbelhq/conformance/api"
 	"github.com/orbelhq/conformance/databases"
-	"github.com/orbelhq/conformance/program"
-)
-
-const (
-	// silentStoreTimeout is for requests at once: each one waits a second, and the rest is for its own work.
-	silentStoreTimeout = 3 * time.Second
-	// restTimeout is for five requests in a row, while the core leaves the silent store alone. Five waits last longer.
-	restTimeout = 2 * time.Second
 )
 
 func cacheOutages() []Check {
@@ -49,22 +39,11 @@ func cacheOutages() []Check {
 func throughAProxy(
 	store remoteStore, setting string, run func(context.Context, priceServer, *databases.TCPProxy) error,
 ) func(context.Context, Witness) error {
-	return onDatabase(
-		store.configuration,
-		func(ctx context.Context, witness Witness, database *databases.Database) error {
-			proxy, err := databases.NewTCPProxy(ctx, database.HostAndPort("127.0.0.1"))
-			if err != nil {
-				return err
-			}
-
-			settings := store.settings(setting, store.settingValue+"://"+proxy.HostAndPort())
-			err = onPriceServer(settings, func(ctx context.Context, server priceServer) error {
-				return run(ctx, server, proxy)
-			})(ctx, witness)
-
-			return errors.Join(err, proxy.Close())
-		},
-	)
+	return store.behindAProxy(func(ctx context.Context, witness Witness, proxied proxiedStore) error {
+		return onPriceServer(proxied.chosenBy(setting), func(ctx context.Context, server priceServer) error {
+			return run(ctx, server, proxied.proxy)
+		})(ctx, witness)
+	})
 }
 
 func (s priceServer) survives(
@@ -87,7 +66,7 @@ func (s priceServer) survives(
 	silence(proxy)
 
 	answers := errors.Join(s.answersAtOnce(ctx, others), s.answersWhileItsCacheRests(ctx, address))
-	warning := s.logsAWarning(ctx, failureEvent)
+	warning := logsAWarning(ctx, s.process, failureEvent)
 
 	proxy.Restore()
 
@@ -143,26 +122,6 @@ func (s priceServer) answersWhileItsCacheRests(ctx context.Context, address stri
 	})
 }
 
-// logsAWarning expects a line at the level warn with this event.
-func (s priceServer) logsAWarning(ctx context.Context, event string) error {
-	last := s.client.Get(ctx, unknownPlace)
-	if _, err := s.process.Output.WaitForRequestLines(ctx, last.RequestID); err != nil {
-		return err
-	}
-
-	lines, err := s.process.Output.Lines()
-	if err != nil {
-		return err
-	}
-
-	isThere := func(line program.Line) bool { return line["event.name"] == event && line["level"] == "warn" }
-	if !slices.ContainsFunc(lines, isThere) {
-		return fmt.Errorf("no line of the logs says %s at the level warn", event)
-	}
-
-	return nil
-}
-
 func answersWhatIsTooLarge(ctx context.Context, witness Witness, memcached *databases.Database) error {
 	return onPriceServer(
 		memcachedStore().settings("CACHE_STORE", memcached.Address()),
@@ -181,7 +140,7 @@ func answersWhatIsTooLarge(ctx context.Context, witness Witness, memcached *data
 				err = errors.New("the cache kept more than 1 MB")
 			}
 
-			return errors.Join(err, server.logsAWarning(ctx, "cache.failed"), server.keeps(ctx, address))
+			return errors.Join(err, logsAWarning(ctx, server.process, "cache.failed"), server.keeps(ctx, address))
 		},
 	)(ctx, witness)
 }

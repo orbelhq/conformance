@@ -80,7 +80,7 @@ func mySQLEngine(tool string) engine {
 
 // Redis starts an empty Redis that keeps nothing on its disk.
 func Redis() Configuration {
-	settings := func(string) map[string]string { return map[string]string{"CLIENT": "redis-cli"} }
+	settings := func(string) map[string]string { return map[string]string{"CLIENT": "redis-cli --no-raw"} }
 
 	return Configuration{
 		engine:    engine{"redis", "", "6379", "redis-cli ping", settings},

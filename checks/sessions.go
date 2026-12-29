@@ -109,6 +109,20 @@ func decodedParts(token string) []string {
 	return parts
 }
 
+// readableForms gives the token as it is, and as its bytes.
+func readableForms(token string) []string {
+	readable := []string{token}
+	for _, decoded := range decodedParts(token) {
+		readable = append(readable, decoded, hex.EncodeToString([]byte(decoded)))
+	}
+
+	if decoded, err := hex.DecodeString(token); err == nil {
+		readable = append(readable, string(decoded))
+	}
+
+	return readable
+}
+
 func storesNoToken(_ context.Context, server accountServer, member user) error {
 	// The last changes of SQLite are in a file next to the database.
 	folder := os.DirFS(server.program.Directory)
@@ -129,15 +143,7 @@ func storesNoToken(_ context.Context, server accountServer, member user) error {
 		stored += string(content)
 	}
 
-	readable := []string{member.token, member.password}
-	for _, decoded := range decodedParts(member.token) {
-		readable = append(readable, decoded, hex.EncodeToString([]byte(decoded)))
-	}
-
-	if decoded, err := hex.DecodeString(member.token); err == nil {
-		readable = append(readable, string(decoded))
-	}
-
+	readable := append(readableForms(member.token), member.password)
 	if slices.ContainsFunc(readable, func(secret string) bool { return strings.Contains(stored, secret) }) {
 		return errors.New("the database holds a token or a password as it is")
 	}

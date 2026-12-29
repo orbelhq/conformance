@@ -55,22 +55,25 @@ func refusesTooMany(ctx context.Context, witness Witness) error {
 	return onNewSQLiteServer(
 		program.Settings{"REQUESTS_PER_MINUTE": strconv.Itoa(perMinute)},
 		func(ctx context.Context, server *program.Server) error {
-			client := api.Client{Address: server.Address}
-			answers := atOnce(3*perMinute, func() api.Answer { return client.Get(ctx, countries+"FR") })
-
-			accepted, err := countOf(answers, http.StatusOK, http.StatusTooManyRequests)
-			if err != nil {
-				return err
-			}
-
-			// The minute of the core can end in the middle: the caller then has a second one.
-			if accepted != perMinute && accepted != 2*perMinute {
-				return fmt.Errorf("%d requests were accepted, expected %d", accepted, perMinute)
-			}
-
-			return saysWhenToComeBack(client.Get(ctx, countries+"FR"))
+			return acceptsRequestsPerMinute(ctx, api.Client{Address: server.Address})
 		},
 	)(ctx, witness)
+}
+
+func acceptsRequestsPerMinute(ctx context.Context, client api.Client) error {
+	answers := atOnce(3*perMinute, func() api.Answer { return client.Get(ctx, countries+"FR") })
+
+	accepted, err := countOf(answers, http.StatusOK, http.StatusTooManyRequests)
+	if err != nil {
+		return err
+	}
+
+	// The minute of the core can end in the middle: the caller then has a second one.
+	if accepted != perMinute && accepted != 2*perMinute {
+		return fmt.Errorf("%d requests were accepted, expected %d", accepted, perMinute)
+	}
+
+	return saysWhenToComeBack(client.Get(ctx, countries+"FR"))
 }
 
 func saysWhenToComeBack(refused api.Answer) error {
@@ -133,15 +136,18 @@ func writesNumber(answer api.Answer, header string, number int) error {
 }
 
 func holdsForAllTheServers(ctx context.Context, witness Witness) error {
-	return onTwoServers(func(ctx context.Context, one, other api.Client) error {
-		answers := []api.Answer{one.Post(ctx, exports, ""), other.Post(ctx, exports, ""), one.Post(ctx, exports, "")}
+	return onTwoServers(exportTogether)(ctx, witness)
+}
 
-		_, err := countOf(answers, http.StatusNoContent)
+// exportTogether spends the hourly limit of the route on two servers.
+func exportTogether(ctx context.Context, one, other api.Client) error {
+	answers := []api.Answer{one.Post(ctx, exports, ""), other.Post(ctx, exports, ""), one.Post(ctx, exports, "")}
 
-		return errors.Join(
-			err,
-			one.Post(ctx, exports, "").RefusesWith(http.StatusTooManyRequests, "too_many_requests"),
-			other.Post(ctx, exports, "").RefusesWith(http.StatusTooManyRequests, "too_many_requests"),
-		)
-	})(ctx, witness)
+	_, err := countOf(answers, http.StatusNoContent)
+
+	return errors.Join(
+		err,
+		one.Post(ctx, exports, "").RefusesWith(http.StatusTooManyRequests, "too_many_requests"),
+		other.Post(ctx, exports, "").RefusesWith(http.StatusTooManyRequests, "too_many_requests"),
+	)
 }

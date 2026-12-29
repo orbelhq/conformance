@@ -48,30 +48,6 @@ func onPriceServer(
 	}))
 }
 
-// remoteStore is Redis or Memcached.
-type remoteStore struct {
-	name string
-	// rule is the one of the outages of this store.
-	rule          string
-	settingValue  string
-	addressName   string
-	configuration databases.Configuration
-	// failureEvent says in the logs that it does not answer.
-	failureEvent string
-}
-
-func redisStore() remoteStore {
-	return remoteStore{"Redis", "R5", "redis", "REDIS_URL", databases.Redis(), "redis.failed"}
-}
-
-func memcachedStore() remoteStore {
-	return remoteStore{"Memcached", "R7", "memcached", "MEMCACHED_URL", databases.Memcached(), "cache.failed"}
-}
-
-func (s remoteStore) settings(setting, address string) program.Settings {
-	return program.Settings{setting: s.settingValue, s.addressName: address}
-}
-
 // onEachCacheStore makes three checks of one: with the cache in the database, in Redis and in Memcached.
 func onEachCacheStore(check Check, run func(context.Context, priceServer) error) []Check {
 	inDatabase := check

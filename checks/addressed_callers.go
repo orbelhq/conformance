@@ -4,7 +4,9 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
 	"net/http"
+	"sync/atomic"
 	"time"
 
 	"github.com/orbelhq/conformance/api"
@@ -29,9 +31,18 @@ func (c addressedCaller) sendContact(ctx context.Context, path, contact string) 
 
 // onTwoServers starts two servers on the same new database, behind the proxy of the machine.
 func onTwoServers(run func(ctx context.Context, one, other api.Client) error) func(context.Context, Witness) error {
+	return onTwoServersWith(nil, run)
+}
+
+// onTwoServersWith is the same, with more settings.
+func onTwoServersWith(
+	settings program.Settings, run func(ctx context.Context, one, other api.Client) error,
+) func(context.Context, Witness) error {
 	return onSQLiteProject(func(ctx context.Context, own project) error {
 		own.settings["TRUSTED_PROXIES"] = "127.0.0.1"
 		own.settings["REQUESTS_PER_MINUTE"] = "40"
+		maps.Copy(own.settings, settings)
+
 		witness := Witness{Program: own.program}
 
 		return onServer(own.settings, func(ctx context.Context, first *program.Server) error {
@@ -115,30 +126,32 @@ func sharesRequestsPerMinute(ctx context.Context, witness Witness) error {
 	return onTwoServers(func(ctx context.Context, one, other api.Client) error {
 		time.Sleep(12 * time.Second)
 
-		return errors.Join(acceptsHalfOfTheLimit(ctx, one), acceptsHalfOfTheLimit(ctx, other))
+		return errors.Join(acceptsFromOneCaller(ctx, 20, one), acceptsFromOneCaller(ctx, 20, other))
 	})(ctx, witness)
 }
 
-// acceptsHalfOfTheLimit asks for two callers, because the minute of one can end in the middle. A server that shares
-// nothing never accepts only 20 requests.
-func acceptsHalfOfTheLimit(ctx context.Context, client api.Client) error {
-	const half = 20
-
+// acceptsFromOneCaller sends more requests than expected, at once and in turn to these servers. It asks for two
+// callers, because the minute of one can end in the middle.
+func acceptsFromOneCaller(ctx context.Context, expected int, servers ...api.Client) error {
 	accepted := 0
 
 	for number := range 2 {
-		from := addressedCaller{client, fmt.Sprintf("198.51.100.%d", number+1)}
-		answers := atOnce(4*half, func() api.Answer {
+		var sent atomic.Int64
+
+		address := fmt.Sprintf("198.51.100.%d", number+1)
+		answers := atOnce(4*expected, func() api.Answer {
+			from := addressedCaller{servers[int(sent.Add(1))%len(servers)], address}
+
 			return from.send(ctx, api.Request{Method: http.MethodGet, Path: countries + "FR"})
 		})
 
 		found, err := countOf(answers, http.StatusOK, http.StatusTooManyRequests)
-		if err != nil || found == half {
+		if err != nil || found == expected {
 			return err
 		}
 
 		accepted = found
 	}
 
-	return fmt.Errorf("one server of two accepted %d requests, expected %d", accepted, half)
+	return fmt.Errorf("%d requests of one caller were accepted, expected %d", accepted, expected)
 }

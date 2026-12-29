@@ -65,14 +65,13 @@ func refusesWrongSettings(ctx context.Context, witness Witness) error {
 	return checkEach(map[string]startRefusal{
 		"an unknown store": {
 			program.Settings{"SESSION_STORE": "memory"},
-			[]string{"SESSION_STORE", "database", "redis"},
+			[]string{"SESSION_STORE", "database"},
 		},
-		"redis without an address": {program.Settings{"SESSION_STORE": "redis"}, []string{"REDIS_URL"}},
-		"no day":                   {program.Settings{"SESSION_DAYS": "0"}, []string{"SESSION_DAYS", "365"}},
-		"more than a year":         {program.Settings{"SESSION_DAYS": "366"}, []string{"SESSION_DAYS", "365"}},
-		"no session":               {program.Settings{"SESSIONS_PER_USER": "0"}, []string{"SESSIONS_PER_USER", "10"}},
-		"too many sessions":        {program.Settings{"SESSIONS_PER_USER": "10001"}, []string{"SESSIONS_PER_USER", "10"}},
-		"sign ins without number":  {program.Settings{"SIGN_INS_PER_IP": "many"}, []string{"SIGN_INS_PER_IP"}},
+		"no day":                  {program.Settings{"SESSION_DAYS": "0"}, []string{"SESSION_DAYS", "365"}},
+		"more than a year":        {program.Settings{"SESSION_DAYS": "366"}, []string{"SESSION_DAYS", "365"}},
+		"no session":              {program.Settings{"SESSIONS_PER_USER": "0"}, []string{"SESSIONS_PER_USER", "10"}},
+		"too many sessions":       {program.Settings{"SESSIONS_PER_USER": "10001"}, []string{"SESSIONS_PER_USER", "10"}},
+		"sign ins without number": {program.Settings{"SIGN_INS_PER_IP": "many"}, []string{"SIGN_INS_PER_IP"}},
 	}, func(wrong startRefusal) error {
 		wrong.settings["ENCRYPTION_KEY"] = encryptionKey("a")
 

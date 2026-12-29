@@ -21,8 +21,8 @@ and those named below.
   and `orbel add feature-flags` write, copied from the core: `…_create_rate_limits.sql`,
   `…_create_locks.sql`, `…_create_transaction_locks.sql`, `…_create_scheduled_tasks.sql`, `…_create_idempotency_keys.sql`
   and `…_create_feature_flags.sql`. The other witnesses hold those of `orbel new`, and those of `orbel add auth` when they
-  open sessions: `…_create_user_sessions.sql` and `…_create_session_revocations.sql`. `accounts` also holds the one of the
-  idempotency keys.
+  open sessions: `…_create_user_sessions.sql`, `…_create_session_revocations.sql` and `…_create_session_store.sql`.
+  `accounts` also holds the one of the idempotency keys.
 - Its migrations are in the folder `migrations`. A check copies the witness and changes this folder: `program` must work
   from any place.
 - The other commands end by themselves: `./program migrate`, `./program backup backups`, `./program restore backups/copy`,

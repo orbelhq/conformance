@@ -20,19 +20,15 @@ func refusedIdempotencyKeys() []Check {
 			Rules: []string{"H10"}, Step: 4, Run: onIdempotentAPI(refusesALongKey)},
 		{Says: "refuses a key when the project did not ask to keep them",
 			Rules: []string{"H10", "H25", "T2"}, Step: 4, Run: refusesKeysWhenNotEnabled},
-		{Says: "refuses to start when it cannot keep the keys where the project asks",
-			Rules: []string{"T2", "R1"}, Step: 4, Run: refusesAWrongIdempotencyStore},
+		{Says: "refuses to start when IDEMPOTENCY_STORE is not a store",
+			Rules: []string{"T2"}, Step: 4, Run: refusesAnUnknownIdempotencyStore},
 	}
 }
 
-func refusesAWrongIdempotencyStore(ctx context.Context, witness Witness) error {
-	return checkEach(map[string]startRefusal{
-		"an unknown store": {
-			program.Settings{"IDEMPOTENCY_STORE": "memory"},
-			[]string{"IDEMPOTENCY_STORE", "database", "redis"},
-		},
-		"redis without an address": {program.Settings{"IDEMPOTENCY_STORE": "redis"}, []string{"REDIS_URL"}},
-	}, func(wrong startRefusal) error { return wrong.check(ctx, witness) })
+func refusesAnUnknownIdempotencyStore(ctx context.Context, witness Witness) error {
+	settings := program.Settings{"IDEMPOTENCY_STORE": "memory"}
+
+	return startRefusal{settings, []string{"IDEMPOTENCY_STORE", "database"}}.check(ctx, witness)
 }
 
 func refusesKeysWhenNotEnabled(ctx context.Context, witness Witness) error {

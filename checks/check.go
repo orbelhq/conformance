@@ -55,7 +55,7 @@ func All() []Check {
 		passwords(), signInLimits(), guards(), encryption(), terminalActions(), securityEvents(),
 		requestOrder(), middlewares(), stepDurations(), silentDatabases(),
 		storeSettings(), cacheActivation(), caches(), cacheOutages(), comfortLocks(), sharedStores(),
-		redisSessions(), redisLimits(), redisIdempotency(),
+		redisSessions(), sessionStoreChanges(), redisLimits(), redisIdempotency(),
 	)
 }
 

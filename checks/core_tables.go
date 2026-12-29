@@ -18,12 +18,20 @@ import (
 )
 
 func coreTables() []Check {
+	// Each table comes with the step that uses it.
+	common := func(table string, step int) Check {
+		return Check{
+			Says:  "refuses to start without the table " + table + ", which every project has",
+			Rules: []string{"K18"}, Step: step,
+			Run: refusesWithoutMigrationOf(table, startRefusal{says: []string{"migrations", "orbel "}}),
+		}
+	}
+
 	return []Check{
 		{Says: "creates no table that is not in the migrations of the project",
 			Rules: []string{"K18", "L4"}, Step: 4,
 			Run: onDatabase(databases.PostgreSQL(postgreSQL), createsOnlyTheTablesOfTheProject)},
-		{Says: "refuses to start without a table that every project has",
-			Rules: []string{"K18"}, Step: 4, Run: refusesWithoutCommonTables},
+		common("transaction_locks", 4), common("rate_limits", 6), common("locks", 7), common("scheduled_tasks", 8),
 		{Says: "refuses to start without the table of the features, and gives the command that writes it",
 			Rules: []string{"K18", "E13"}, Step: 4,
 			Run: refusesWithoutMigrationOf("feature_flags", startRefusal{says: []string{"orbel add feature-flags"}})},
@@ -37,17 +45,6 @@ func coreTables() []Check {
 		{Says: "refuses to start without a table of the sessions, and gives the command that writes it",
 			Rules: []string{"K18", "J17"}, Step: 6, Run: onAccountWitness(refusesWithoutSessionTables)},
 	}
-}
-
-func refusesWithoutCommonTables(ctx context.Context, witness Witness) error {
-	return checkEach(map[string]string{
-		"the limits":                "rate_limits",
-		"the locks":                 "locks",
-		"the locks of transactions": "transaction_locks",
-		"the scheduled tasks":       "scheduled_tasks",
-	}, func(table string) error {
-		return refusesWithoutMigrationOf(table, startRefusal{says: []string{"migrations", "orbel "}})(ctx, witness)
-	})
 }
 
 func createsOnlyTheTablesOfTheProject(ctx context.Context, witness Witness, database *databases.Database) error {
@@ -145,6 +142,7 @@ func refusesWithoutSessionTables(ctx context.Context, witness Witness) error {
 	return checkEach(map[string]string{
 		"the sessions":    "user_sessions",
 		"the revocations": "session_revocations",
+		"their place":     "session_store",
 	}, func(table string) error {
 		settings := program.Settings{"ENCRYPTION_KEY": encryptionKey("a")}
 

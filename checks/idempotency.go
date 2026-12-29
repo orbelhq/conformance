@@ -65,11 +65,16 @@ func weighsOnce(ctx context.Context, client api.Client) error {
 		return err
 	}
 
+	return errors.Join(repeats(second, first), hasGrams(ctx, client, address, 5))
+}
+
+// repeats expects the answer that the first request of this key received.
+func repeats(second, first api.Answer) error {
 	if second.Body != first.Body || second.Headers.Get("ETag") != first.Headers.Get("ETag") {
 		return second.Wrong("expected the first answer again: %s", first.Body)
 	}
 
-	return hasGrams(ctx, client, address, 5)
+	return nil
 }
 
 func waitsForTheFirst(ctx context.Context, client api.Client) error {

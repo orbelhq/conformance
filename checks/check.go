@@ -46,7 +46,7 @@ func All() []Check {
 		starts(), jsonBodies(), values(), inputs(), addresses(), answers(), limits(), timeouts(), stops(),
 		storage(), projectValues(), lists(), searches(), parcelVersions(), idempotency(), transactions(),
 		databaseStarts(), databaseAccounts(), migrations(), backups(),
-		isolation(), shortTransactions(), connections(), connectionPooler(), features(), slowQueries(), migrationLocks(), uniqueKeys(), dependencyInjection(),
+		isolation(), shortTransactions(), connections(), replicas(), replicaOutages(), connectionPooler(), features(), slowQueries(), migrationLocks(), uniqueKeys(), dependencyInjection(),
 		rateLimits(), proxies(), origins(), outgoingCalls(),
 		accountStarts(), sessionTokens(), sessionsDuringPasswordChange(), sessionLists(), passwords(), signInLimits(), accountManagement(), securityEvents(),
 	)

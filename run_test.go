@@ -98,20 +98,32 @@ func TestNeverSaysOKWithoutACheck(t *testing.T) {
 	}
 }
 
-func TestChoosesByStepAndByRule(t *testing.T) {
+func TestChoosesByStepRuleAndContainer(t *testing.T) {
 	t.Parallel()
 
 	all := func() []checks.Check {
-		return []checks.Check{{Step: 3, Rules: []string{"H6"}}, {Step: 3, Rules: []string{"H8"}}, {Step: 4, Rules: []string{"H6"}}}
+		return []checks.Check{
+			{Step: 3, Rules: []string{"H6"}},
+			{Step: 3, Rules: []string{"H8"}},
+			{Step: 4, Rules: []string{"H6"}},
+			{Step: 5, Rules: []string{"I2"}, OfContainer: true},
+		}
 	}
 
 	for _, asked := range []struct {
-		step     int
-		rule     string
+		choice   choice
 		expected int
-	}{{2, "", 0}, {3, "", 2}, {4, "", 3}, {4, "H6", 2}, {3, "H6", 1}} {
-		if found := len(choose(all(), asked.step, asked.rule)); found != asked.expected {
-			t.Errorf("the step %d and the rule %q give %d checks, expected %d", asked.step, asked.rule, found, asked.expected)
+	}{
+		{choice{step: 2, hasContainer: true}, 0},
+		{choice{step: 3, hasContainer: true}, 2},
+		{choice{step: 4, hasContainer: true}, 3},
+		{choice{step: 4, rule: "H6", hasContainer: true}, 2},
+		{choice{step: 3, rule: "H6", hasContainer: true}, 1},
+		{choice{step: 5, hasContainer: true}, 4},
+		{choice{step: 5}, 3},
+	} {
+		if found := len(asked.choice.of(all())); found != asked.expected {
+			t.Errorf("%+v gives %d checks, expected %d", asked.choice, found, asked.expected)
 		}
 	}
 }

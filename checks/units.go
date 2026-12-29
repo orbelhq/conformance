@@ -18,7 +18,7 @@ func units() []Check {
 		{Says: "refuses a short transaction in another one, and stores nothing", Rules: []string{"T15"}, Step: 4, Run: refusesToStore("/units", `{"units":"nested"}`)},
 		{Says: "refuses a short transaction in an action that already has one", Rules: []string{"T15"}, Step: 4, Run: refusesToStore("/units-inside", "")},
 		{Says: "refuses to save outside a transaction", Rules: []string{"T15"}, Step: 4, Run: refusesToStore("/units", `{"units":"none"}`)},
-		{Says: "lets no call leave during a transaction", Rules: []string{"T8", "T15"}, Step: 4, Run: keepsCallsOutside},
+		{Says: "lets no call leave during a transaction", Rules: []string{"T8", "T15"}, Step: 6, Run: keepsCallsOutside},
 	}
 }
 

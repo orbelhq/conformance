@@ -140,8 +140,13 @@ func usual(ctx context.Context, folder string) (Settings, error) {
 		return nil, err
 	}
 
+	database, err := EmptySQLite(folder, "app.db")
+	if err != nil {
+		return nil, err
+	}
+
 	return Settings{
-		"DATABASE_URL":        "sqlite:" + filepath.Join(folder, "app.db"),
+		"DATABASE_URL":        database,
 		"METRICS_PORT":        metricsPort,
 		"PORT":                port,
 		"REQUESTS_PER_MINUTE": "1000000",

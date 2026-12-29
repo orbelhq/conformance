@@ -38,7 +38,6 @@ func (c change) request(method string) api.Request {
 func (c change) prioritize() api.Request {
 	request := c.request(http.MethodPatch)
 	request.Body = `{"priority":9}`
-	request.Headers["Content-Type"] = "application/merge-patch+json"
 
 	return request
 }

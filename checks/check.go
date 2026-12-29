@@ -20,6 +20,8 @@ type Check struct {
 	Rules []string
 	// Step is the step of the construction from which the core must do it.
 	Step int
+	// OfContainer is true when only a core with a container must do it: PHP and Kotlin.
+	OfContainer bool
 	// Run gives nil when the core does it.
 	Run func(context.Context, Bench) error
 }
@@ -44,7 +46,7 @@ func All() []Check {
 		starts(), jsonBodies(), values(), inputs(), addresses(), answers(), limits(), times(), stops(),
 		storage(), projectValues(), lists(), searches(), versions(), idempotency(), transactions(),
 		databaseStarts(), accounts(), migrations(), backups(),
-		isolation(), units(), connections(), pooler(), features(), slowQueries(), migrationLocks(),
+		isolation(), units(), connections(), pooler(), features(), slowQueries(), migrationLocks(), uniqueKeys(), assembly(),
 	)
 }
 

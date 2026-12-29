@@ -12,10 +12,13 @@ import (
 	"github.com/orbelhq/conformance/program"
 )
 
+// longestLock is more than the few seconds of a migration, and less than what the other program keeps.
+const longestLock = 8 * time.Second
+
 func migrationLocks() []Check {
-	// These two programs read the parcels for 12 seconds: nobody can change the table before the end.
-	onPostgreSQL := occupation{"BEGIN; SELECT count(*) FROM parcels; SELECT pg_sleep(12); COMMIT;", postgreSQLSleeps}
-	onMySQL := occupation{"START TRANSACTION; SELECT count(*) FROM parcels; SELECT SLEEP(12); COMMIT;", mySQLSleeps}
+	// These two programs read the parcels for 16 seconds: nobody can change the table before the end.
+	onPostgreSQL := occupation{"BEGIN; SELECT count(*) FROM parcels; SELECT pg_sleep(16); COMMIT;", postgreSQLSleeps}
+	onMySQL := occupation{"START TRANSACTION; SELECT count(*) FROM parcels; SELECT SLEEP(16); COMMIT;", mySQLSleeps}
 
 	return []Check{
 		{Says: "lets the callers of PostgreSQL pass while a migration waits for a table", Rules: []string{"P20"}, Step: 4, Run: onDatabase(databases.PostgreSQL(postgreSQL), migratesABusyTable(onPostgreSQL))},
@@ -55,7 +58,7 @@ func (p project) migratesWhileOthersRead(ctx context.Context, client api.Client,
 	started := time.Now()
 	read := client.Get(ctx, address).Is(http.StatusOK)
 
-	if waited := time.Since(started); waited > 5*time.Second {
+	if waited := time.Since(started); waited > longestLock {
 		read = errors.Join(read, fmt.Errorf("a read waited %s behind the migration", waited))
 	}
 

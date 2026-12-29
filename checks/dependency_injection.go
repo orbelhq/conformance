@@ -5,8 +5,6 @@ import (
 	"fmt"
 	"path/filepath"
 	"regexp"
-
-	"github.com/orbelhq/conformance/program"
 )
 
 func dependencyInjection() []Check {
@@ -32,12 +30,9 @@ func refusesFaultyWitness(name string, expected startRefusal) func(context.Conte
 
 // faultyWitness gives one of the small witnesses that are wrong on purpose.
 func faultyWitness(witness Witness, name string) Witness {
-	return Witness{
-		Program: program.Program{
-			Directory: filepath.Join(witness.Program.Directory, "faults", name),
-			Database:  witness.Program.Database,
-		},
-	}
+	witness.Program.Directory = filepath.Join(witness.Program.Directory, "faults", name)
+
+	return witness
 }
 
 func writesTheWholeCycle(ctx context.Context, witness Witness) error {

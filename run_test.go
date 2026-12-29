@@ -50,11 +50,16 @@ func emptyWitness(t *testing.T) program.Program {
 	}
 
 	directory := t.TempDir()
-	if err := os.Symlink(self, filepath.Join(directory, "program")); err != nil {
+	if err = os.Symlink(self, filepath.Join(directory, "program")); err != nil {
 		t.Fatal(err)
 	}
 
-	return program.Program{Directory: directory}
+	witness, err := program.New(directory, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	return witness
 }
 
 func TestNoCheckAcceptsAServerThatKeepsNoRule(t *testing.T) {

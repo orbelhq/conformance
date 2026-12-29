@@ -48,7 +48,11 @@ func main() {
 
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	chosen := selection{*step, *rule, !*noContainer}.apply(checks.All())
-	err := runChecks(ctx, program.Program{Directory: flag.Arg(0), Database: *database}, chosen)
+
+	witness, err := program.New(flag.Arg(0), *database)
+	if err == nil {
+		err = runChecks(ctx, witness, chosen)
+	}
 
 	stop()
 

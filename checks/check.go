@@ -52,7 +52,8 @@ func All() []Check {
 		rateLimits(), proxies(), origins(), outgoingCalls(),
 		accountStarts(), sessionTokens(), sessionsDuringPasswordChange(), sessionLists(),
 		passwords(), signInLimits(), guards(), encryption(), terminalActions(), securityEvents(),
-		requestOrder(), middlewares(), stepDurations(), silentDatabases(), storeSettings(),
+		requestOrder(), middlewares(), stepDurations(), silentDatabases(),
+		storeSettings(), cacheActivation(), caches(), cacheOutages(), comfortLocks(), sharedStores(),
 	)
 }
 
@@ -63,7 +64,9 @@ func onNewSQLiteServer(
 	run func(context.Context, *program.Server) error,
 ) func(context.Context, Witness) error {
 	return func(ctx context.Context, witness Witness) error {
-		return onServer(settings, run)(ctx, Witness{Program: program.Program{Directory: witness.Program.Directory}})
+		witness.Program.Database = ""
+
+		return onServer(settings, run)(ctx, witness)
 	}
 }
 

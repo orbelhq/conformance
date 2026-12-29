@@ -20,6 +20,14 @@ type Program struct {
 	Directory string
 	// Database is the address that every server shares. Without one, each server has its own SQLite file.
 	Database string
+	ports    *freePorts
+}
+
+// New gives the witness in this directory. The database is empty when each server has its own.
+func New(directory, database string) (Program, error) {
+	ports, err := newFreePorts()
+
+	return Program{Directory: directory, Database: database, ports: ports}, err
 }
 
 // Result is what a command of the program did.
@@ -72,7 +80,8 @@ func (p Program) Run(ctx context.Context, changes Settings, command Command) (Re
 
 // Copy gives the same witness in a new folder, that a check can change.
 func (p Program) Copy(folder string) (Program, error) {
-	copied := filepath.Join(folder, "witness")
+	copied := p
+	copied.Directory = filepath.Join(folder, "witness")
 
-	return Program{Directory: copied, Database: p.Database}, os.CopyFS(copied, os.DirFS(p.Directory))
+	return copied, os.CopyFS(copied.Directory, os.DirFS(p.Directory))
 }

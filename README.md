@@ -18,7 +18,7 @@ go run . -step 3 ../php-framework/tests/Witness
 | --- | --- |
 | `-step 3` | Only the checks up to this step of the construction |
 | `-rule H6` | Only the checks of this rule |
-| `-database postgresql://…` | One MySQL or PostgreSQL database for every server, instead of SQLite. It must be empty |
+| `-database postgresql://…` | One MySQL or PostgreSQL database for every server, instead of SQLite, for the first witness. It must be empty |
 | `-no-container` | For Go, Rust and Node.js, which build their classes in plain code: the refusal of a circle need not name it all |
 
 It prints one line for each check, with the rules that ask for it. When a check fails, the next line says what came and

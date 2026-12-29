@@ -178,7 +178,7 @@ func finishesWithin(limit time.Duration, run func() error) error {
 	if spent := time.Since(started); spent > limit {
 		return errors.Join(
 			err,
-			fmt.Errorf("the answers took %s with a frozen database, expected %s at most", spent.Round(time.Millisecond), limit),
+			fmt.Errorf("the answers took %s, expected %s at most", spent.Round(time.Millisecond), limit),
 		)
 	}
 

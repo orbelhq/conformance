@@ -30,15 +30,15 @@ type accountServer struct {
 }
 
 // onAccountWitness gives a check the witness `accounts` instead of the first one.
-func onAccountWitness(run func(context.Context, Bench) error) func(context.Context, Bench) error {
-	return func(ctx context.Context, bench Bench) error {
-		return run(ctx, Bench{Program: program.Program{Directory: filepath.Join(bench.Program.Directory, "accounts")}})
+func onAccountWitness(run func(context.Context, Witness) error) func(context.Context, Witness) error {
+	return func(ctx context.Context, witness Witness) error {
+		return run(ctx, Witness{Program: program.Program{Directory: filepath.Join(witness.Program.Directory, "accounts")}})
 	}
 }
 
 // onAccountServer gives a check its own server with accounts, on a new SQLite file.
-func onAccountServer(settings program.Settings, run func(context.Context, accountServer) error) func(context.Context, Bench) error {
-	return onAccountWitness(onFile(withAccountServer(settings, run)))
+func onAccountServer(settings program.Settings, run func(context.Context, accountServer) error) func(context.Context, Witness) error {
+	return onAccountWitness(onSQLiteProject(withAccountServer(settings, run)))
 }
 
 func withAccountServer(settings program.Settings, run func(context.Context, accountServer) error) func(context.Context, project) error {
@@ -48,16 +48,16 @@ func withAccountServer(settings program.Settings, run func(context.Context, acco
 
 		return onServer(own.settings, func(ctx context.Context, process *program.Server) error {
 			return run(ctx, accountServer{own, process, api.Client{Address: process.Address}})
-		})(ctx, Bench{Program: own.program})
+		})(ctx, Witness{Program: own.program})
 	}
 }
 
 // onEachDatabaseWithAccounts makes three checks of one: with a server on SQLite, on PostgreSQL and on MySQL.
 func onEachDatabaseWithAccounts(check Check, run func(context.Context, project) error) []Check {
-	starts := map[string]func(context.Context, Bench) error{
-		"SQLite":     onFile(run),
-		"PostgreSQL": onAddressOf(databases.PostgreSQL(postgreSQL), run),
-		"MySQL":      onAddressOf(databases.MySQL(mySQL), run),
+	starts := map[string]func(context.Context, Witness) error{
+		"SQLite":     onSQLiteProject(run),
+		"PostgreSQL": onProjectWithDatabase(databases.PostgreSQL(postgreSQL), run),
+		"MySQL":      onProjectWithDatabase(databases.MySQL(mySQL), run),
 	}
 
 	all := make([]Check, 0, len(starts))
@@ -84,9 +84,9 @@ func withMember(run func(context.Context, accountServer, user) error) func(conte
 	}
 }
 
-// issueTemporaryPassword runs a word of the program, and reads the password that ends a line of its output.
-func (s accountServer) issueTemporaryPassword(ctx context.Context, word program.Word) (string, error) {
-	result, err := s.program.Do(ctx, s.settings, word)
+// issueTemporaryPassword runs a command of the program, and reads the password that ends a line of its output.
+func (s accountServer) issueTemporaryPassword(ctx context.Context, command program.Command) (string, error) {
+	result, err := s.program.Run(ctx, s.settings, command)
 	if err != nil {
 		return "", err
 	}
@@ -100,8 +100,8 @@ func (s accountServer) issueTemporaryPassword(ctx context.Context, word program.
 }
 
 // createSignedInUser creates an account, chooses its password, and signs in.
-func (s accountServer) createSignedInUser(ctx context.Context, email string, word program.Word) (user, error) {
-	password, err := s.issueTemporaryPassword(ctx, word)
+func (s accountServer) createSignedInUser(ctx context.Context, email string, command program.Command) (user, error) {
+	password, err := s.issueTemporaryPassword(ctx, command)
 	if err != nil {
 		return user{}, err
 	}
@@ -130,10 +130,10 @@ func (s accountServer) moveEndsOneDayEarlier(ctx context.Context, database *data
 	return err
 }
 
-// onPostgreSQL gives a check a server with accounts, and the database that it uses.
-func onPostgreSQL(run func(context.Context, accountServer, *databases.Database) error) func(context.Context, Bench) error {
-	return onAccountWitness(onDatabase(databases.PostgreSQL(postgreSQL), func(ctx context.Context, bench Bench, database *databases.Database) error {
-		return onCopy(ctx, bench, func(ctx context.Context, own project) error {
+// onPostgreSQLAccountServer gives a check a server with accounts, and the database that it uses.
+func onPostgreSQLAccountServer(run func(context.Context, accountServer, *databases.Database) error) func(context.Context, Witness) error {
+	return onAccountWitness(onDatabase(databases.PostgreSQL(postgreSQL), func(ctx context.Context, witness Witness, database *databases.Database) error {
+		return onProjectCopy(ctx, witness, func(ctx context.Context, own project) error {
 			own.settings["DATABASE_URL"] = database.Address()
 
 			return withAccountServer(nil, func(ctx context.Context, server accountServer) error {

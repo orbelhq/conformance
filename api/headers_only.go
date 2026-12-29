@@ -13,21 +13,21 @@ import (
 // refusalLimit is far under the time that a server gives to a body.
 const refusalLimit = 5 * time.Second
 
-// Announce says that a JSON body of this size comes, sends none of it, and gives the status of the answer.
-func (c Client) Announce(ctx context.Context, line string, size int) (int, error) {
+// SendHeadersOnly says that a JSON body of this size comes, sends none of it, and gives the status of the answer.
+func (c Client) SendHeadersOnly(ctx context.Context, line string, size int) (int, error) {
 	connection, err := new(net.Dialer).DialContext(ctx, "tcp", c.Address)
 	if err != nil {
 		return 0, err
 	}
 
-	status, err := announce(connection, fmt.Sprintf(
+	status, err := sendHeaders(connection, fmt.Sprintf(
 		"%s HTTP/1.1\r\nHost: %s\r\nContent-Type: application/json\r\nContent-Length: %d\r\n\r\n", line, c.Address, size,
 	))
 
 	return status, errors.Join(err, connection.Close())
 }
 
-func announce(connection net.Conn, head string) (int, error) {
+func sendHeaders(connection net.Conn, head string) (int, error) {
 	if err := connection.SetDeadline(time.Now().Add(refusalLimit)); err != nil {
 		return 0, err
 	}

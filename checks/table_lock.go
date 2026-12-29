@@ -8,11 +8,11 @@ import (
 	"github.com/orbelhq/conformance/databases"
 )
 
-// occupation is another program that keeps the parcels for some seconds.
-type occupation struct {
-	keeps string
-	// isSeen answers 1 once the program has the parcels, and sleeps.
-	isSeen string
+// tableLock is another program that keeps the parcels for some seconds.
+type tableLock struct {
+	lockQuery string
+	// isHeldQuery answers 1 once the program has the parcels, and sleeps.
+	isHeldQuery string
 }
 
 const (
@@ -20,12 +20,12 @@ const (
 	mySQLSleeps      = "SELECT count(*) FROM information_schema.processlist WHERE state = 'User sleep';"
 )
 
-// during runs the work once the other program has the parcels, however slow this machine is.
-func (o occupation) during(ctx context.Context, database *databases.Database, work func() error) error {
+// runWhileLocked runs the work once the other program has the parcels, however slow this machine is.
+func (l tableLock) runWhileLocked(ctx context.Context, database *databases.Database, work func() error) error {
 	over := make(chan error, 1)
 
 	go func() {
-		_, err := database.Run(ctx, o.keeps)
+		_, err := database.Run(ctx, l.lockQuery)
 		over <- err
 	}()
 
@@ -36,7 +36,7 @@ func (o occupation) during(ctx context.Context, database *databases.Database, wo
 		case <-time.After(time.Second / 10):
 		}
 
-		seen, err := database.Run(ctx, o.isSeen)
+		seen, err := database.Run(ctx, l.isHeldQuery)
 		if err != nil {
 			return errors.Join(err, <-over)
 		}

@@ -8,14 +8,14 @@ import (
 	"time"
 )
 
-// Drip is a caller that sends a piece of its request every second, and never ends it.
-type Drip struct {
-	Start string
-	Piece string
+// SlowRequest is a caller that sends a piece of its request every second, and never ends it.
+type SlowRequest struct {
+	Start        string
+	RepeatedPart string
 }
 
-// Hold sends the drip until the server cuts it, and says how long the server waited.
-func (c Client) Hold(ctx context.Context, drip Drip, limit time.Duration) (time.Duration, error) {
+// SendSlowly sends the request until the server cuts it, and says how long the server waited.
+func (c Client) SendSlowly(ctx context.Context, request SlowRequest, limit time.Duration) (time.Duration, error) {
 	started := time.Now()
 
 	connection, err := new(net.Dialer).DialContext(ctx, "tcp", c.Address)
@@ -23,15 +23,15 @@ func (c Client) Hold(ctx context.Context, drip Drip, limit time.Duration) (time.
 		return 0, err
 	}
 
-	_, err = connection.Write([]byte(drip.Start))
-	cut := cutOf(connection)
+	_, err = connection.Write([]byte(request.Start))
+	cut := closedConnection(connection)
 
 	for err == nil {
 		select {
 		case <-cut:
 			return time.Since(started), connection.Close()
 		case <-time.After(time.Second):
-			_, err = connection.Write([]byte(drip.Piece))
+			_, err = connection.Write([]byte(request.RepeatedPart))
 		}
 
 		if time.Since(started) > limit {
@@ -42,8 +42,8 @@ func (c Client) Hold(ctx context.Context, drip Drip, limit time.Duration) (time.
 	return time.Since(started), connection.Close()
 }
 
-// cutOf closes the channel once the server answered, or left: both end the wait.
-func cutOf(connection net.Conn) <-chan struct{} {
+// closedConnection closes the channel once the server answered, or left: both end the wait.
+func closedConnection(connection net.Conn) <-chan struct{} {
 	cut := make(chan struct{})
 
 	go func() {

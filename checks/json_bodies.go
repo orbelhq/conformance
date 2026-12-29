@@ -16,49 +16,49 @@ func jsonBodies() []Check {
 	}
 }
 
-func refusesUnclearJSON(ctx context.Context, bench Bench) error {
-	return each(map[string]string{
-		"key written twice":           aVisit(`"guests":1`, `"guests":2`),
-		"key written twice, escaped":  aVisit(`"guests":1`, `"\u0067uests":2`),
-		"text after the JSON":         aVisit() + "{}",
-		"letter after the JSON":       aVisit() + "x",
-		"cut JSON":                    strings.TrimSuffix(aVisit(), "}"),
-		"comma after the last field":  strings.TrimSuffix(aVisit(), "}") + ",}",
-		"comment":                     "/* visit */" + aVisit(),
-		"simple quotes":               strings.ReplaceAll(aVisit(), `"`, "'"),
-		"number that JSON lacks":      aVisit(`"guests":NaN`),
-		"number that starts with 0":   aVisit(`"guests":01`),
-		"text that is not UTF-8":      aVisit("\"note\":\"\xff\""),
-		"UTF-8 written too long":      aVisit("\"note\":\"\xc0\xaf\""),
-		"line break inside of a text": aVisit("\"note\":\"a\nb\""),
+func refusesUnclearJSON(ctx context.Context, witness Witness) error {
+	return checkEach(map[string]string{
+		"key written twice":           visitBody(`"guests":1`, `"guests":2`),
+		"key written twice, escaped":  visitBody(`"guests":1`, `"\u0067uests":2`),
+		"text after the JSON":         visitBody() + "{}",
+		"letter after the JSON":       visitBody() + "x",
+		"cut JSON":                    strings.TrimSuffix(visitBody(), "}"),
+		"comma after the last field":  strings.TrimSuffix(visitBody(), "}") + ",}",
+		"comment":                     "/* visit */" + visitBody(),
+		"simple quotes":               strings.ReplaceAll(visitBody(), `"`, "'"),
+		"number that JSON lacks":      visitBody(`"guests":NaN`),
+		"number that starts with 0":   visitBody(`"guests":01`),
+		"text that is not UTF-8":      visitBody("\"note\":\"\xff\""),
+		"UTF-8 written too long":      visitBody("\"note\":\"\xc0\xaf\""),
+		"line break inside of a text": visitBody("\"note\":\"a\nb\""),
 	}, func(body string) error {
-		return bench.API().Post(ctx, visits, body).RefusesWith(http.StatusBadRequest, "invalid_json")
+		return witness.API().Post(ctx, visits, body).RefusesWith(http.StatusBadRequest, "invalid_json")
 	})
 }
 
-func limitsTheDepth(ctx context.Context, bench Bench) error {
+func limitsTheDepth(ctx context.Context, witness Witness) error {
 	// The object is the first level.
-	if err := bench.API().Post(ctx, visits, aVisit(`"note":`+nested(63))).Blames("note: wrong_type"); err != nil {
+	if err := witness.API().Post(ctx, visits, visitBody(`"note":`+nested(63))).Blames("note: wrong_type"); err != nil {
 		return err
 	}
 
-	return bench.API().Post(ctx, visits, aVisit(`"note":`+nested(64))).RefusesWith(http.StatusBadRequest, "invalid_json")
+	return witness.API().Post(ctx, visits, visitBody(`"note":`+nested(64))).RefusesWith(http.StatusBadRequest, "invalid_json")
 }
 
-func survivesADeepBody(ctx context.Context, bench Bench) error {
-	if err := bench.API().Post(ctx, visits, aVisit(`"note":`+nested(100_000))).RefusesWith(http.StatusBadRequest, "invalid_json"); err != nil {
+func survivesADeepBody(ctx context.Context, witness Witness) error {
+	if err := witness.API().Post(ctx, visits, visitBody(`"note":`+nested(100_000))).RefusesWith(http.StatusBadRequest, "invalid_json"); err != nil {
 		return err
 	}
 
-	return bench.API().Post(ctx, visits, aVisit()).Is(http.StatusCreated)
+	return witness.API().Post(ctx, visits, visitBody()).Is(http.StatusCreated)
 }
 
-func refusesAnotherCase(ctx context.Context, bench Bench) error {
-	return bench.API().Post(ctx, visits, aVisit(`"Guests":2`)).Blames("Guests: unknown_field")
+func refusesAnotherCase(ctx context.Context, witness Witness) error {
+	return witness.API().Post(ctx, visits, visitBody(`"Guests":2`)).Blames("Guests: unknown_field")
 }
 
-func readsEscapedText(ctx context.Context, bench Bench) error {
-	answer := bench.API().Post(ctx, visits, aVisit(`"note":"caf\u00e9 \ud83d\ude00 \"\\"`))
+func readsEscapedText(ctx context.Context, witness Witness) error {
+	answer := witness.API().Post(ctx, visits, visitBody(`"note":"caf\u00e9 \ud83d\ude00 \"\\"`))
 
 	var visit visitView
 	if err := answer.Read(http.StatusCreated, &visit); err != nil {

@@ -21,8 +21,8 @@ func answers() []Check {
 	}
 }
 
-func givesTheLocation(ctx context.Context, bench Bench) error {
-	answer := bench.API().Post(ctx, visits, aVisit())
+func givesTheLocation(ctx context.Context, witness Witness) error {
+	answer := witness.API().Post(ctx, visits, visitBody())
 
 	var visit visitView
 	if err := answer.Read(http.StatusCreated, &visit); err != nil {
@@ -37,17 +37,17 @@ func givesTheLocation(ctx context.Context, bench Bench) error {
 	return nil
 }
 
-func answersWithTheRefusal(ctx context.Context, bench Bench) error {
-	closed := bench.API().Get(ctx, countries+"XX")
+func answersWithTheRefusal(ctx context.Context, witness Witness) error {
+	closed := witness.API().Get(ctx, countries+"XX")
 	if err := closed.RefusesWith(http.StatusConflict, "country_closed"); err != nil {
 		return err
 	}
 
-	return bench.API().Get(ctx, countries+"ZZ").RefusesWith(http.StatusNotFound, "country_not_found")
+	return witness.API().Get(ctx, countries+"ZZ").RefusesWith(http.StatusNotFound, "country_not_found")
 }
 
-func hidesTheCause(ctx context.Context, bench Bench) error {
-	answer := bench.API().Post(ctx, failures, `{"text":"hello"}`)
+func hidesTheCause(ctx context.Context, witness Witness) error {
+	answer := witness.API().Post(ctx, failures, `{"text":"hello"}`)
 	if err := answer.RefusesWith(http.StatusInternalServerError, "internal"); err != nil {
 		return err
 	}
@@ -61,18 +61,18 @@ func hidesTheCause(ctx context.Context, bench Bench) error {
 	return nil
 }
 
-func survivesAnUnwritableView(ctx context.Context, bench Bench) error {
-	if err := bench.API().Get(ctx, unwritable).RefusesWith(http.StatusInternalServerError, "internal"); err != nil {
+func survivesAnUnwritableView(ctx context.Context, witness Witness) error {
+	if err := witness.API().Get(ctx, unwritable).RefusesWith(http.StatusInternalServerError, "internal"); err != nil {
 		return err
 	}
 
-	return bench.API().Post(ctx, visits, aVisit()).Is(http.StatusCreated)
+	return witness.API().Post(ctx, visits, visitBody()).Is(http.StatusCreated)
 }
 
-func refusesAnotherFormat(ctx context.Context, bench Bench) error {
+func refusesAnotherFormat(ctx context.Context, witness Witness) error {
 	send := func(format string) api.Answer {
-		return bench.API().Send(ctx, api.Request{
-			Method: http.MethodPost, Path: visits, Body: aVisit(), Headers: map[string]string{"Content-Type": format},
+		return witness.API().Send(ctx, api.Request{
+			Method: http.MethodPost, Path: visits, Body: visitBody(), Headers: map[string]string{"Content-Type": format},
 		})
 	}
 
@@ -85,9 +85,9 @@ func refusesAnotherFormat(ctx context.Context, bench Bench) error {
 	return send("application/json; charset=utf-8").Is(http.StatusCreated)
 }
 
-func refusesToAnswerInAnotherFormat(ctx context.Context, bench Bench) error {
+func refusesToAnswerInAnotherFormat(ctx context.Context, witness Witness) error {
 	ask := func(accepted string) api.Answer {
-		return bench.API().Send(ctx, api.Request{
+		return witness.API().Send(ctx, api.Request{
 			Method: http.MethodGet, Path: countries + "FR", Headers: map[string]string{"Accept": accepted},
 		})
 	}
@@ -107,19 +107,19 @@ func refusesToAnswerInAnotherFormat(ctx context.Context, bench Bench) error {
 	return nil
 }
 
-func sendsProtectiveHeaders(ctx context.Context, bench Bench) error {
-	return each(map[string]string{
+func sendsProtectiveHeaders(ctx context.Context, witness Witness) error {
+	return checkEach(map[string]string{
 		"success": countries + "FR",
 		"404":     unknownPlace,
 		"422":     countries + "france",
 		"500":     unwritable,
 	}, func(path string) error {
-		answer := bench.API().Get(ctx, path)
-		if err := answer.Header("Cache-Control", "no-store"); err != nil {
+		answer := witness.API().Get(ctx, path)
+		if err := answer.CheckHeader("Cache-Control", "no-store"); err != nil {
 			return err
 		}
 
-		if err := answer.Header("X-Content-Type-Options", "nosniff"); err != nil {
+		if err := answer.CheckHeader("X-Content-Type-Options", "nosniff"); err != nil {
 			return err
 		}
 

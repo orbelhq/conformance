@@ -11,25 +11,25 @@ import (
 )
 
 const (
-	parcelCounts       = "/v1/parcel-counts"
-	steadyParcelCounts = "/v1/steady-parcel-counts"
-	// between is the time from the first count to the second one: a parcel comes in the middle.
-	between = 2 * time.Second
+	parcelCounts           = "/v1/parcel-counts"
+	repeatableParcelCounts = "/v1/repeatable-parcel-counts"
+	// countInterval is the time from the first count to the second one: a parcel comes in the middle.
+	countInterval = 2 * time.Second
 )
 
 func isolation() []Check {
 	return []Check{
 		{Says: "sees in a read what others stored a moment ago", Rules: []string{"T14", "T9"}, Step: 4, Run: countsTwice(parcelCounts, 1)},
-		{Says: "sees one moment in a read whose route asks for it", Rules: []string{"T14"}, Step: 4, Run: countsTwice(steadyParcelCounts, 0)},
-		{Says: "does two writes one after the other when their route asks for it", Rules: []string{"T14", "T11"}, Step: 4, Run: keepsOneOpen},
+		{Says: "sees one moment in a read whose route asks for it", Rules: []string{"T14"}, Step: 4, Run: countsTwice(repeatableParcelCounts, 0)},
+		{Says: "does two writes one after the other when their route asks for it", Rules: []string{"T14", "T11"}, Step: 4, Run: keepsOneParcelOpen},
 	}
 }
 
 // countsTwice stores a parcel between two counts of the same request, and expects the second one to have this many more.
-func countsTwice(path string, more int) func(context.Context, Bench) error {
-	return func(ctx context.Context, bench Bench) error {
+func countsTwice(path string, more int) func(context.Context, Witness) error {
+	return func(ctx context.Context, witness Witness) error {
 		for range 5 {
-			seen, err := countAround(ctx, bench.API(), path)
+			seen, err := countBeforeAndAfter(ctx, witness.API(), path)
 			if err != nil {
 				return err
 			}
@@ -49,16 +49,16 @@ func countsTwice(path string, more int) func(context.Context, Bench) error {
 	}
 }
 
-type counts struct {
+type parcelCountPair struct {
 	First, Second int
 	// isInTime is true when the parcel was surely stored after the first count, and before the second one.
 	isInTime bool
 }
 
-func countAround(ctx context.Context, client api.Client, path string) (counts, error) {
-	sender := newNumber()
-	if _, err := registerFor(ctx, client, sender); err != nil {
-		return counts{}, err
+func countBeforeAndAfter(ctx context.Context, client api.Client, path string) (parcelCountPair, error) {
+	sender := randomText()
+	if _, err := registerParcelOf(ctx, client, sender); err != nil {
+		return parcelCountPair{}, err
 	}
 
 	started := time.Now()
@@ -66,33 +66,33 @@ func countAround(ctx context.Context, client api.Client, path string) (counts, e
 	answered := make(chan api.Answer, 1)
 	go func() { answered <- client.Get(ctx, path+"?seconds=2&sender="+sender) }()
 
-	time.Sleep(between / 2)
+	time.Sleep(countInterval / 2)
 
-	_, stored := registerFor(ctx, client, sender)
+	_, stored := registerParcelOf(ctx, client, sender)
 	spent := time.Since(started)
 
-	var seen counts
+	var seen parcelCountPair
 
 	err := errors.Join(stored, (<-answered).Read(http.StatusOK, &seen))
-	seen.isInTime = spent < between && seen.First == 1
+	seen.isInTime = spent < countInterval && seen.First == 1
 
 	return seen, err
 }
 
-func registerFor(ctx context.Context, client api.Client, sender string) (string, error) {
+func registerParcelOf(ctx context.Context, client api.Client, sender string) (string, error) {
 	var parcel parcelView
 
-	err := client.Post(ctx, parcels, aParcelOf(sender, "Books", `"priority":1`)).Read(http.StatusCreated, &parcel)
+	err := client.Post(ctx, parcels, parcelBodyOf(sender, "Books", `"priority":1`)).Read(http.StatusCreated, &parcel)
 
 	return parcels + "/" + parcel.ID, err
 }
 
-// keepsOneOpen closes the two last parcels of a sender at once. Each action first reads that the other one is open.
-func keepsOneOpen(ctx context.Context, bench Bench) error {
-	sender := newNumber()
+// keepsOneParcelOpen closes the two last parcels of a sender at once. Each action first reads that the other one is open.
+func keepsOneParcelOpen(ctx context.Context, witness Witness) error {
+	sender := randomText()
 
-	first, firstError := registerFor(ctx, bench.API(), sender)
-	second, secondError := registerFor(ctx, bench.API(), sender)
+	first, firstError := registerParcelOf(ctx, witness.API(), sender)
+	second, secondError := registerParcelOf(ctx, witness.API(), sender)
 
 	if err := errors.Join(firstError, secondError); err != nil {
 		return err
@@ -103,7 +103,7 @@ func keepsOneOpen(ctx context.Context, bench Bench) error {
 	addresses <- second
 
 	answers := atOnce(2, func() api.Answer {
-		return bench.API().Post(ctx, <-addresses+"/careful-closings", `{"seconds":1}`)
+		return witness.API().Post(ctx, <-addresses+"/serializable-closings", `{"seconds":1}`)
 	})
 
 	closed, err := countOf(answers, http.StatusNoContent, http.StatusConflict, http.StatusServiceUnavailable)

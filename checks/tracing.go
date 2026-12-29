@@ -12,10 +12,10 @@ import (
 )
 
 const (
-	givenTrace = "4bf92f3577b34da6a3ce929d0e0e4736"
-	givenSpan  = "00f067aa0ba902b7"
-	callers    = 20
-	letters    = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789._-"
+	givenTrace    = "4bf92f3577b34da6a3ce929d0e0e4736"
+	givenSpan     = "00f067aa0ba902b7"
+	callersAtOnce = 20
+	letters       = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789._-"
 )
 
 func tracing() []Check {
@@ -28,31 +28,31 @@ func tracing() []Check {
 	}
 }
 
-func identified(ctx context.Context, bench Bench, path, id string) api.Answer {
-	return bench.API().Send(ctx, api.Request{Method: http.MethodGet, Path: path, Headers: map[string]string{"X-Request-Id": id}})
+func getWithRequestID(ctx context.Context, witness Witness, path, id string) api.Answer {
+	return witness.API().Send(ctx, api.Request{Method: http.MethodGet, Path: path, Headers: map[string]string{"X-Request-Id": id}})
 }
 
-func keepsTheRequestID(ctx context.Context, bench Bench) error {
+func keepsTheRequestID(ctx context.Context, witness Witness) error {
 	for number, path := range []string{countries + "FR", unknownPlace, countries + "france", unwritable} {
 		id := fmt.Sprintf("Order_12.%d-%s", number, strings.Repeat("x", 53))
 
-		if err := identified(ctx, bench, path, id).Header("X-Request-Id", id); err != nil {
+		if err := getWithRequestID(ctx, witness, path, id).CheckHeader("X-Request-Id", id); err != nil {
 			return err
 		}
 	}
 
-	return identified(ctx, bench, countries+"FR", "7").Header("X-Request-Id", "7")
+	return getWithRequestID(ctx, witness, countries+"FR", "7").CheckHeader("X-Request-Id", "7")
 }
 
-func replacesAWrongRequestID(ctx context.Context, bench Bench) error {
-	return each(map[string]string{
+func replacesAWrongRequestID(ctx context.Context, witness Witness) error {
+	return checkEach(map[string]string{
 		"65 characters": strings.Repeat("x", 65),
 		"space":         "a b",
 		"quote":         `a"b`,
 		"accent":        "é",
 		"brace":         "{a}",
 	}, func(id string) error {
-		answer := identified(ctx, bench, countries+"FR", id)
+		answer := getWithRequestID(ctx, witness, countries+"FR", id)
 		if answer.Failure() != nil {
 			return answer.Failure()
 		}
@@ -66,12 +66,12 @@ func replacesAWrongRequestID(ctx context.Context, bench Bench) error {
 	})
 }
 
-func traced(ctx context.Context, bench Bench, parent string) (string, string, error) {
-	answer := bench.API().Send(ctx, api.Request{
+func getWithTraceparent(ctx context.Context, witness Witness, parent string) (string, string, error) {
+	answer := witness.API().Send(ctx, api.Request{
 		Method: http.MethodGet, Path: countries + "FR", Headers: map[string]string{"traceparent": parent},
 	})
 
-	line, err := requestLine(ctx, bench, answer)
+	line, err := requestLine(ctx, witness, answer)
 	if err != nil {
 		return "", "", err
 	}
@@ -79,9 +79,9 @@ func traced(ctx context.Context, bench Bench, parent string) (string, string, er
 	return fmt.Sprint(line["trace_id"]), fmt.Sprint(line["span_id"]), isTraced(line)
 }
 
-func continuesATrace(ctx context.Context, bench Bench) error {
+func continuesATrace(ctx context.Context, witness Witness) error {
 	for _, flags := range []string{"00", "01"} {
-		trace, span, err := traced(ctx, bench, "00-"+givenTrace+"-"+givenSpan+"-"+flags)
+		trace, span, err := getWithTraceparent(ctx, witness, "00-"+givenTrace+"-"+givenSpan+"-"+flags)
 		if err != nil {
 			return err
 		}
@@ -94,8 +94,8 @@ func continuesATrace(ctx context.Context, bench Bench) error {
 	return nil
 }
 
-func replacesAWrongTrace(ctx context.Context, bench Bench) error {
-	return each(map[string]string{
+func replacesAWrongTrace(ctx context.Context, witness Witness) error {
+	return checkEach(map[string]string{
 		"trace of zeros":    "00-" + strings.Repeat("0", 32) + "-" + givenSpan + "-01",
 		"span of zeros":     "00-" + givenTrace + "-" + strings.Repeat("0", 16) + "-01",
 		"capital letters":   "00-" + strings.ToUpper(givenTrace) + "-" + givenSpan + "-01",
@@ -104,7 +104,7 @@ func replacesAWrongTrace(ctx context.Context, bench Bench) error {
 		"no flags":          "00-" + givenTrace + "-" + givenSpan,
 		"more after it":     "00-" + givenTrace + "-" + givenSpan + "-01-more",
 	}, func(parent string) error {
-		trace, _, err := traced(ctx, bench, parent)
+		trace, _, err := getWithTraceparent(ctx, witness, parent)
 		if err != nil {
 			return err
 		}
@@ -118,13 +118,13 @@ func replacesAWrongTrace(ctx context.Context, bench Bench) error {
 }
 
 // keepsRequestsApart gives each request its own country, and looks for it in the line of the request.
-func keepsRequestsApart(ctx context.Context, bench Bench) error {
-	failures := make([]error, callers)
+func keepsRequestsApart(ctx context.Context, witness Witness) error {
+	failures := make([]error, callersAtOnce)
 
 	var all sync.WaitGroup
 
-	for caller := range callers {
-		all.Go(func() { failures[caller] = asksAlone(ctx, bench, letters[caller:caller+1]) })
+	for caller := range callersAtOnce {
+		all.Go(func() { failures[caller] = findsItsOwnCountryInTheLogs(ctx, witness, letters[caller:caller+1]) })
 	}
 
 	all.Wait()
@@ -132,11 +132,11 @@ func keepsRequestsApart(ctx context.Context, bench Bench) error {
 	return errors.Join(failures...)
 }
 
-func asksAlone(ctx context.Context, bench Bench, first string) error {
+func findsItsOwnCountryInTheLogs(ctx context.Context, witness Witness, first string) error {
 	for second := 'A'; second <= 'J'; second++ {
 		path := countries + first + string(second)
 
-		line, err := requestLine(ctx, bench, bench.API().Get(ctx, path))
+		line, err := requestLine(ctx, witness, witness.API().Get(ctx, path))
 		if err != nil {
 			return err
 		}

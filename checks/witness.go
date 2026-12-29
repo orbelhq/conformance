@@ -20,8 +20,8 @@ const (
 	unknownPlace   = "/v1/nothing-here"
 )
 
-// aVisit is a right visit, with more fields when they are given, such as `"guests":2`.
-func aVisit(more ...string) string {
+// visitBody is a right visit, with more fields when they are given, such as `"guests":2`.
+func visitBody(more ...string) string {
 	fields := append([]string{`"startsAt":"2027-01-05T10:00:00Z"`, `"phones":["+33612345678"]`}, more...)
 
 	return "{" + strings.Join(fields, ",") + "}"

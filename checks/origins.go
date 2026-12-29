@@ -27,8 +27,8 @@ func from(site, method string) api.Request {
 	return api.Request{Method: method, Path: countries + "FR", Headers: map[string]string{"Origin": site}}
 }
 
-func allowsNoSite(ctx context.Context, bench Bench) error {
-	return isNotAllowed(ctx, bench.API(), ourSite)
+func allowsNoSite(ctx context.Context, witness Witness) error {
+	return isNotAllowed(ctx, witness.API(), ourSite)
 }
 
 func isNotAllowed(ctx context.Context, client api.Client, site string) error {
@@ -54,7 +54,7 @@ func allowsItsSites(ctx context.Context, server *program.Server) error {
 	client := api.Client{Address: server.Address}
 
 	answer := client.Send(ctx, from(ourSite, http.MethodGet))
-	failures := []error{answer.Is(http.StatusOK), hasHeader(answer, allowedHeader, ourSite), hasHeader(answer, "Vary", "Origin")}
+	failures := []error{answer.Is(http.StatusOK), headerContains(answer, allowedHeader, ourSite), headerContains(answer, "Vary", "Origin")}
 
 	question := from(ourSite, http.MethodOptions)
 	question.Headers["Access-Control-Request-Method"] = http.MethodGet
@@ -68,9 +68,9 @@ func allowsItsSites(ctx context.Context, server *program.Server) error {
 	failures = append(
 		failures,
 		before.Failure(),
-		hasHeader(before, allowedHeader, ourSite),
-		hasHeader(before, "Access-Control-Allow-Methods", http.MethodGet),
-		hasHeader(before, "Access-Control-Allow-Headers", "authorization"),
+		headerContains(before, allowedHeader, ourSite),
+		headerContains(before, "Access-Control-Allow-Methods", http.MethodGet),
+		headerContains(before, "Access-Control-Allow-Headers", "authorization"),
 	)
 
 	for _, site := range []string{"https://shop.example.com.evil.test", "http://shop.example.com", "https://evil-shop.example.com", "null"} {
@@ -80,7 +80,7 @@ func allowsItsSites(ctx context.Context, server *program.Server) error {
 	return errors.Join(failures...)
 }
 
-func hasHeader(answer api.Answer, name, expected string) error {
+func headerContains(answer api.Answer, name, expected string) error {
 	if written := answer.Headers.Get(name); !strings.Contains(strings.ToLower(written), strings.ToLower(expected)) {
 		return answer.Wrong("%s is %q, expected %q in it", name, written, expected)
 	}
@@ -88,8 +88,8 @@ func hasHeader(answer api.Answer, name, expected string) error {
 	return nil
 }
 
-func refusesAWrongSite(ctx context.Context, bench Bench) error {
-	return each(map[string]string{"no https": "shop.example.com", "a page": ourSite + "/cart", "everybody": "*"}, func(site string) error {
-		return refusal{program.Settings{"ALLOWED_ORIGINS": site}, []string{"ALLOWED_ORIGINS", site}}.check(ctx, bench)
+func refusesAWrongSite(ctx context.Context, witness Witness) error {
+	return checkEach(map[string]string{"no https": "shop.example.com", "a page": ourSite + "/cart", "everybody": "*"}, func(site string) error {
+		return startRefusal{program.Settings{"ALLOWED_ORIGINS": site}, []string{"ALLOWED_ORIGINS", site}}.check(ctx, witness)
 	})
 }

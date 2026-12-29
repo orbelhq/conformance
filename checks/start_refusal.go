@@ -12,22 +12,22 @@ import (
 
 const refusalLimit = 15 * time.Second
 
-// refusal is a start that must fail.
-type refusal struct {
+// startRefusal is a start that must fail.
+type startRefusal struct {
 	settings program.Settings
 	says     []string
 }
 
 // check that the program ends with an error, and that what it wrote holds each word.
-func (r refusal) check(ctx context.Context, bench Bench) error {
-	_, err := r.output(ctx, bench)
+func (r startRefusal) check(ctx context.Context, witness Witness) error {
+	_, err := r.output(ctx, witness)
 
 	return err
 }
 
 // output gives what the program wrote, even when the refusal is not the expected one.
-func (r refusal) output(ctx context.Context, bench Bench) (string, error) {
-	server, err := bench.Program.Launch(ctx, r.settings)
+func (r startRefusal) output(ctx context.Context, witness Witness) (string, error) {
+	server, err := witness.Program.Launch(ctx, r.settings)
 	if err != nil {
 		return "", err
 	}

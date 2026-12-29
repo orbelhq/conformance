@@ -13,15 +13,15 @@ const brokenMigration = "20990102_000000_create_shelf_labels.sql"
 
 func migrations() []Check {
 	return []Check{
-		{Says: "refuses to migrate when the folder of the tables is missing", Rules: []string{"G3", "L7", "L3"}, Step: 4, Run: onFile(refusesAMissingFolder)},
-		{Says: "refuses a project whose tables are for another database", Rules: []string{"D15"}, Step: 4, Run: onFile(refusesAnotherDatabase)},
-		{Says: "starts a project whose tables are for this database only", Rules: []string{"D15"}, Step: 4, Run: onFile(startsOnItsOnlyDatabase)},
-		{Says: "names a broken migration on SQLite, then goes on once it is repaired", Rules: []string{"L4", "L7"}, Step: 4, Run: onFile(repairsAMigration)},
-		{Says: "names a broken migration on PostgreSQL, then goes on once it is repaired", Rules: []string{"L4", "L7"}, Step: 4, Run: onAddressOf(databases.PostgreSQL(postgreSQL), repairsAMigration)},
-		{Says: "names a broken migration on MySQL, then goes on once it is repaired", Rules: []string{"L4", "L7"}, Step: 4, Run: onAddressOf(databases.MySQL(mySQL), repairsAMigration)},
-		{Says: "takes on SQLite only the migrations that are for it", Rules: []string{"D14"}, Step: 4, Run: onFile(choosesItsMigrations)},
-		{Says: "takes on PostgreSQL only the migrations that are for it", Rules: []string{"D14"}, Step: 4, Run: onAddressOf(databases.PostgreSQL(postgreSQL), choosesItsMigrations)},
-		{Says: "takes on MySQL only the migrations that are for it", Rules: []string{"D14"}, Step: 4, Run: onAddressOf(databases.MySQL(mySQL), choosesItsMigrations)},
+		{Says: "refuses to migrate when the folder of the tables is missing", Rules: []string{"G3", "L7", "L3"}, Step: 4, Run: onSQLiteProject(refusesAMissingFolder)},
+		{Says: "refuses a project whose tables are for another database", Rules: []string{"D15"}, Step: 4, Run: onSQLiteProject(refusesAnotherDatabase)},
+		{Says: "starts a project whose tables are for this database only", Rules: []string{"D15"}, Step: 4, Run: onSQLiteProject(startsOnItsOnlyDatabase)},
+		{Says: "names a broken migration on SQLite, then goes on once it is repaired", Rules: []string{"L4", "L7"}, Step: 4, Run: onSQLiteProject(repairsAMigration)},
+		{Says: "names a broken migration on PostgreSQL, then goes on once it is repaired", Rules: []string{"L4", "L7"}, Step: 4, Run: onProjectWithDatabase(databases.PostgreSQL(postgreSQL), repairsAMigration)},
+		{Says: "names a broken migration on MySQL, then goes on once it is repaired", Rules: []string{"L4", "L7"}, Step: 4, Run: onProjectWithDatabase(databases.MySQL(mySQL), repairsAMigration)},
+		{Says: "takes on SQLite only the migrations that are for it", Rules: []string{"D14"}, Step: 4, Run: onSQLiteProject(choosesItsMigrations)},
+		{Says: "takes on PostgreSQL only the migrations that are for it", Rules: []string{"D14"}, Step: 4, Run: onProjectWithDatabase(databases.PostgreSQL(postgreSQL), choosesItsMigrations)},
+		{Says: "takes on MySQL only the migrations that are for it", Rules: []string{"D14"}, Step: 4, Run: onProjectWithDatabase(databases.MySQL(mySQL), choosesItsMigrations)},
 	}
 }
 
@@ -34,7 +34,7 @@ func refusesAMissingFolder(ctx context.Context, own project) error {
 }
 
 func refusesAnotherDatabase(ctx context.Context, own project) error {
-	if err := own.keepOnly("postgresql"); err != nil {
+	if err := own.moveMigrationsTo("postgresql"); err != nil {
 		return err
 	}
 
@@ -42,11 +42,11 @@ func refusesAnotherDatabase(ctx context.Context, own project) error {
 }
 
 func startsOnItsOnlyDatabase(ctx context.Context, own project) error {
-	if err := own.keepOnly("sqlite"); err != nil {
+	if err := own.moveMigrationsTo("sqlite"); err != nil {
 		return err
 	}
 
-	return onServer(own.settings, storesAParcel)(ctx, Bench{Program: own.program})
+	return onServer(own.settings, storesAParcel)(ctx, Witness{Program: own.program})
 }
 
 func repairsAMigration(ctx context.Context, own project) error {
@@ -67,7 +67,7 @@ func repairsAMigration(ctx context.Context, own project) error {
 	}
 
 	// The second one has nothing left to do.
-	return errors.Join(own.does(ctx, program.Migrate), own.does(ctx, program.Migrate))
+	return errors.Join(own.succeeds(ctx, program.Migrate), own.succeeds(ctx, program.Migrate))
 }
 
 // choosesItsMigrations writes a table that each database makes in its own words. The next file needs it.
@@ -79,5 +79,5 @@ func choosesItsMigrations(ctx context.Context, own project) error {
 		own.write("20990102_000000_add_a_seat.sql", "INSERT INTO seats (name) VALUES ('first');\n"),
 	)
 
-	return errors.Join(err, own.does(ctx, program.Migrate))
+	return errors.Join(err, own.succeeds(ctx, program.Migrate))
 }

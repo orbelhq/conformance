@@ -47,7 +47,7 @@ func (u user) signIn(ctx context.Context, more ...string) api.Answer {
 }
 
 func (u user) signInFrom(ctx context.Context, address string) api.Answer {
-	return visitor{u.client, address}.asks(ctx, api.Request{Method: http.MethodPost, Path: sessions, Body: u.credentials()})
+	return addressedCaller{u.client, address}.send(ctx, api.Request{Method: http.MethodPost, Path: sessions, Body: u.credentials()})
 }
 
 // openSession gives the same user, with the token of one more session.
@@ -58,7 +58,7 @@ func (u user) openSession(ctx context.Context, more ...string) (user, error) {
 func (u user) withTokenOf(answer api.Answer) (user, error) {
 	var opened newSession
 
-	err := errors.Join(answer.Read(http.StatusCreated, &opened), answer.Header("Location", currentSession))
+	err := errors.Join(answer.Read(http.StatusCreated, &opened), answer.CheckHeader("Location", currentSession))
 	u.token = opened.Token
 
 	return u, err

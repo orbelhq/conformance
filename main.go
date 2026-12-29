@@ -17,8 +17,8 @@ import (
 
 const lastStep = 15
 
-// choice says which checks to do.
-type choice struct {
+// selection says which checks to do.
+type selection struct {
 	step         int
 	rule         string
 	hasContainer bool
@@ -39,8 +39,8 @@ func main() {
 	flag.Parse()
 
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
-	chosen := choice{*step, *rule, !*noContainer}.of(checks.All())
-	err := conform(ctx, program.Program{Directory: flag.Arg(0), Database: *database}, chosen)
+	chosen := selection{*step, *rule, !*noContainer}.apply(checks.All())
+	err := runChecks(ctx, program.Program{Directory: flag.Arg(0), Database: *database}, chosen)
 
 	stop()
 
@@ -50,7 +50,7 @@ func main() {
 	}
 }
 
-func conform(ctx context.Context, witness program.Program, chosen []checks.Check) error {
+func runChecks(ctx context.Context, witness program.Program, chosen []checks.Check) error {
 	path, err := filepath.Abs(witness.Directory)
 	if err != nil {
 		return err
@@ -66,7 +66,7 @@ func conform(ctx context.Context, witness program.Program, chosen []checks.Check
 	return report(os.Stdout, results)
 }
 
-func (c choice) of(all []checks.Check) []checks.Check {
+func (c selection) apply(all []checks.Check) []checks.Check {
 	return slices.DeleteFunc(all, func(check checks.Check) bool {
 		return check.Step > c.step || (check.OfContainer && !c.hasContainer) || (c.rule != "" && !slices.Contains(check.Rules, c.rule))
 	})

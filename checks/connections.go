@@ -18,19 +18,19 @@ func connections() []Check {
 		{Says: "opens no more connections than DATABASE_CONNECTIONS says", Rules: []string{"P17"}, Step: 4, Run: onDatabase(databases.PostgreSQL(postgreSQL), limitsItsConnections)},
 		{Says: "answers 503 after 5 seconds without a free connection", Rules: []string{"P17"}, Step: 4, Run: onServer(program.Settings{"DATABASE_CONNECTIONS": "1"}, endsTheWaitForAConnection)},
 		{Says: "keeps its connections when the callers leave and the actions fail", Rules: []string{"M6"}, Step: 4, Run: onServer(program.Settings{"DATABASE_CONNECTIONS": "2"}, keepsItsConnections)},
-		{Says: "reads the copy of the database only when the route says it", Rules: []string{"D13"}, Step: 4, Run: onFile(readsTheCopy)},
-		{Says: "reads the main database when there is no copy", Rules: []string{"D13"}, Step: 4, Run: readsWithoutACopy},
+		{Says: "reads the copy of the database only when the route says it", Rules: []string{"D13"}, Step: 4, Run: onSQLiteProject(readsTheReplica)},
+		{Says: "reads the main database when there is no copy", Rules: []string{"D13"}, Step: 4, Run: readsWithoutAReplica},
 	}
 }
 
-func limitsItsConnections(ctx context.Context, bench Bench, database *databases.Database) error {
+func limitsItsConnections(ctx context.Context, witness Witness, database *databases.Database) error {
 	settings := program.Settings{"DATABASE_URL": database.Address(), "DATABASE_CONNECTIONS": "3"}
 
 	return onServer(settings, func(ctx context.Context, server *program.Server) error {
 		client := api.Client{Address: server.Address}
 
 		// A server that keeps one connection for the reads and one for the writes has twice too many.
-		written := atOnce(6, func() api.Answer { return client.Post(ctx, parcels, aParcel(field("label", "Books"))) })
+		written := atOnce(6, func() api.Answer { return client.Post(ctx, parcels, parcelBody(field("label", "Books"))) })
 		if _, err := countOf(written, http.StatusCreated); err != nil {
 			return err
 		}
@@ -56,7 +56,7 @@ func limitsItsConnections(ctx context.Context, bench Bench, database *databases.
 			case <-time.After(time.Second / 10):
 			}
 		}
-	})(ctx, bench)
+	})(ctx, witness)
 }
 
 func allAnswered(answers []api.Answer) error {
@@ -100,7 +100,7 @@ func endsTheWaitForAConnection(ctx context.Context, server *program.Server) erro
 
 	time.Sleep(time.Second)
 
-	return errors.Join(givesUp(func() api.Answer { return client.Get(ctx, address) }), <-holder, hasGrams(ctx, client, address, 5))
+	return errors.Join(refusesAsBusyAfterFiveSeconds(func() api.Answer { return client.Get(ctx, address) }), <-holder, hasGrams(ctx, client, address, 5))
 }
 
 func keepsItsConnections(ctx context.Context, server *program.Server) error {
@@ -129,8 +129,8 @@ func keepsItsConnections(ctx context.Context, server *program.Server) error {
 	return hasGrams(ctx, client, address, 6)
 }
 
-// readsTheCopy uses a second empty database as the copy: it never has what the main one stored.
-func readsTheCopy(ctx context.Context, own project) error {
+// readsTheReplica uses a second empty database as the copy: it never has what the main one stored.
+func readsTheReplica(ctx context.Context, own project) error {
 	main := own.settings["DATABASE_URL"]
 
 	copied, err := program.EmptySQLite(own.program.Directory, "copy.db")
@@ -139,7 +139,7 @@ func readsTheCopy(ctx context.Context, own project) error {
 	}
 
 	own.settings["DATABASE_URL"] = copied
-	if err := own.does(ctx, program.Migrate); err != nil {
+	if err := own.succeeds(ctx, program.Migrate); err != nil {
 		return err
 	}
 
@@ -154,14 +154,14 @@ func readsTheCopy(ctx context.Context, own project) error {
 		}
 
 		return errors.Join(client.Get(ctx, address).Is(http.StatusOK), client.Get(ctx, address+"/copies").RefusesWith(http.StatusNotFound, "parcel_not_found"))
-	})(ctx, Bench{Program: own.program})
+	})(ctx, Witness{Program: own.program})
 }
 
-func readsWithoutACopy(ctx context.Context, bench Bench) error {
-	address, _, err := register(ctx, bench.API())
+func readsWithoutAReplica(ctx context.Context, witness Witness) error {
+	address, _, err := register(ctx, witness.API())
 	if err != nil {
 		return err
 	}
 
-	return bench.API().Get(ctx, address+"/copies").Is(http.StatusOK)
+	return witness.API().Get(ctx, address+"/copies").Is(http.StatusOK)
 }

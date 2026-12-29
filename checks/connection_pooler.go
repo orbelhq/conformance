@@ -11,16 +11,16 @@ import (
 	"github.com/orbelhq/conformance/program"
 )
 
-func pooler() []Check {
+func connectionPooler() []Check {
 	return []Check{
 		{Says: "works behind PgBouncer, which gives a connection for one transaction only", Rules: []string{"P18"}, Step: 4, Run: behindAPooler(worksBehindAPooler)},
-		{Says: "answers 503 after 5 seconds behind a lock, through PgBouncer too", Rules: []string{"P18", "T12"}, Step: 4, Run: behindAPooler(endsALongWait)},
+		{Says: "answers 503 after 5 seconds behind a lock, through PgBouncer too", Rules: []string{"P18", "T12"}, Step: 4, Run: behindAPooler(stopsWaitingForALock)},
 	}
 }
 
-func behindAPooler(run func(context.Context, *program.Server) error) func(context.Context, Bench) error {
-	return onDatabase(databases.PostgreSQL(postgreSQL).BehindPgBouncer(), func(ctx context.Context, bench Bench, database *databases.Database) error {
-		return onServer(program.Settings{"DATABASE_URL": database.Address()}, run)(ctx, bench)
+func behindAPooler(run func(context.Context, *program.Server) error) func(context.Context, Witness) error {
+	return onDatabase(databases.PostgreSQL(postgreSQL).BehindPgBouncer(), func(ctx context.Context, witness Witness, database *databases.Database) error {
+		return onServer(program.Settings{"DATABASE_URL": database.Address()}, run)(ctx, witness)
 	})
 }
 
@@ -28,7 +28,7 @@ func behindAPooler(run func(context.Context, *program.Server) error) func(contex
 func worksBehindAPooler(ctx context.Context, server *program.Server) error {
 	client := api.Client{Address: server.Address}
 
-	address, _, err := register(ctx, client, withValues)
+	address, _, err := register(ctx, client, floorAndInsurance)
 	if err != nil {
 		return err
 	}

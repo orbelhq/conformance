@@ -28,8 +28,8 @@ type countryView struct {
 	} `json:"price"`
 }
 
-func readsAddressAndQuery(ctx context.Context, bench Bench) error {
-	answer := bench.API().Get(ctx, countries+"FR?guests=3")
+func readsAddressAndQuery(ctx context.Context, witness Witness) error {
+	answer := witness.API().Get(ctx, countries+"FR?guests=3")
 
 	var country countryView
 	if err := answer.Read(http.StatusOK, &country); err != nil {
@@ -43,47 +43,47 @@ func readsAddressAndQuery(ctx context.Context, bench Bench) error {
 	return nil
 }
 
-func refusesAnotherPlace(ctx context.Context, bench Bench) error {
-	inQuery := bench.API().Post(ctx, visits+"?guests=2", aVisit())
+func refusesAnotherPlace(ctx context.Context, witness Witness) error {
+	inQuery := witness.API().Post(ctx, visits+"?guests=2", visitBody())
 	if err := inQuery.Blames("guests: unknown_field"); err != nil {
 		return err
 	}
 
-	addressInQuery := bench.API().Get(ctx, countries+"FR?countryCode=ML")
+	addressInQuery := witness.API().Get(ctx, countries+"FR?countryCode=ML")
 	if err := addressInQuery.Blames("countryCode: unknown_field"); err != nil {
 		return err
 	}
 
-	inBody := bench.API().Send(ctx, api.Request{Method: http.MethodGet, Path: countries + "FR", Body: `{"guests":2}`})
+	inBody := witness.API().Send(ctx, api.Request{Method: http.MethodGet, Path: countries + "FR", Body: `{"guests":2}`})
 
 	return inBody.Blames("guests: unknown_field")
 }
 
-func checksTheAddress(ctx context.Context, bench Bench) error {
-	if err := bench.API().Get(ctx, countries+"france").Blames("countryCode: country_code_invalid"); err != nil {
+func checksTheAddress(ctx context.Context, witness Witness) error {
+	if err := witness.API().Get(ctx, countries+"france").Blames("countryCode: country_code_invalid"); err != nil {
 		return err
 	}
 
-	return bench.API().Get(ctx, countries+"FR?guests=many").Blames("guests: wrong_type")
+	return witness.API().Get(ctx, countries+"FR?guests=many").Blames("guests: wrong_type")
 }
 
-func answersNotFound(ctx context.Context, bench Bench) error {
-	return each(map[string]string{
+func answersNotFound(ctx context.Context, witness Witness) error {
+	return checkEach(map[string]string{
 		"unknown address":     unknownPlace,
 		"root":                "/",
 		"more than declared":  countries + "FR/cities",
 		"version not written": "/v2/visits",
 	}, func(path string) error {
-		return bench.API().Get(ctx, path).RefusesWith(http.StatusNotFound, "route_not_found")
+		return witness.API().Get(ctx, path).RefusesWith(http.StatusNotFound, "route_not_found")
 	})
 }
 
-func answersNotAllowed(ctx context.Context, bench Bench) error {
-	return each(map[string]api.Request{
+func answersNotAllowed(ctx context.Context, witness Witness) error {
+	return checkEach(map[string]api.Request{
 		http.MethodGet:  {Method: http.MethodDelete, Path: countries + "FR"},
 		http.MethodPost: {Method: http.MethodGet, Path: visits},
 	}, func(asked api.Request) error {
-		answer := bench.API().Send(ctx, asked)
+		answer := witness.API().Send(ctx, asked)
 		if err := answer.RefusesWith(http.StatusMethodNotAllowed, "method_not_allowed"); err != nil {
 			return err
 		}
@@ -101,11 +101,11 @@ func answersNotAllowed(ctx context.Context, bench Bench) error {
 	})
 }
 
-func answersToHead(ctx context.Context, bench Bench) error {
-	answer := bench.API().Send(ctx, api.Request{Method: http.MethodHead, Path: countries + "FR"})
+func answersToHead(ctx context.Context, witness Witness) error {
+	answer := witness.API().Send(ctx, api.Request{Method: http.MethodHead, Path: countries + "FR"})
 	if err := answer.Is(http.StatusOK); err != nil {
 		return err
 	}
 
-	return answer.Header("Content-Type", "application/json")
+	return answer.CheckHeader("Content-Type", "application/json")
 }

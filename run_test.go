@@ -14,7 +14,7 @@ import (
 )
 
 // TestMain makes the test its own witness: started as `program serve`, it is a server that keeps no rule.
-// Its other words do nothing, and say that all went well.
+// Its other commands do nothing, and say that all went well.
 func TestMain(m *testing.M) {
 	if len(os.Args) > 1 && os.Args[1] == "serve" {
 		serveNothing()
@@ -111,18 +111,18 @@ func TestChoosesByStepRuleAndContainer(t *testing.T) {
 	}
 
 	for _, asked := range []struct {
-		choice   choice
+		choice   selection
 		expected int
 	}{
-		{choice{step: 2, hasContainer: true}, 0},
-		{choice{step: 3, hasContainer: true}, 2},
-		{choice{step: 4, hasContainer: true}, 3},
-		{choice{step: 4, rule: "H6", hasContainer: true}, 2},
-		{choice{step: 3, rule: "H6", hasContainer: true}, 1},
-		{choice{step: 5, hasContainer: true}, 4},
-		{choice{step: 5}, 3},
+		{selection{step: 2, hasContainer: true}, 0},
+		{selection{step: 3, hasContainer: true}, 2},
+		{selection{step: 4, hasContainer: true}, 3},
+		{selection{step: 4, rule: "H6", hasContainer: true}, 2},
+		{selection{step: 3, rule: "H6", hasContainer: true}, 1},
+		{selection{step: 5, hasContainer: true}, 4},
+		{selection{step: 5}, 3},
 	} {
-		if found := len(asked.choice.of(all())); found != asked.expected {
+		if found := len(asked.choice.apply(all())); found != asked.expected {
 			t.Errorf("%+v gives %d checks, expected %d", asked.choice, found, asked.expected)
 		}
 	}

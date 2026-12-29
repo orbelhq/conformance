@@ -18,22 +18,22 @@ func outgoingCalls() []Check {
 	return []Check{
 		{Says: "calls no private address, whatever the way to write it", Rules: []string{"P16", "X11"}, Step: 6, Run: callsNothingPrivate},
 		{Says: "follows no redirection to a private address", Rules: []string{"P16", "X11"}, Step: 6, Run: followsNoRedirection},
-		{Says: "answers 503 when a service cannot be reached", Rules: []string{"H25"}, Step: 6, Run: saysThatAServiceIsAway},
+		{Says: "answers 503 when a service cannot be reached", Rules: []string{"H25"}, Step: 6, Run: reportsAnUnavailableService},
 		{Says: "refuses to start with a private service that has no port", Rules: []string{"P16", "L9"}, Step: 6, Run: refusesAWrongService},
 	}
 }
 
-// secret is a service of the machine that nobody declared. It counts each connection, even one that says nothing.
-type secret struct {
-	server  *httptest.Server
-	visited atomic.Int32
+// privateService is a service of the machine that nobody declared. It counts each connection, even one that says nothing.
+type privateService struct {
+	server      *httptest.Server
+	connections atomic.Int32
 }
 
-func openSecret() *secret {
-	opened := &secret{server: httptest.NewUnstartedServer(http.NotFoundHandler())}
+func startPrivateService() *privateService {
+	opened := &privateService{server: httptest.NewUnstartedServer(http.NotFoundHandler())}
 	opened.server.Config.ConnState = func(_ net.Conn, state http.ConnState) {
 		if state == http.StateNew {
-			opened.visited.Add(1)
+			opened.connections.Add(1)
 		}
 	}
 	opened.server.Start()
@@ -41,23 +41,23 @@ func openSecret() *secret {
 	return opened
 }
 
-func (s *secret) port() string {
+func (s *privateService) port() string {
 	return s.server.URL[strings.LastIndex(s.server.URL, ":")+1:]
 }
 
-func (s *secret) stayedAlone() error {
-	if visits := s.visited.Load(); visits != 0 {
+func (s *privateService) receivedNothing() error {
+	if visits := s.connections.Load(); visits != 0 {
 		return fmt.Errorf("the core connected %d times to a private address", visits)
 	}
 
 	return nil
 }
 
-func callsNothingPrivate(ctx context.Context, bench Bench) error {
-	hidden := openSecret()
+func callsNothingPrivate(ctx context.Context, witness Witness) error {
+	hidden := startPrivateService()
 	defer hidden.server.Close()
 
-	address, _, err := register(ctx, bench.API())
+	address, _, err := register(ctx, witness.API())
 	if err != nil {
 		return err
 	}
@@ -66,11 +66,11 @@ func callsNothingPrivate(ctx context.Context, bench Bench) error {
 
 	for _, host := range []string{"127.0.0.1", "localhost", "127.1", "2130706433", "0x7f000001", "0.0.0.0", "[::1]", "[::ffff:127.0.0.1]"} {
 		for _, scheme := range []string{"http://", "https://"} {
-			failures = append(failures, isRefused(ctx, bench.API(), address, scheme+host+":"+hidden.port()+"/"))
+			failures = append(failures, isRefused(ctx, witness.API(), address, scheme+host+":"+hidden.port()+"/"))
 		}
 	}
 
-	return errors.Join(append(failures, hidden.stayedAlone())...)
+	return errors.Join(append(failures, hidden.receivedNothing())...)
 }
 
 func isRefused(ctx context.Context, client api.Client, address, url string) error {
@@ -82,8 +82,8 @@ func isRefused(ctx context.Context, client api.Client, address, url string) erro
 	return answer.Failure()
 }
 
-func followsNoRedirection(ctx context.Context, bench Bench) error {
-	hidden := openSecret()
+func followsNoRedirection(ctx context.Context, witness Witness) error {
+	hidden := startPrivateService()
 	defer hidden.server.Close()
 
 	var received atomic.Int32
@@ -95,7 +95,7 @@ func followsNoRedirection(ctx context.Context, bench Bench) error {
 	}))
 	defer friend.Close()
 
-	return onServer(program.Settings{"PRIVATE_SERVICES": friend.Listener.Addr().String()}, func(ctx context.Context, server *program.Server) error {
+	return onServer(program.Settings{"ALLOWED_PRIVATE_HOSTS": friend.Listener.Addr().String()}, func(ctx context.Context, server *program.Server) error {
 		client := api.Client{Address: server.Address}
 
 		address, _, err := register(ctx, client)
@@ -108,16 +108,16 @@ func followsNoRedirection(ctx context.Context, bench Bench) error {
 			called = fmt.Errorf("the declared service received %d calls, expected 1", received.Load())
 		}
 
-		return errors.Join(called, hidden.stayedAlone())
-	})(ctx, bench)
+		return errors.Join(called, hidden.receivedNothing())
+	})(ctx, witness)
 }
 
-// saysThatAServiceIsAway declares a service that is closed: it did nothing, for sure.
-func saysThatAServiceIsAway(ctx context.Context, bench Bench) error {
+// reportsAnUnavailableService declares a service that is closed: it did nothing, for sure.
+func reportsAnUnavailableService(ctx context.Context, witness Witness) error {
 	closed := httptest.NewServer(http.NotFoundHandler())
 	closed.Close()
 
-	return onServer(program.Settings{"PRIVATE_SERVICES": closed.Listener.Addr().String()}, func(ctx context.Context, server *program.Server) error {
+	return onServer(program.Settings{"ALLOWED_PRIVATE_HOSTS": closed.Listener.Addr().String()}, func(ctx context.Context, server *program.Server) error {
 		client := api.Client{Address: server.Address}
 
 		address, _, err := register(ctx, client)
@@ -135,9 +135,9 @@ func saysThatAServiceIsAway(ctx context.Context, bench Bench) error {
 		}
 
 		return nil
-	})(ctx, bench)
+	})(ctx, witness)
 }
 
-func refusesAWrongService(ctx context.Context, bench Bench) error {
-	return refusal{program.Settings{"PRIVATE_SERVICES": "receipts"}, []string{"PRIVATE_SERVICES", "receipts"}}.check(ctx, bench)
+func refusesAWrongService(ctx context.Context, witness Witness) error {
+	return startRefusal{program.Settings{"ALLOWED_PRIVATE_HOSTS": "receipts"}, []string{"ALLOWED_PRIVATE_HOSTS", "receipts"}}.check(ctx, witness)
 }

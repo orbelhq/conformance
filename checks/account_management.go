@@ -25,7 +25,7 @@ func accountManagement() []Check {
 			{Says: "gives and removes a role at once", Rules: []string{"J38"}, Step: 6, Run: onAccountServer(nil, withTeam(changesARole))},
 			{Says: "creates no account twice with `user create`, and gives it a role with `user add-role`", Rules: []string{"J39"}, Step: 6, Run: onAccountServer(nil, withMember(addsARole))},
 			{Says: "erases an account, whose identifier names nobody any more", Rules: []string{"J37"}, Step: 6, Run: onAccountServer(nil, withTeam(erasesAnAccount))},
-			{Says: "keeps neither the email nor the password of an erased account", Rules: []string{"J37"}, Step: 6, Run: onPostgreSQL(keepsNothingOfAnErasedAccount)},
+			{Says: "keeps neither the email nor the password of an erased account", Rules: []string{"J37"}, Step: 6, Run: onPostgreSQLAccountServer(keepsNothingOfAnErasedAccount)},
 			{Says: "creates an account that no password opens", Rules: []string{"J38"}, Step: 6, Run: onAccountServer(nil, withTeam(createsAnAccount))},
 		},
 		onEachDatabaseWithAccounts(
@@ -109,7 +109,7 @@ func addsARole(ctx context.Context, server accountServer, member user) error {
 		server.refuses(ctx, "add-role", program.CreateMember),
 		member.isSignedIn(ctx),
 		member.send(ctx, http.MethodPost, members, withEmail("new@example.com")).RefusesWith(http.StatusForbidden, "forbidden"),
-		server.does(ctx, program.AddTeamRoleToMember),
+		server.succeeds(ctx, program.AddTeamRoleToMember),
 		member.send(ctx, http.MethodPost, members, withEmail("new@example.com")).Is(http.StatusCreated),
 	)
 }

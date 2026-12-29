@@ -20,15 +20,15 @@ func projectValues() []Check {
 	}
 }
 
-const withValues = `"floor":-3,"insurance":{"amount":900000000000,"currency":"EUR"}`
+const floorAndInsurance = `"floor":-3,"insurance":{"amount":900000000000,"currency":"EUR"}`
 
-func showsProjectValues(ctx context.Context, bench Bench) error {
-	address, _, err := register(ctx, bench.API(), withValues)
+func showsProjectValues(ctx context.Context, witness Witness) error {
+	address, _, err := register(ctx, witness.API(), floorAndInsurance)
 	if err != nil {
 		return err
 	}
 
-	parcel, err := readParcel(ctx, bench.API(), address)
+	parcel, err := readParcel(ctx, witness.API(), address)
 	if err != nil {
 		return err
 	}
@@ -44,29 +44,29 @@ func showsProjectValues(ctx context.Context, bench Bench) error {
 	return nil
 }
 
-func refusesProjectValues(ctx context.Context, bench Bench) error {
+func refusesProjectValues(ctx context.Context, witness Witness) error {
 	type refused struct{ sent, fault string }
 
-	err := each(map[string]refused{
+	err := checkEach(map[string]refused{
 		"too high":       {`"floor":201`, "floor: no_such_floor"},
 		"too low":        {`"floor":-6`, "floor: no_such_floor"},
 		"text":           {`"floor":"3"`, "floor: wrong_type"},
 		"part of a unit": {`"floor":1.5`, "floor: wrong_type"},
 		"null":           {`"floor":null`, "floor: wrong_type"},
 	}, func(one refused) error {
-		return bench.API().Post(ctx, parcels, aParcel(field("label", "Books"), one.sent)).Blames(one.fault)
+		return witness.API().Post(ctx, parcels, parcelBody(field("label", "Books"), one.sent)).Blames(one.fault)
 	})
 
-	several := aParcel(field("label", "Books"), `"insurance":{"amount":5,"currency":"euro"}`)
+	several := parcelBody(field("label", "Books"), `"insurance":{"amount":5,"currency":"euro"}`)
 
-	return errors.Join(err, bench.API().Post(ctx, parcels, several).Refuses(http.StatusUnprocessableEntity))
+	return errors.Join(err, witness.API().Post(ctx, parcels, several).Refuses(http.StatusUnprocessableEntity))
 }
 
-func keepsValuesInColumns(ctx context.Context, bench Bench, database *databases.Database) error {
+func keepsValuesInColumns(ctx context.Context, witness Witness, database *databases.Database) error {
 	return onServer(program.Settings{"DATABASE_URL": database.Address()}, func(ctx context.Context, server *program.Server) error {
 		client := api.Client{Address: server.Address}
 
-		if _, _, err := register(ctx, client, withValues); err != nil {
+		if _, _, err := register(ctx, client, floorAndInsurance); err != nil {
 			return err
 		}
 
@@ -80,20 +80,20 @@ func keepsValuesInColumns(ctx context.Context, bench Bench, database *databases.
 		}
 
 		return nil
-	})(ctx, bench)
+	})(ctx, witness)
 }
 
 // failsOnAWrongRow blames the service and not the caller, who sent nothing wrong.
-func failsOnAWrongRow(ctx context.Context, bench Bench, database *databases.Database) error {
+func failsOnAWrongRow(ctx context.Context, witness Witness, database *databases.Database) error {
 	return onServer(program.Settings{"DATABASE_URL": database.Address()}, func(ctx context.Context, server *program.Server) error {
 		client := api.Client{Address: server.Address}
 
-		address, _, err := register(ctx, client, withValues)
+		address, _, err := register(ctx, client, floorAndInsurance)
 		if err != nil {
 			return err
 		}
 
-		return each(map[string]string{
+		return checkEach(map[string]string{
 			"a floor that does not exist": "UPDATE parcels SET floor = 500, insurance_currency = 'EUR';",
 			"a wrong currency":            "UPDATE parcels SET floor = 1, insurance_currency = 'eur';",
 		}, func(change string) error {
@@ -106,7 +106,7 @@ func failsOnAWrongRow(ctx context.Context, bench Bench, database *databases.Data
 				return err
 			}
 
-			lines, err := server.Output.Of(ctx, answer.RequestID)
+			lines, err := server.Output.WaitForRequestLines(ctx, answer.RequestID)
 			if err != nil {
 				return err
 			}
@@ -115,5 +115,5 @@ func failsOnAWrongRow(ctx context.Context, bench Bench, database *databases.Data
 
 			return err
 		})
-	})(ctx, bench)
+	})(ctx, witness)
 }

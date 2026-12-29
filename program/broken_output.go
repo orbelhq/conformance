@@ -7,26 +7,26 @@ import (
 	"os"
 )
 
-// destination is a word of the program, and where its standard output goes.
-type destination struct {
-	word    Word
+// commandOutput is a command of the program, and where its standard output goes.
+type commandOutput struct {
+	command Command
 	stdout  io.Writer
 	output  *Output
 	release func() error
 }
 
-func normal(word Word) destination {
+func keptOutput(command Command) commandOutput {
 	output := &Output{}
 
-	return destination{word: word, stdout: output, output: output, release: func() error { return nil }}
+	return commandOutput{command: command, stdout: output, output: output, release: func() error { return nil }}
 }
 
-// Broken is a standard output that takes no line.
-type Broken int
+// BrokenOutput is a standard output that takes no line.
+type BrokenOutput int
 
 const (
 	// Blocked is an output that nobody reads.
-	Blocked Broken = iota
+	Blocked BrokenOutput = iota
 	// Closed is an output whose reader left.
 	Closed
 	// Full is a disk without any place left.
@@ -34,7 +34,7 @@ const (
 )
 
 // ServeInto starts the API with a standard output that is broken from the first line.
-func (p Program) ServeInto(ctx context.Context, broken Broken) (*Server, error) {
+func (p Program) ServeInto(ctx context.Context, broken BrokenOutput) (*Server, error) {
 	to, err := broken.open()
 	if err != nil {
 		return nil, err
@@ -52,23 +52,23 @@ func (p Program) ServeInto(ctx context.Context, broken Broken) (*Server, error) 
 	return server, nil
 }
 
-func (b Broken) open() (destination, error) {
+func (b BrokenOutput) open() (commandOutput, error) {
 	if b == Full {
 		file, err := os.OpenFile("/dev/full", os.O_WRONLY, 0)
 
-		return destination{word: Serve, stdout: file, output: &Output{}, release: file.Close}, err
+		return commandOutput{command: Serve, stdout: file, output: &Output{}, release: file.Close}, err
 	}
 
 	reader, writer, err := os.Pipe()
 	if err != nil {
-		return destination{}, err
+		return commandOutput{}, err
 	}
 
 	if b == Closed {
-		return destination{word: Serve, stdout: writer, output: &Output{}, release: writer.Close}, reader.Close()
+		return commandOutput{command: Serve, stdout: writer, output: &Output{}, release: writer.Close}, reader.Close()
 	}
 
 	release := func() error { return errors.Join(writer.Close(), reader.Close()) }
 
-	return destination{word: Serve, stdout: writer, output: &Output{}, release: release}, nil
+	return commandOutput{command: Serve, stdout: writer, output: &Output{}, release: release}, nil
 }

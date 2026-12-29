@@ -14,8 +14,8 @@ import (
 )
 
 const (
-	atOnce     = 8
-	checkLimit = 2 * time.Minute
+	checksAtOnce = 8
+	checkLimit   = 2 * time.Minute
 )
 
 type result struct {
@@ -30,9 +30,9 @@ func run(ctx context.Context, witness program.Program, chosen []checks.Check) ([
 		return nil, err
 	}
 
-	bench := checks.Bench{Program: witness, Server: server}
+	shared := checks.Witness{Program: witness, Server: server}
 	results := make([]result, len(chosen))
-	places := make(chan struct{}, atOnce)
+	places := make(chan struct{}, checksAtOnce)
 
 	var all sync.WaitGroup
 
@@ -44,7 +44,7 @@ func run(ctx context.Context, witness program.Program, chosen []checks.Check) ([
 			limited, cancel := context.WithTimeout(ctx, checkLimit)
 			defer cancel()
 
-			results[number] = result{check: check, err: check.Run(limited, bench)}
+			results[number] = result{check: check, err: check.Run(limited, shared)}
 		})
 	}
 

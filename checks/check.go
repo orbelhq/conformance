@@ -46,13 +46,13 @@ func All() []Check {
 		starts(), jsonBodies(), values(), inputs(), addresses(), answers(), limits(), timeouts(), stops(),
 		storage(), projectValues(), lists(), searches(), parcelVersions(), idempotency(), refusedIdempotencyKeys(),
 		transactions(),
-		databaseStarts(), databaseAccounts(), coreTables(), migrations(), backups(),
+		databaseStarts(), databaseAccounts(), coreTables(), migrations(), pendingMigrations(), backups(),
 		isolation(), shortTransactions(), connections(), replicas(), replicaOutages(), connectionPooler(),
 		features(), slowQueries(), migrationLocks(), uniqueKeys(), dependencyInjection(),
 		rateLimits(), proxies(), origins(), outgoingCalls(),
 		accountStarts(), sessionTokens(), sessionsDuringPasswordChange(), sessionLists(),
 		passwords(), signInLimits(), guards(), encryption(), terminalActions(), securityEvents(),
-		requestOrder(), middlewares(), stepDurations(),
+		requestOrder(), middlewares(), stepDurations(), silentDatabases(), storeSettings(),
 	)
 }
 
@@ -67,13 +67,29 @@ func onNewSQLiteServer(
 	}
 }
 
-// onServer gives a check its own server, then ends it.
+// onServer gives a check its own server, on a database that has its tables, then ends it.
 func onServer(
 	settings program.Settings,
 	run func(context.Context, *program.Server) error,
 ) func(context.Context, Witness) error {
+	return onServerStartedWith(program.Program.Serve, settings, run)
+}
+
+// onServerWithoutMigrating is the same, and creates no table.
+func onServerWithoutMigrating(
+	settings program.Settings,
+	run func(context.Context, *program.Server) error,
+) func(context.Context, Witness) error {
+	return onServerStartedWith(program.Program.ServeWithoutMigrating, settings, run)
+}
+
+func onServerStartedWith(
+	start func(program.Program, context.Context, program.Settings) (*program.Server, error),
+	settings program.Settings,
+	run func(context.Context, *program.Server) error,
+) func(context.Context, Witness) error {
 	return func(ctx context.Context, witness Witness) error {
-		server, err := witness.Program.Serve(ctx, settings)
+		server, err := start(witness.Program, ctx, settings)
 		if err != nil {
 			return err
 		}

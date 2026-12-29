@@ -19,7 +19,7 @@ func (p project) addReplica(ctx context.Context, address string) error {
 	}
 
 	p.settings["DATABASE_URL"] = main
-	p.settings["DATABASE_READ_URL"] = address
+	p.settings["DATABASE_REPLICA_URL"] = address
 
 	return nil
 }

@@ -40,15 +40,15 @@ func worksWithFewRights(account string) func(context.Context, Witness, *database
 			return err
 		}
 
-		few := program.Settings{
-			"DATABASE_URL":         database.AddressForUser(accountName, accountPassword),
-			"MIGRATE_DATABASE_URL": database.Address(),
-		}
-		if err := onServer(few, startsWithoutAWarning)(ctx, witness); err != nil {
+		// The owner of the tables migrates, then the API starts with its own account.
+		owner := program.Settings{"DATABASE_URL": database.Address()}
+		if err := onServer(owner, warnsOfTooManyRights)(ctx, witness); err != nil {
 			return err
 		}
 
-		return onServer(program.Settings{"DATABASE_URL": database.Address()}, warnsOfTooManyRights)(ctx, witness)
+		few := program.Settings{"DATABASE_URL": database.AddressForUser(accountName, accountPassword)}
+
+		return onServerWithoutMigrating(few, startsWithoutAWarning)(ctx, witness)
 	}
 }
 

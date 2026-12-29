@@ -35,21 +35,17 @@ const (
 
 // ServeInto starts the API with a standard output that is broken from the first line.
 func (p Program) ServeInto(ctx context.Context, broken BrokenOutput) (*Server, error) {
-	to, err := broken.open()
+	prepared, err := p.prepareAndMigrate(ctx, nil)
 	if err != nil {
 		return nil, err
 	}
 
-	server, err := p.launch(ctx, nil, to)
+	to, err := broken.open()
 	if err != nil {
-		return nil, errors.Join(err, to.release())
+		return nil, errors.Join(err, prepared.clean())
 	}
 
-	if err := server.waitUntilLive(ctx); err != nil {
-		return nil, errors.Join(err, server.Kill())
-	}
-
-	return server, nil
+	return prepared.serve(ctx, to)
 }
 
 func (b BrokenOutput) open() (commandOutput, error) {

@@ -63,7 +63,7 @@ func limitsOneEmail(ctx context.Context, server accountServer, member user) erro
 		failures,
 		// The right password is refused too: otherwise the answer would say that it is the right one.
 		isRateLimited(member.signInFrom(ctx, oneAddress)),
-		hasWrongCredentials(server.userWithWrongPassword(administratorEmail).signInFrom(ctx, oneAddress)),
+		hasWrongCredentials(server.userWithWrongPassword(teammateEmail).signInFrom(ctx, oneAddress)),
 		member.signInFrom(ctx, otherAddress).Is(http.StatusCreated),
 	)...)
 }

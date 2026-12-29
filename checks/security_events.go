@@ -16,10 +16,10 @@ func securityEvents() []Check {
 	return []Check{
 		{Says: "logs who signs in, who fails and who signs out",
 			Rules: []string{"O12", "P9"}, Step: 6, Run: onAccountServer(nil, withMember(logsSignIns))},
-		{Says: "logs who changed an account, and which one",
-			Rules: []string{"O12", "P9"}, Step: 6, Run: onAccountServer(nil, withTeam(logsAccountChanges))},
+		{Says: "logs that an action ended the sessions of a user",
+			Rules: []string{"O12"}, Step: 6, Run: onAccountServer(nil, withMember(logsRevokedSessions))},
 		{Says: "logs the requests that it refuses",
-			Rules: []string{"O12", "P9"}, Step: 6, Run: onAccountServer(nil, withTeam(logsRefusals))},
+			Rules: []string{"O12", "P9"}, Step: 6, Run: onAccountServer(nil, withMember(logsRefusals))},
 	}
 }
 
@@ -33,8 +33,7 @@ type securityEvent struct {
 // securityEventNames are the only lines that can hold the address of the caller.
 func securityEventNames() []string {
 	return []string{
-		"authn_login_success", "authn_login_fail", "authn_token_created", "authn_token_revoked", "authn_password_change",
-		"user_created", "user_suspended", "user_resumed", "user_erased", "user_role_given", "user_role_removed",
+		"authn_login_success", "authn_login_fail", "authn_token_created", "authn_token_revoked",
 		"authz_fail", "excess_rate_limit_exceeded", "input_validation_fail",
 	}
 }
@@ -64,73 +63,50 @@ func logsSignIns(ctx context.Context, server accountServer, member user) error {
 		securityEvent{server.userWithWrongPassword("unknown@example.com").signIn(ctx), "authn_login_fail", "warn"},
 		securityEvent{other.send(ctx, http.MethodDelete, currentSession, ""), "authn_token_revoked", "info"},
 		securityEvent{member.send(ctx, http.MethodDelete, sessions+"/"+shown["phone"].ID, ""), "authn_token_revoked", "info"},
-		securityEvent{member.changePassword(ctx, replacementPassword), "authn_password_change", "info"},
 	)}
 
 	return errors.Join(append(failures, server.logsNothingPrivate(member.token, phone.token, other.token))...)
 }
 
-func logsAccountChanges(ctx context.Context, server serverWithTeam) error {
-	address := members + "/" + server.memberID
-	manage := func(action, body string) api.Answer {
-		return server.administrator.send(ctx, http.MethodPost, address+action, body)
-	}
-
-	created := server.administrator.send(ctx, http.MethodPost, members, withEmail("new@example.com"))
-	newID := strings.TrimPrefix(created.Headers.Get("Location"), members+"/")
-
-	return errors.Join(
-		server.logsChange(ctx, newID, securityEvent{created, "user_created", "info"}),
-		server.logsChange(ctx, server.memberID, securityEvent{manage("/roles", teamRole), "user_role_given", "info"}),
-		server.logsChange(
-			ctx,
-			server.memberID,
-			securityEvent{manage("/role-removals", teamRole), "user_role_removed", "info"},
-		),
-		server.logsChange(ctx, server.memberID, securityEvent{manage("/suspensions", ""), "user_suspended", "info"}),
-		server.logsChange(ctx, server.memberID, securityEvent{manage("/resumptions", ""), "user_resumed", "info"}),
-		server.logsChange(ctx, server.memberID, securityEvent{manage("/erasures", ""), "user_erased", "info"}),
-		server.logsNothingPrivate(server.administrator.token, server.member.token),
-	)
-}
-
-// logsChange checks that the line names the administrator in `user.id`, and the changed account in another field.
-func (m serverWithTeam) logsChange(ctx context.Context, accountID string, event securityEvent) error {
-	line, err := m.eventLine(ctx, event)
+func logsRevokedSessions(ctx context.Context, server accountServer, member user) error {
+	_, ownerID, err := member.createNote(ctx)
 	if err != nil {
 		return err
 	}
 
-	hasAccount := false
-	for name, value := range line {
-		hasAccount = hasAccount || (name != "user.id" && value == accountID)
+	changed := member.changePassword(ctx, replacementPassword)
+
+	line, err := server.eventLine(ctx, securityEvent{changed, "authn_token_revoked", "info"})
+	if err == nil && (line["level"] != "info" || line["user.id"] != ownerID) {
+		err = fmt.Errorf("expected the level info and the user %s: %v", ownerID, line)
 	}
 
-	if line["user.id"] != m.administratorID || !hasAccount {
-		return fmt.Errorf("the line does not say that %s changed the account %q: %v", m.administratorID, accountID, line)
-	}
-
-	return m.logsEvents(ctx, event)
+	return err
 }
 
-func logsRefusals(ctx context.Context, server serverWithTeam) error {
+func logsRefusals(ctx context.Context, server accountServer, member user) error {
 	const wrongValue = "777777"
 
-	invalid := server.member.send(ctx, http.MethodPost, notes, `{"text":`+wrongValue+`}`)
-	forbidden := server.member.send(ctx, http.MethodPost, members, withEmail("new@example.com"))
-	limited := api.Answer{}
-
-	for range signInsPerEmailAndAddress + 1 {
-		limited = server.userWithWrongPassword("unknown@example.com").signIn(ctx)
+	teammate, err := server.createSignedInUser(ctx, teammateEmail, program.CreateTeammate)
+	if err != nil {
+		return err
 	}
+
+	note, _, err := member.createNote(ctx)
+	if err != nil {
+		return err
+	}
+
+	invalid := member.send(ctx, http.MethodPost, notes, `{"text":`+wrongValue+`}`)
+	forbidden := member.greet(ctx, teamGreetings)
 
 	line, err := server.eventLine(ctx, securityEvent{invalid, "input_validation_fail", "info"})
 	if err == nil && (!strings.Contains(fmt.Sprint(line), "text") || strings.Contains(fmt.Sprint(line), wrongValue)) {
 		err = fmt.Errorf("the line must name the wrong field, without its value: %v", line)
 	}
 
-	unreadable := server.member.send(ctx, http.MethodPost, notes, `{"text":`)
-	ofSomebodyElse := server.administrator.send(ctx, http.MethodGet, server.memberNote, "")
+	unreadable := member.send(ctx, http.MethodPost, notes, `{"text":`)
+	ofSomebodyElse := teammate.send(ctx, http.MethodGet, note, "")
 
 	return errors.Join(
 		err,
@@ -140,10 +116,19 @@ func logsRefusals(ctx context.Context, server serverWithTeam) error {
 			securityEvent{unreadable, "input_validation_fail", "info"},
 			securityEvent{invalid, "input_validation_fail", "info"},
 			securityEvent{forbidden, "authz_fail", "warn"},
-			securityEvent{limited, "excess_rate_limit_exceeded", "warn"},
+			securityEvent{server.signInTooOften(ctx), "excess_rate_limit_exceeded", "warn"},
 		),
-		server.logsNothingPrivate(server.administrator.token, server.member.token),
+		server.logsNothingPrivate(teammate.token, member.token),
 	)
+}
+
+// signInTooOften gives the answer of the first sign in that is over the limit.
+func (s accountServer) signInTooOften(ctx context.Context) api.Answer {
+	for range signInsPerEmailAndAddress {
+		s.userWithWrongPassword("unknown@example.com").signIn(ctx)
+	}
+
+	return s.userWithWrongPassword("unknown@example.com").signIn(ctx)
 }
 
 // logsNoRefusal checks that an answer 404 leaves no `authz_fail`: the core does not know that the thing is of somebody
@@ -199,7 +184,7 @@ func (s accountServer) eventLine(ctx context.Context, event securityEvent) (prog
 func (s accountServer) logsNothingPrivate(tokens ...string) error {
 	text := s.process.Output.Text()
 
-	for _, private := range append(tokens, "@example.com", chosenPassword, replacementPassword, wrongPassword) {
+	for _, private := range append(tokens, "@example.com", program.UserPassword, replacementPassword, wrongPassword) {
 		if strings.Contains(text, private) {
 			return fmt.Errorf("the outputs hold an email, a password or a token: %q", private)
 		}

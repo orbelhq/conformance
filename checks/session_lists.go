@@ -75,23 +75,24 @@ func showsSessions(ctx context.Context, _ accountServer, member user) error {
 	}
 
 	return errors.Join(
-		shown[""].isNewPasswordSession(),
+		shown[""].isNewSession(),
 		shown[""].saysNothingOfToken(member.token),
-		shown[longestName].isNewPasswordSession(),
+		shown[longestName].isNewSession(),
 		shown[longestName].saysNothingOfToken(phone.token),
 		member.signIn(ctx, field("deviceName", longestName+"é")).Blames("deviceName: wrong_length"),
 	)
 }
 
-// isNewPasswordSession checks what the list says of a session that was just opened with a password.
-func (s sessionView) isNewPasswordSession() error {
+// isNewSession checks what the list says of a session that was just opened. The rules do not say yet which name the
+// method of a project has.
+func (s sessionView) isNewSession() error {
 	if err := isUUIDVersion7(s.ID); err != nil {
 		return err
 	}
 
 	isNew := time.Since(s.CreatedAt).Abs() < time.Minute && time.Until(s.ExpiresAt).Round(time.Hour) == 24*time.Hour
-	if s.Method != "password" || !isNew {
-		return fmt.Errorf("the session is %+v, expected the method password, and a day from now", s)
+	if s.Method == "" || !isNew {
+		return fmt.Errorf("the session is %+v, expected a method, and a day from now", s)
 	}
 
 	return nil
@@ -120,7 +121,7 @@ func endsOneSession(ctx context.Context, server accountServer, member user) erro
 		return err
 	}
 
-	other, err := server.createSignedInUser(ctx, administratorEmail, program.CreateAdministrator)
+	other, err := server.createSignedInUser(ctx, teammateEmail, program.CreateTeammate)
 	if err != nil {
 		return err
 	}

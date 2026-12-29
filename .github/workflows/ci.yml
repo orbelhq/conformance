@@ -17,10 +17,10 @@ jobs:
     name: Common
     permissions:
       contents: read
-    uses: orbelhq/.github/.github/workflows/common.yml@c6e1fccaf69e22fa3a970f01007ac64614713a9a
+    uses: orbelhq/.github/.github/workflows/common.yml@e1ff5fb39ac127c463a7803c4fff28b1c93cd6f4
 
   go:
     name: Go
     permissions:
       contents: read
-    uses: orbelhq/.github/.github/workflows/go.yml@c6e1fccaf69e22fa3a970f01007ac64614713a9a
+    uses: orbelhq/.github/.github/workflows/go.yml@e1ff5fb39ac127c463a7803c4fff28b1c93cd6f4

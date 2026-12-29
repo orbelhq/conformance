@@ -18,8 +18,10 @@ const (
 
 func stops() []Check {
 	return []Check{
-		{Says: "gives 5 seconds of notice before it stops, then ends what it started", Rules: []string{"P11"}, Step: 3, Run: onServer(nil, stopsWithNotice)},
-		{Says: "stops without notice on the machine of a developer", Rules: []string{"P11"}, Step: 3, Run: onServer(program.Settings{"ENVIRONMENT": "local"}, stopsAtOnce)},
+		{Says: "gives 5 seconds of notice before it stops, then ends what it started",
+			Rules: []string{"P11"}, Step: 3, Run: onServer(nil, stopsWithNotice)},
+		{Says: "stops without notice on the machine of a developer",
+			Rules: []string{"P11"}, Step: 3, Run: onServer(program.Settings{"ENVIRONMENT": "local"}, stopsAtOnce)},
 	}
 }
 

@@ -15,21 +15,27 @@ const toleratedDelay = 4 * time.Second
 
 func timeouts() []Check {
 	return []Check{
-		{Says: "cuts a caller that sends its headers for more than 5 seconds", Rules: []string{"P5"}, Step: 3, Run: cutsSlowHeaders},
-		{Says: "cuts a caller that sends its body for more than 15 seconds", Rules: []string{"P5"}, Step: 3, Run: cutsASlowBody},
+		{Says: "cuts a caller that sends its headers for more than 5 seconds",
+			Rules: []string{"P5"}, Step: 3, Run: cutsSlowHeaders},
+		{Says: "cuts a caller that sends its body for more than 15 seconds",
+			Rules: []string{"P5"}, Step: 3, Run: cutsASlowBody},
 		{Says: "ends an answer that takes more than 30 seconds", Rules: []string{"P5", "H25"}, Step: 3, Run: endsASlowAnswer},
 		{Says: "lets one address take more time", Rules: []string{"P22"}, Step: 3, Run: letsAnAddressTakeMoreTime},
 	}
 }
 
 func cutsSlowHeaders(ctx context.Context, witness Witness) error {
-	request := api.SlowRequest{Start: "GET " + countries + "FR HTTP/1.1\r\nHost: witness\r\n", RepeatedPart: "X-Slow: 1\r\n"}
+	request := api.SlowRequest{
+		Start:        "GET " + countries + "FR HTTP/1.1\r\nHost: witness\r\n",
+		RepeatedPart: "X-Slow: 1\r\n",
+	}
 
 	return cutsASlowRequestAfter(ctx, witness, request, 5*time.Second)
 }
 
 func cutsASlowBody(ctx context.Context, witness Witness) error {
-	head := "POST " + visits + " HTTP/1.1\r\nHost: witness\r\nContent-Type: application/json\r\nContent-Length: 1000\r\n\r\n{"
+	head := "POST " + visits + " HTTP/1.1\r\nHost: witness\r\n" +
+		"Content-Type: application/json\r\nContent-Length: 1000\r\n\r\n{"
 
 	return cutsASlowRequestAfter(ctx, witness, api.SlowRequest{Start: head, RepeatedPart: " "}, 15*time.Second)
 }

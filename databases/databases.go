@@ -68,7 +68,8 @@ func (d *Database) start(ctx context.Context) error {
 	return err
 }
 
-// publishedPort gives the port of PgBouncer when there is one, or that of the database. Docker writes one JSON for each.
+// publishedPort gives the port of PgBouncer when there is one, or that of the database. Docker writes one JSON for
+// each.
 func publishedPort(listed string) (string, error) {
 	found := ""
 
@@ -93,7 +94,8 @@ func publishedPort(listed string) (string, error) {
 	return found, nil
 }
 
-// NetworkAddress is an address of this machine on its network, which is not a name for the machine itself such as localhost.
+// NetworkAddress is an address of this machine on its network, which is not a name for the machine itself such as
+// localhost.
 func NetworkAddress() (string, error) {
 	addresses, err := net.InterfaceAddrs()
 	if err != nil {
@@ -125,7 +127,7 @@ func (d *Database) AddressOnHost(host string) string {
 	return strings.Replace(d.Address(), d.HostAndPort("127.0.0.1"), d.HostAndPort(host), 1)
 }
 
-// HostAndPort is a host and the port of the database.
+// HostAndPort is where the database answers, for a program that knows this machine by the name of host.
 func (d *Database) HostAndPort(host string) string {
 	return net.JoinHostPort(host, d.port)
 }
@@ -143,7 +145,9 @@ func (d *Database) Stop(ctx context.Context) error {
 	limited, cancel := context.WithTimeout(context.WithoutCancel(ctx), stopLimit)
 	defer cancel()
 
-	_, err := d.output(exec.CommandContext(limited, "docker", "compose", "--progress", "quiet", "down", "--volumes", "--timeout", "0"))
+	_, err := d.output(
+		exec.CommandContext(limited, "docker", "compose", "--progress", "quiet", "down", "--volumes", "--timeout", "0"),
+	)
 
 	return errors.Join(err, os.RemoveAll(d.folder))
 }

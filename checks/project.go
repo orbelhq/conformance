@@ -38,7 +38,10 @@ func onSQLiteProject(run func(context.Context, project) error) func(context.Cont
 }
 
 // onProjectWithDatabase gives a check its own project, on this database.
-func onProjectWithDatabase(configuration databases.Configuration, run func(context.Context, project) error) func(context.Context, Witness) error {
+func onProjectWithDatabase(
+	configuration databases.Configuration,
+	run func(context.Context, project) error,
+) func(context.Context, Witness) error {
 	return onDatabase(configuration, func(ctx context.Context, witness Witness, database *databases.Database) error {
 		return onProjectCopy(ctx, witness, func(ctx context.Context, own project) error {
 			own.settings["DATABASE_URL"] = database.Address()

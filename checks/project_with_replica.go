@@ -61,7 +61,10 @@ func onPostgreSQLAndMySQL(check Check, run func(context.Context, projectWithRepl
 	return []Check{onPostgreSQL, onMySQL}
 }
 
-func onProjectWithReplica(configuration databases.Configuration, run func(context.Context, projectWithReplica) error) func(context.Context, Witness) error {
+func onProjectWithReplica(
+	configuration databases.Configuration,
+	run func(context.Context, projectWithReplica) error,
+) func(context.Context, Witness) error {
 	return onDatabase(configuration, func(ctx context.Context, witness Witness, database *databases.Database) error {
 		if _, err := database.Run(ctx, "CREATE DATABASE replica;"); err != nil {
 			return err

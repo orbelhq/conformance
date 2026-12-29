@@ -47,7 +47,9 @@ func (u user) signIn(ctx context.Context, more ...string) api.Answer {
 }
 
 func (u user) signInFrom(ctx context.Context, address string) api.Answer {
-	return addressedCaller{u.client, address}.send(ctx, api.Request{Method: http.MethodPost, Path: sessions, Body: u.credentials()})
+	request := api.Request{Method: http.MethodPost, Path: sessions, Body: u.credentials()}
+
+	return addressedCaller{u.client, address}.send(ctx, request)
 }
 
 // openSession gives the same user, with the token of one more session.
@@ -65,11 +67,19 @@ func (u user) withTokenOf(answer api.Answer) (user, error) {
 }
 
 func (u user) send(ctx context.Context, method, path, body string) api.Answer {
-	return u.client.Send(ctx, api.Request{Method: method, Path: path, Body: body, Headers: map[string]string{"Authorization": "Bearer " + u.token}})
+	return u.client.Send(
+		ctx,
+		api.Request{Method: method, Path: path, Body: body, Headers: map[string]string{"Authorization": "Bearer " + u.token}},
+	)
 }
 
 func (u user) changePassword(ctx context.Context, next string) api.Answer {
-	return u.send(ctx, http.MethodPost, passwordChanges, "{"+field("currentPassword", u.password)+","+field("newPassword", next)+"}")
+	return u.send(
+		ctx,
+		http.MethodPost,
+		passwordChanges,
+		"{"+field("currentPassword", u.password)+","+field("newPassword", next)+"}",
+	)
 }
 
 func (u user) isSignedIn(ctx context.Context) error {

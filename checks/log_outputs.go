@@ -21,9 +21,12 @@ const enoughLines = 600
 func logOutputs() []Check {
 	return []Check{
 		{Says: "writes no log file", Rules: []string{"O2"}, Step: 3, Run: writesNoLogFile},
-		{Says: "writes from info up without a setting", Rules: []string{"O15"}, Step: 3, Run: writesLevels("", "info", "warn", "error")},
-		{Says: "writes debug when it is asked", Rules: []string{"O15"}, Step: 3, Run: writesLevels("debug", "debug", "info", "warn", "error")},
-		{Says: "writes warn and error, whatever the setting", Rules: []string{"O15"}, Step: 3, Run: writesLevels("error", "warn", "error")},
+		{Says: "writes from info up without a setting",
+			Rules: []string{"O15"}, Step: 3, Run: writesLevels("", "info", "warn", "error")},
+		{Says: "writes debug when it is asked",
+			Rules: []string{"O15"}, Step: 3, Run: writesLevels("debug", "debug", "info", "warn", "error")},
+		{Says: "writes warn and error, whatever the setting",
+			Rules: []string{"O15"}, Step: 3, Run: writesLevels("error", "warn", "error")},
 		{Says: "answers when nobody reads its logs", Rules: []string{"O14"}, Step: 3, Run: answersInto(program.Blocked)},
 		{Says: "answers when the reader of its logs left", Rules: []string{"O14"}, Step: 3, Run: answersInto(program.Closed)},
 		{Says: "answers when the disk of its logs is full", Rules: []string{"O14"}, Step: 3, Run: answersInto(program.Full)},
@@ -80,7 +83,8 @@ func writesLevels(setting string, expected ...string) func(context.Context, Witn
 		var found []string
 
 		for _, line := range lines {
-			if level, isRemark := strings.CutPrefix(fmt.Sprint(line["event.name"]), "remark."); isRemark && line["request_id"] == answer.RequestID {
+			if level, isRemark := strings.CutPrefix(fmt.Sprint(line["event.name"]), "remark."); isRemark &&
+				line["request_id"] == answer.RequestID {
 				found = append(found, level)
 			}
 		}

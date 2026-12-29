@@ -13,15 +13,25 @@ const brokenMigration = "20990102_000000_create_shelf_labels.sql"
 
 func migrations() []Check {
 	return []Check{
-		{Says: "refuses to migrate when the folder of the tables is missing", Rules: []string{"G3", "L7", "L3"}, Step: 4, Run: onSQLiteProject(refusesAMissingFolder)},
-		{Says: "refuses a project whose tables are for another database", Rules: []string{"D15"}, Step: 4, Run: onSQLiteProject(refusesAnotherDatabase)},
-		{Says: "starts a project whose tables are for this database only", Rules: []string{"D15"}, Step: 4, Run: onSQLiteProject(startsOnItsOnlyDatabase)},
-		{Says: "names a broken migration on SQLite, then goes on once it is repaired", Rules: []string{"L4", "L7"}, Step: 4, Run: onSQLiteProject(repairsAMigration)},
-		{Says: "names a broken migration on PostgreSQL, then goes on once it is repaired", Rules: []string{"L4", "L7"}, Step: 4, Run: onProjectWithDatabase(databases.PostgreSQL(postgreSQL), repairsAMigration)},
-		{Says: "names a broken migration on MySQL, then goes on once it is repaired", Rules: []string{"L4", "L7"}, Step: 4, Run: onProjectWithDatabase(databases.MySQL(mySQL), repairsAMigration)},
-		{Says: "takes on SQLite only the migrations that are for it", Rules: []string{"D14"}, Step: 4, Run: onSQLiteProject(choosesItsMigrations)},
-		{Says: "takes on PostgreSQL only the migrations that are for it", Rules: []string{"D14"}, Step: 4, Run: onProjectWithDatabase(databases.PostgreSQL(postgreSQL), choosesItsMigrations)},
-		{Says: "takes on MySQL only the migrations that are for it", Rules: []string{"D14"}, Step: 4, Run: onProjectWithDatabase(databases.MySQL(mySQL), choosesItsMigrations)},
+		{Says: "refuses to migrate when the folder of the tables is missing",
+			Rules: []string{"G3", "L7", "L3"}, Step: 4, Run: onSQLiteProject(refusesAMissingFolder)},
+		{Says: "refuses a project whose tables are for another database",
+			Rules: []string{"D15"}, Step: 4, Run: onSQLiteProject(refusesAnotherDatabase)},
+		{Says: "starts a project whose tables are for this database only",
+			Rules: []string{"D15"}, Step: 4, Run: onSQLiteProject(startsOnItsOnlyDatabase)},
+		{Says: "names a broken migration on SQLite, then goes on once it is repaired",
+			Rules: []string{"L4", "L7"}, Step: 4, Run: onSQLiteProject(repairsAMigration)},
+		{Says: "names a broken migration on PostgreSQL, then goes on once it is repaired",
+			Rules: []string{"L4", "L7"}, Step: 4,
+			Run: onProjectWithDatabase(databases.PostgreSQL(postgreSQL), repairsAMigration)},
+		{Says: "names a broken migration on MySQL, then goes on once it is repaired",
+			Rules: []string{"L4", "L7"}, Step: 4, Run: onProjectWithDatabase(databases.MySQL(mySQL), repairsAMigration)},
+		{Says: "takes on SQLite only the migrations that are for it",
+			Rules: []string{"D14"}, Step: 4, Run: onSQLiteProject(choosesItsMigrations)},
+		{Says: "takes on PostgreSQL only the migrations that are for it",
+			Rules: []string{"D14"}, Step: 4, Run: onProjectWithDatabase(databases.PostgreSQL(postgreSQL), choosesItsMigrations)},
+		{Says: "takes on MySQL only the migrations that are for it",
+			Rules: []string{"D14"}, Step: 4, Run: onProjectWithDatabase(databases.MySQL(mySQL), choosesItsMigrations)},
 	}
 }
 
@@ -73,8 +83,14 @@ func repairsAMigration(ctx context.Context, own project) error {
 // choosesItsMigrations writes a table that each database makes in its own words. The next file needs it.
 func choosesItsMigrations(ctx context.Context, own project) error {
 	err := errors.Join(
-		own.write("20990101_000000_create_seats.postgresql.sql", "CREATE TABLE seats (name VARCHAR(40), places INT4RANGE, EXCLUDE USING gist (places WITH &&));\n"),
-		own.write("20990101_000000_create_seats.mysql.sql", "CREATE TABLE seats (name VARCHAR(40), size ENUM('small', 'big'));\n"),
+		own.write(
+			"20990101_000000_create_seats.postgresql.sql",
+			"CREATE TABLE seats (name VARCHAR(40), places INT4RANGE, EXCLUDE USING gist (places WITH &&));\n",
+		),
+		own.write(
+			"20990101_000000_create_seats.mysql.sql",
+			"CREATE TABLE seats (name VARCHAR(40), size ENUM('small', 'big'));\n",
+		),
 		own.write("20990101_000000_create_seats.sqlite.sql", "CREATE TABLE seats (name TEXT) STRICT;\n"),
 		own.write("20990102_000000_add_a_seat.sql", "INSERT INTO seats (name) VALUES ('first');\n"),
 	)

@@ -14,11 +14,16 @@ import (
 
 func shortTransactions() []Check {
 	return []Check{
-		{Says: "stores with a short transaction in an action that has none", Rules: []string{"T15"}, Step: 4, Run: storesInAShortTransaction},
-		{Says: "refuses a short transaction in another one, and stores nothing", Rules: []string{"T15"}, Step: 4, Run: refusesToStore("/units", `{"units":"nested"}`)},
-		{Says: "refuses a short transaction in an action that already has one", Rules: []string{"T15"}, Step: 4, Run: refusesToStore("/units-inside", "")},
-		{Says: "refuses to save outside a transaction", Rules: []string{"T15"}, Step: 4, Run: refusesToStore("/units", `{"units":"none"}`)},
-		{Says: "lets no call leave during a transaction", Rules: []string{"T8", "T15"}, Step: 6, Run: refusesCallsDuringATransaction},
+		{Says: "stores with a short transaction in an action that has none",
+			Rules: []string{"T15"}, Step: 4, Run: storesInAShortTransaction},
+		{Says: "refuses a short transaction in another one, and stores nothing",
+			Rules: []string{"T15"}, Step: 4, Run: refusesToStore("/units", `{"units":"nested"}`)},
+		{Says: "refuses a short transaction in an action that already has one",
+			Rules: []string{"T15"}, Step: 4, Run: refusesToStore("/units-inside", "")},
+		{Says: "refuses to save outside a transaction",
+			Rules: []string{"T15"}, Step: 4, Run: refusesToStore("/units", `{"units":"none"}`)},
+		{Says: "lets no call leave during a transaction",
+			Rules: []string{"T8", "T15"}, Step: 6, Run: refusesCallsDuringATransaction},
 	}
 }
 
@@ -42,7 +47,8 @@ func refusesToStore(action, body string) func(context.Context, Witness) error {
 			return err
 		}
 
-		if err := witness.API().Post(ctx, address+action, body).RefusesWith(http.StatusInternalServerError, "internal"); err != nil {
+		answer := witness.API().Post(ctx, address+action, body)
+		if err := answer.RefusesWith(http.StatusInternalServerError, "internal"); err != nil {
 			return err
 		}
 
@@ -83,7 +89,8 @@ func refusesCallsDuringATransaction(ctx context.Context, witness Witness) error 
 
 		err = errors.Join(
 			client.Post(ctx, address+"/calls", "{"+url+"}").Is(http.StatusNoContent),
-			client.Post(ctx, address+"/calls", "{"+url+`,"inUnit":true}`).RefusesWith(http.StatusInternalServerError, "internal"),
+			client.Post(ctx, address+"/calls", "{"+url+`,"inUnit":true}`).
+				RefusesWith(http.StatusInternalServerError, "internal"),
 			client.Post(ctx, address+"/calls-inside", "{"+url+"}").RefusesWith(http.StatusInternalServerError, "internal"),
 		)
 		if err == nil && received.Load() != 1 {

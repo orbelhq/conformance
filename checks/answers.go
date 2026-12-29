@@ -12,11 +12,15 @@ import (
 func answers() []Check {
 	return []Check{
 		{Says: "gives the address of what it created", Rules: []string{"E11", "H13", "X12"}, Step: 3, Run: givesTheLocation},
-		{Says: "answers to a refusal of the business with its own code", Rules: []string{"H8"}, Step: 3, Run: answersWithTheRefusal},
-		{Says: "answers 500 to a failure, without its cause", Rules: []string{"H8", "X12", "H25"}, Step: 3, Run: hidesTheCause},
+		{Says: "answers to a refusal of the business with its own code",
+			Rules: []string{"H8"}, Step: 3, Run: answersWithTheRefusal},
+		{Says: "answers 500 to a failure, without its cause",
+			Rules: []string{"H8", "X12", "H25"}, Step: 3, Run: hidesTheCause},
 		{Says: "stays up after a view that JSON cannot write", Rules: []string{"H8"}, Step: 3, Run: survivesAnUnwritableView},
-		{Says: "refuses a body that is not announced as JSON", Rules: []string{"H13", "H8", "H25"}, Step: 3, Run: refusesAnotherFormat},
-		{Says: "refuses to answer in a format that it does not have", Rules: []string{"H13", "H8", "H25"}, Step: 3, Run: refusesToAnswerInAnotherFormat},
+		{Says: "refuses a body that is not announced as JSON",
+			Rules: []string{"H13", "H8", "H25"}, Step: 3, Run: refusesAnotherFormat},
+		{Says: "refuses to answer in a format that it does not have",
+			Rules: []string{"H13", "H8", "H25"}, Step: 3, Run: refusesToAnswerInAnotherFormat},
 		{Says: "sends the protective headers on every answer", Rules: []string{"H13"}, Step: 3, Run: sendsProtectiveHeaders},
 	}
 }

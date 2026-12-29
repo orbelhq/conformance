@@ -22,9 +22,12 @@ const (
 
 func backups() []Check {
 	return []Check{
-		{Says: "brings back a SQLite database from its backup, once it is destroyed", Rules: []string{"G5", "L3"}, Step: 4, Run: onSQLiteProject(restoresADestroyedDatabase)},
-		{Says: "never restores over a database that is there", Rules: []string{"G6", "L7"}, Step: 4, Run: onSQLiteProject(neverRestoresOverADatabase)},
-		{Says: "refuses to restore a backup that is damaged", Rules: []string{"G6", "L7"}, Step: 4, Run: onSQLiteProject(refusesADamagedCopy)},
+		{Says: "brings back a SQLite database from its backup, once it is destroyed",
+			Rules: []string{"G5", "L3"}, Step: 4, Run: onSQLiteProject(restoresADestroyedDatabase)},
+		{Says: "never restores over a database that is there",
+			Rules: []string{"G6", "L7"}, Step: 4, Run: onSQLiteProject(neverRestoresOverADatabase)},
+		{Says: "refuses to restore a backup that is damaged",
+			Rules: []string{"G6", "L7"}, Step: 4, Run: onSQLiteProject(refusesADamagedCopy)},
 	}
 }
 

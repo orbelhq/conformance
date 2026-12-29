@@ -13,15 +13,20 @@ import (
 
 func connectionPooler() []Check {
 	return []Check{
-		{Says: "works behind PgBouncer, which gives a connection for one transaction only", Rules: []string{"P18"}, Step: 4, Run: behindAPooler(worksBehindAPooler)},
-		{Says: "answers 503 after 5 seconds behind a lock, through PgBouncer too", Rules: []string{"P18", "T12"}, Step: 4, Run: behindAPooler(stopsWaitingForALock)},
+		{Says: "works behind PgBouncer, which gives a connection for one transaction only",
+			Rules: []string{"P18"}, Step: 4, Run: behindAPooler(worksBehindAPooler)},
+		{Says: "answers 503 after 5 seconds behind a lock, through PgBouncer too",
+			Rules: []string{"P18", "T12"}, Step: 4, Run: behindAPooler(stopsWaitingForALock)},
 	}
 }
 
 func behindAPooler(run func(context.Context, *program.Server) error) func(context.Context, Witness) error {
-	return onDatabase(databases.PostgreSQL(postgreSQL).BehindPgBouncer(), func(ctx context.Context, witness Witness, database *databases.Database) error {
-		return onServer(program.Settings{"DATABASE_URL": database.Address()}, run)(ctx, witness)
-	})
+	return onDatabase(
+		databases.PostgreSQL(postgreSQL).BehindPgBouncer(),
+		func(ctx context.Context, witness Witness, database *databases.Database) error {
+			return onServer(program.Settings{"DATABASE_URL": database.Address()}, run)(ctx, witness)
+		},
+	)
 }
 
 // worksBehindAPooler asks for more transactions at once than the pooler has connections: they pass from one to another.

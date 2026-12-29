@@ -14,15 +14,19 @@ const hidden = "[redacted]"
 
 func hiddenFields() []Check {
 	return []Check{
-		{Says: "hides the log fields whose name announces a secret or a person", Rules: []string{"O29"}, Step: 2, Run: hidesPrivateFields},
-		{Says: "hides the log fields that the project names, and never those of the core", Rules: []string{"O29"}, Step: 2, Run: onServer(program.Settings{"LOG_HIDDEN_FIELDS": "diagnosis,request_id"}, hidesTheFieldsOfTheProject)},
+		{Says: "hides the log fields whose name announces a secret or a person",
+			Rules: []string{"O29"}, Step: 2, Run: hidesPrivateFields},
+		{Says: "hides the log fields that the project names, and never those of the core",
+			Rules: []string{"O29"}, Step: 2,
+			Run: onServer(program.Settings{"LOG_HIDDEN_FIELDS": "diagnosis,request_id"}, hidesTheFieldsOfTheProject)},
 	}
 }
 
 // privateFields have one word of the rule each, in the different ways to write a name.
 func privateFields() []string {
 	return []string{
-		"user.password", "client_secret", "resetToken", "Authorization", "session.cookie", "credential", "api_key", "private_key",
+		"user.password", "client_secret", "resetToken", "Authorization", "session.cookie", "credential",
+		"api_key", "private_key",
 		"EMAIL", "customer.phone", "customerPhone", "iban", "card_number", "pin", "otp",
 	}
 }

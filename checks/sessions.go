@@ -21,17 +21,29 @@ import (
 func sessionTokens() []Check {
 	return slices.Concat(
 		[]Check{
-			{Says: "gives random tokens of 256 bits that hold no information", Rules: []string{"J1"}, Step: 6, Run: onAccountServer(nil, withMember(givesRandomTokens))},
-			{Says: "stores neither a token nor a password, and hashes with Argon2id", Rules: []string{"J2", "J4"}, Step: 6, Run: onAccountServer(nil, withMember(storesNoToken))},
-			{Says: "says that a session lasts one day", Rules: []string{"J3"}, Step: 6, Run: onAccountServer(nil, withMember(lastsDays(1)))},
-			{Says: "says that a session lasts SESSION_DAYS", Rules: []string{"J3"}, Step: 6, Run: onAccountServer(program.Settings{"SESSION_DAYS": "365"}, withMember(lastsDays(365)))},
-			{Says: "refuses a session that is over", Rules: []string{"J3"}, Step: 6, Run: onPostgreSQLAccountServer(refusesAnExpiredSession)},
-			{Says: "ends a session at once when the user signs out", Rules: []string{"J3"}, Step: 6, Run: onAccountServer(nil, withMember(signsOut))},
-			{Says: "ends the oldest session after 100", Rules: []string{"J16"}, Step: 6, Run: onAccountServer(program.Settings{"TRUSTED_PROXIES": "127.0.0.1"}, withMember(endsTheOldestSession(100)))},
+			{Says: "gives random tokens of 256 bits that hold no information",
+				Rules: []string{"J1"}, Step: 6, Run: onAccountServer(nil, withMember(givesRandomTokens))},
+			{Says: "stores neither a token nor a password, and hashes with Argon2id",
+				Rules: []string{"J2", "J4"}, Step: 6, Run: onAccountServer(nil, withMember(storesNoToken))},
+			{Says: "says that a session lasts one day",
+				Rules: []string{"J3"}, Step: 6, Run: onAccountServer(nil, withMember(lastsDays(1)))},
+			{Says: "says that a session lasts SESSION_DAYS",
+				Rules: []string{"J3"}, Step: 6,
+				Run: onAccountServer(program.Settings{"SESSION_DAYS": "365"}, withMember(lastsDays(365)))},
+			{Says: "refuses a session that is over",
+				Rules: []string{"J3"}, Step: 6, Run: onPostgreSQLAccountServer(refusesAnExpiredSession)},
+			{Says: "ends a session at once when the user signs out",
+				Rules: []string{"J3"}, Step: 6, Run: onAccountServer(nil, withMember(signsOut))},
+			{Says: "ends the oldest session after 100",
+				Rules: []string{"J16"}, Step: 6,
+				Run: onAccountServer(program.Settings{"TRUSTED_PROXIES": "127.0.0.1"}, withMember(endsTheOldestSession(100)))},
 		},
 		onEachDatabaseWithAccounts(
 			Check{Says: "ends the oldest session after SESSIONS_PER_USER", Rules: []string{"J16", "D6"}, Step: 6},
-			withAccountServer(program.Settings{"SESSIONS_PER_USER": "3", "TRUSTED_PROXIES": "127.0.0.1"}, withMember(endsTheOldestSession(3))),
+			withAccountServer(
+				program.Settings{"SESSIONS_PER_USER": "3", "TRUSTED_PROXIES": "127.0.0.1"},
+				withMember(endsTheOldestSession(3)),
+			),
 		),
 	)
 }
@@ -44,7 +56,8 @@ func givesRandomTokens(ctx context.Context, _ accountServer, member user) error 
 
 	// Two random tokens never begin with the same eight characters.
 	const beginning = 8
-	if !canHold256Bits(member.token) || !canHold256Bits(again.token) || strings.HasPrefix(again.token, member.token[:beginning]) {
+	if !canHold256Bits(member.token) || !canHold256Bits(again.token) ||
+		strings.HasPrefix(again.token, member.token[:beginning]) {
 		return fmt.Errorf("the tokens of two sessions are %q and %q", member.token, again.token)
 	}
 

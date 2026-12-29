@@ -20,8 +20,10 @@ const (
 
 func tracing() []Check {
 	return []Check{
-		{Says: "keeps a right X-Request-Id, and gives it back on every answer", Rules: []string{"O9"}, Step: 3, Run: keepsTheRequestID},
-		{Says: "replaces an X-Request-Id that could harm the logs", Rules: []string{"O9"}, Step: 3, Run: replacesAWrongRequestID},
+		{Says: "keeps a right X-Request-Id, and gives it back on every answer",
+			Rules: []string{"O9"}, Step: 3, Run: keepsTheRequestID},
+		{Says: "replaces an X-Request-Id that could harm the logs",
+			Rules: []string{"O9"}, Step: 3, Run: replacesAWrongRequestID},
 		{Says: "continues a right traceparent", Rules: []string{"O10"}, Step: 3, Run: continuesATrace},
 		{Says: "replaces a wrong traceparent", Rules: []string{"O10"}, Step: 3, Run: replacesAWrongTrace},
 		{Says: "never mixes two requests at the same time", Rules: []string{"O11"}, Step: 3, Run: keepsRequestsApart},
@@ -29,7 +31,8 @@ func tracing() []Check {
 }
 
 func getWithRequestID(ctx context.Context, witness Witness, path, id string) api.Answer {
-	return witness.API().Send(ctx, api.Request{Method: http.MethodGet, Path: path, Headers: map[string]string{"X-Request-Id": id}})
+	return witness.API().
+		Send(ctx, api.Request{Method: http.MethodGet, Path: path, Headers: map[string]string{"X-Request-Id": id}})
 }
 
 func keepsTheRequestID(ctx context.Context, witness Witness) error {

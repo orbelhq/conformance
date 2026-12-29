@@ -31,7 +31,8 @@ type engine struct {
 func PostgreSQL(image string, arguments ...string) Configuration {
 	settings := func(password string) map[string]string {
 		return map[string]string{
-			"CLIENT":            "psql --quiet --tuples-only --no-align --set ON_ERROR_STOP=1 postgresql://postgres:" + password + "@127.0.0.1/" + name,
+			"CLIENT": "psql --quiet --tuples-only --no-align --set ON_ERROR_STOP=1 " +
+				"postgresql://postgres:" + password + "@127.0.0.1/" + name,
 			"POSTGRES_DB":       name,
 			"POSTGRES_PASSWORD": password,
 		}
@@ -60,7 +61,8 @@ func MariaDB(image string) Configuration {
 func mySQLEngine(tool string) engine {
 	settings := func(password string) map[string]string {
 		return map[string]string{
-			"CLIENT":              tool + " --host=127.0.0.1 --user=root --password=" + password + " --skip-column-names " + name,
+			"CLIENT": tool + " --host=127.0.0.1 --user=root --password=" + password +
+				" --skip-column-names " + name,
 			"MYSQL_DATABASE":      name,
 			"MYSQL_ROOT_PASSWORD": password,
 		}
@@ -100,7 +102,12 @@ func (r Configuration) composeFile(password string) composition {
 		Environment: r.engine.settings(password),
 		Ports:       []string{r.engine.port},
 		// Docker reads two dollars as one, and leaves the word to the container.
-		Healthcheck: healthcheck{Test: []string{"CMD-SHELL", "echo 'SELECT 1;' | $$CLIENT"}, Interval: "500ms", StartPeriod: "1s", Retries: 120},
+		Healthcheck: healthcheck{
+			Test:        []string{"CMD-SHELL", "echo 'SELECT 1;' | $$CLIENT"},
+			Interval:    "500ms",
+			StartPeriod: "1s",
+			Retries:     120,
+		},
 	}}
 
 	if r.hasPooler {
@@ -120,7 +127,12 @@ func pgBouncer(password string) composeService {
 			"DEFAULT_POOL_SIZE": "2",
 			"POOL_MODE":         "transaction",
 		},
-		Ports:       []string{"5432"},
-		Healthcheck: healthcheck{Test: []string{"CMD-SHELL", "pg_isready -h 127.0.0.1"}, Interval: "500ms", StartPeriod: "1s", Retries: 120},
+		Ports: []string{"5432"},
+		Healthcheck: healthcheck{
+			Test:        []string{"CMD-SHELL", "pg_isready -h 127.0.0.1"},
+			Interval:    "500ms",
+			StartPeriod: "1s",
+			Retries:     120,
+		},
 	}
 }

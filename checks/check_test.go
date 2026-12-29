@@ -50,7 +50,10 @@ func TestEveryCheckNamesRulesThatExist(t *testing.T) {
 			t.Errorf("no rule asks for this: the core %s", check.Says)
 		}
 
-		unknown := slices.DeleteFunc(slices.Clone(check.Rules), func(number string) bool { return slices.Contains(known, number) })
+		unknown := slices.DeleteFunc(
+			slices.Clone(check.Rules),
+			func(number string) bool { return slices.Contains(known, number) },
+		)
 		if len(unknown) > 0 {
 			t.Errorf("%v are not rules that this suite checks: the core %s", unknown, check.Says)
 		}

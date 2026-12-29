@@ -12,9 +12,12 @@ import (
 
 func logs() []Check {
 	return []Check{
-		{Says: "writes flat JSON lines, each with the fields of every line", Rules: []string{"O1", "O2", "P9"}, Step: 3, Run: onServer(withServiceName(), writesFlatLines)},
-		{Says: "writes one line for a request, with its route, status and time", Rules: []string{"O3"}, Step: 3, Run: writesOneLineForEachRequest},
-		{Says: "writes what an installed package logs, under the name library.message", Rules: []string{"O1"}, Step: 3, Run: writesLibraryMessages},
+		{Says: "writes flat JSON lines, each with the fields of every line",
+			Rules: []string{"O1", "O2", "P9"}, Step: 3, Run: onServer(withServiceName(), writesFlatLines)},
+		{Says: "writes one line for a request, with its route, status and time",
+			Rules: []string{"O3"}, Step: 3, Run: writesOneLineForEachRequest},
+		{Says: "writes what an installed package logs, under the name library.message",
+			Rules: []string{"O1"}, Step: 3, Run: writesLibraryMessages},
 		{Says: "writes a failure once, with every cause", Rules: []string{"O4"}, Step: 3, Run: writesAFailureOnce},
 	}
 }
@@ -76,7 +79,13 @@ func isComplete(line program.Line) error {
 func writesOneLineForEachRequest(ctx context.Context, witness Witness) error {
 	return checkEach(map[string]expectedRequestLine{
 		"success": {path: countries + "FR", route: countries + "{countryCode}", status: http.StatusOK, level: "info"},
-		"refusal": {path: countries + "XX", route: countries + "{countryCode}", status: http.StatusConflict, level: "info", reason: "country_closed"},
+		"refusal": {
+			path:   countries + "XX",
+			route:  countries + "{countryCode}",
+			status: http.StatusConflict,
+			level:  "info",
+			reason: "country_closed",
+		},
 		"failure": {path: unwritable, route: unwritable, status: http.StatusInternalServerError, level: "error"},
 	}, func(expected expectedRequestLine) error {
 		line, err := requestLine(ctx, witness, witness.API().Get(ctx, expected.path))
@@ -109,7 +118,10 @@ func writesLibraryMessages(ctx context.Context, witness Witness) error {
 }
 
 func writesAFailureOnce(ctx context.Context, witness Witness) error {
-	lines, err := witness.Server.Output.WaitForRequestLines(ctx, witness.API().Post(ctx, failures, `{"text":"hello"}`).RequestID)
+	lines, err := witness.Server.Output.WaitForRequestLines(
+		ctx,
+		witness.API().Post(ctx, failures, `{"text":"hello"}`).RequestID,
+	)
 	if err != nil {
 		return err
 	}
@@ -136,7 +148,8 @@ func failureIn(lines []program.Line) (program.Line, error) {
 		return nil, fmt.Errorf("%d lines tell the failure, expected 1: %v", len(failed), failed)
 	}
 
-	if failed[0]["event.name"] != "exception" || failed[0]["level"] != "error" || failed[0]["exception.stacktrace"] == nil {
+	if failed[0]["event.name"] != "exception" || failed[0]["level"] != "error" ||
+		failed[0]["exception.stacktrace"] == nil {
 		return nil, fmt.Errorf("the failure is not the event exception, at the level error, with its stack: %v", failed[0])
 	}
 

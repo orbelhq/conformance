@@ -28,10 +28,18 @@ func main() {
 	step := flag.Int("step", lastStep, "do the checks up to this step of the construction")
 	database := flag.String("database", "", "the address of an empty MySQL or PostgreSQL database, instead of SQLite")
 	rule := flag.String("rule", "", "do only the checks of this rule, such as H6")
-	noContainer := flag.Bool("no-container", false, "the core builds its classes in plain code, as in Go, Rust and Node.js")
+	noContainer := flag.Bool(
+		"no-container",
+		false,
+		"the core builds its classes in plain code, as in Go, Rust and Node.js",
+	)
 
 	flag.Usage = func() {
-		if _, err := fmt.Fprintln(flag.CommandLine.Output(), "Usage: conformance [-step 3] [-rule H6] [-database postgresql://…] [-no-container] <directory of the witness>"); err == nil {
+		_, err := fmt.Fprintln(
+			flag.CommandLine.Output(),
+			"Usage: conformance [-step 3] [-rule H6] [-database postgresql://…] [-no-container] <directory of the witness>",
+		)
+		if err == nil {
 			flag.PrintDefaults()
 		}
 	}
@@ -68,6 +76,7 @@ func runChecks(ctx context.Context, witness program.Program, chosen []checks.Che
 
 func (c selection) apply(all []checks.Check) []checks.Check {
 	return slices.DeleteFunc(all, func(check checks.Check) bool {
-		return check.Step > c.step || (check.OfContainer && !c.hasContainer) || (c.rule != "" && !slices.Contains(check.Rules, c.rule))
+		return check.Step > c.step || (check.OfContainer && !c.hasContainer) ||
+			(c.rule != "" && !slices.Contains(check.Rules, c.rule))
 	})
 }

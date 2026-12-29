@@ -10,11 +10,15 @@ import (
 
 func parcelVersions() []Check {
 	return []Check{
-		{Says: "changes only the fields that a PATCH sends", Rules: []string{"H13", "P6"}, Step: 4, Run: changesOnlyWhatIsSent},
-		{Says: "refuses a change without the version that was read", Rules: []string{"P6", "H25"}, Step: 4, Run: asksForTheVersion},
+		{Says: "changes only the fields that a PATCH sends",
+			Rules: []string{"H13", "P6"}, Step: 4, Run: changesOnlyWhatIsSent},
+		{Says: "refuses a change without the version that was read",
+			Rules: []string{"P6", "H25"}, Step: 4, Run: asksForTheVersion},
 		{Says: "refuses a change of an old version", Rules: []string{"P6", "H25"}, Step: 4, Run: refusesAnOldVersion},
-		{Says: "lets one caller win when ten change the same version", Rules: []string{"P6", "T10"}, Step: 4, Run: letsOneCallerWin},
-		{Says: "loses none of twenty changes made together", Rules: []string{"P6", "T10", "T11"}, Step: 4, Run: losesNoChange},
+		{Says: "lets one caller win when ten change the same version",
+			Rules: []string{"P6", "T10"}, Step: 4, Run: letsOneCallerWin},
+		{Says: "loses none of twenty changes made together",
+			Rules: []string{"P6", "T10", "T11"}, Step: 4, Run: losesNoChange},
 		{Says: "removes a thing for good", Rules: []string{"H13"}, Step: 4, Run: removesAParcel},
 	}
 }
@@ -73,11 +77,14 @@ func asksForTheVersion(ctx context.Context, witness Witness) error {
 		return err
 	}
 
-	if err := witness.API().Send(ctx, versionedRequest{address, ""}.prioritize()).RefusesWith(http.StatusPreconditionRequired, "version_required"); err != nil {
+	answer := witness.API().Send(ctx, versionedRequest{address, ""}.prioritize())
+	if err := answer.RefusesWith(http.StatusPreconditionRequired, "version_required"); err != nil {
 		return err
 	}
 
-	return witness.API().Send(ctx, versionedRequest{address, ""}.remove()).RefusesWith(http.StatusPreconditionRequired, "version_required")
+	return witness.API().
+		Send(ctx, versionedRequest{address, ""}.remove()).
+		RefusesWith(http.StatusPreconditionRequired, "version_required")
 }
 
 func refusesAnOldVersion(ctx context.Context, witness Witness) error {
@@ -91,11 +98,13 @@ func refusesAnOldVersion(ctx context.Context, witness Witness) error {
 		return err
 	}
 
-	if err := witness.API().Send(ctx, versionedRequest{address, old}.prioritize()).RefusesWith(http.StatusPreconditionFailed, "conflict"); err != nil {
+	changed := witness.API().Send(ctx, versionedRequest{address, old}.prioritize())
+	if err := changed.RefusesWith(http.StatusPreconditionFailed, "conflict"); err != nil {
 		return err
 	}
 
-	if err := witness.API().Send(ctx, versionedRequest{address, old}.remove()).RefusesWith(http.StatusPreconditionFailed, "conflict"); err != nil {
+	removed := witness.API().Send(ctx, versionedRequest{address, old}.remove())
+	if err := removed.RefusesWith(http.StatusPreconditionFailed, "conflict"); err != nil {
 		return err
 	}
 

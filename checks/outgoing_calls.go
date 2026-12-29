@@ -16,14 +16,19 @@ import (
 
 func outgoingCalls() []Check {
 	return []Check{
-		{Says: "calls no private address, whatever the way to write it", Rules: []string{"P16", "X11"}, Step: 6, Run: callsNothingPrivate},
-		{Says: "follows no redirection to a private address", Rules: []string{"P16", "X11"}, Step: 6, Run: followsNoRedirection},
-		{Says: "answers 503 when a service cannot be reached", Rules: []string{"H25"}, Step: 6, Run: reportsAnUnavailableService},
-		{Says: "refuses to start with a private service that has no port", Rules: []string{"P16", "L9"}, Step: 6, Run: refusesAWrongService},
+		{Says: "calls no private address, whatever the way to write it",
+			Rules: []string{"P16", "X11"}, Step: 6, Run: callsNothingPrivate},
+		{Says: "follows no redirection to a private address",
+			Rules: []string{"P16", "X11"}, Step: 6, Run: followsNoRedirection},
+		{Says: "answers 503 when a service cannot be reached",
+			Rules: []string{"H25"}, Step: 6, Run: reportsAnUnavailableService},
+		{Says: "refuses to start with a private service that has no port",
+			Rules: []string{"P16", "L9"}, Step: 6, Run: refusesAWrongService},
 	}
 }
 
-// privateService is a service of the machine that nobody declared. It counts each connection, even one that says nothing.
+// privateService is a service of the machine that nobody declared. It counts each connection, even one that says
+// nothing.
 type privateService struct {
 	server      *httptest.Server
 	connections atomic.Int32
@@ -64,7 +69,9 @@ func callsNothingPrivate(ctx context.Context, witness Witness) error {
 
 	failures := []error{}
 
-	for _, host := range []string{"127.0.0.1", "localhost", "127.1", "2130706433", "0x7f000001", "0.0.0.0", "[::1]", "[::ffff:127.0.0.1]"} {
+	for _, host := range []string{
+		"127.0.0.1", "localhost", "127.1", "2130706433", "0x7f000001", "0.0.0.0", "[::1]", "[::ffff:127.0.0.1]",
+	} {
 		for _, scheme := range []string{"http://", "https://"} {
 			failures = append(failures, isRefused(ctx, witness.API(), address, scheme+host+":"+hidden.port()+"/"))
 		}
@@ -95,21 +102,24 @@ func followsNoRedirection(ctx context.Context, witness Witness) error {
 	}))
 	defer friend.Close()
 
-	return onServer(program.Settings{"ALLOWED_PRIVATE_HOSTS": friend.Listener.Addr().String()}, func(ctx context.Context, server *program.Server) error {
-		client := api.Client{Address: server.Address}
+	return onServer(
+		program.Settings{"ALLOWED_PRIVATE_HOSTS": friend.Listener.Addr().String()},
+		func(ctx context.Context, server *program.Server) error {
+			client := api.Client{Address: server.Address}
 
-		address, _, err := register(ctx, client)
-		if err != nil {
-			return err
-		}
+			address, _, err := register(ctx, client)
+			if err != nil {
+				return err
+			}
 
-		called := client.Post(ctx, address+"/calls", "{"+field("url", friend.URL)+"}").Failure()
-		if called == nil && received.Load() != 1 {
-			called = fmt.Errorf("the declared service received %d calls, expected 1", received.Load())
-		}
+			called := client.Post(ctx, address+"/calls", "{"+field("url", friend.URL)+"}").Failure()
+			if called == nil && received.Load() != 1 {
+				called = fmt.Errorf("the declared service received %d calls, expected 1", received.Load())
+			}
 
-		return errors.Join(called, hidden.receivedNothing())
-	})(ctx, witness)
+			return errors.Join(called, hidden.receivedNothing())
+		},
+	)(ctx, witness)
 }
 
 // reportsAnUnavailableService declares a service that is closed: it did nothing, for sure.
@@ -117,27 +127,33 @@ func reportsAnUnavailableService(ctx context.Context, witness Witness) error {
 	closed := httptest.NewServer(http.NotFoundHandler())
 	closed.Close()
 
-	return onServer(program.Settings{"ALLOWED_PRIVATE_HOSTS": closed.Listener.Addr().String()}, func(ctx context.Context, server *program.Server) error {
-		client := api.Client{Address: server.Address}
+	return onServer(
+		program.Settings{"ALLOWED_PRIVATE_HOSTS": closed.Listener.Addr().String()},
+		func(ctx context.Context, server *program.Server) error {
+			client := api.Client{Address: server.Address}
 
-		address, _, err := register(ctx, client)
-		if err != nil {
-			return err
-		}
+			address, _, err := register(ctx, client)
+			if err != nil {
+				return err
+			}
 
-		answer := client.Post(ctx, address+"/calls", "{"+field("url", closed.URL)+"}")
-		if err := answer.RefusesWith(http.StatusServiceUnavailable, "service_unavailable"); err != nil {
-			return err
-		}
+			answer := client.Post(ctx, address+"/calls", "{"+field("url", closed.URL)+"}")
+			if err := answer.RefusesWith(http.StatusServiceUnavailable, "service_unavailable"); err != nil {
+				return err
+			}
 
-		if answer.Headers.Get("Retry-After") == "" {
-			return answer.Wrong("no Retry-After")
-		}
+			if answer.Headers.Get("Retry-After") == "" {
+				return answer.Wrong("no Retry-After")
+			}
 
-		return nil
-	})(ctx, witness)
+			return nil
+		},
+	)(ctx, witness)
 }
 
 func refusesAWrongService(ctx context.Context, witness Witness) error {
-	return startRefusal{program.Settings{"ALLOWED_PRIVATE_HOSTS": "receipts"}, []string{"ALLOWED_PRIVATE_HOSTS", "receipts"}}.check(ctx, witness)
+	return startRefusal{
+		program.Settings{"ALLOWED_PRIVATE_HOSTS": "receipts"},
+		[]string{"ALLOWED_PRIVATE_HOSTS", "receipts"},
+	}.check(ctx, witness)
 }

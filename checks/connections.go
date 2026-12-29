@@ -5,7 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
-	"slices"
+	"strconv"
 	"time"
 
 	"github.com/orbelhq/conformance/api"
@@ -34,18 +34,47 @@ func limitsItsConnections(ctx context.Context, bench Bench, database *databases.
 			answered <- atOnce(9, func() api.Answer { return client.Get(ctx, parcelCounts+"?sender=Ada&seconds=1") })
 		}()
 
-		time.Sleep(time.Second / 2)
+		most := 0
 
-		// The suite, and the watch of the container, look at the database with psql.
-		open, err := database.Run(ctx, "SELECT count(*) FROM pg_stat_activity WHERE datname = 'app' AND application_name <> 'psql';")
-		if err == nil && !slices.Contains([]string{"1", "2", "3"}, open) {
-			err = fmt.Errorf("the server has %s connections, expected 1 to 3", open)
+		for {
+			open, err := connectionsOf(ctx, database)
+			if err != nil {
+				return errors.Join(err, allAnswered(<-answered))
+			}
+
+			most = max(most, open)
+
+			select {
+			case answers := <-answered:
+				return errors.Join(allAnswered(answers), isWithin(most))
+			case <-time.After(time.Second / 10):
+			}
 		}
-
-		_, refused := countOf(<-answered, http.StatusOK)
-
-		return errors.Join(err, refused)
 	})(ctx, bench)
+}
+
+func allAnswered(answers []api.Answer) error {
+	_, err := countOf(answers, http.StatusOK)
+
+	return err
+}
+
+func isWithin(most int) error {
+	if most < 1 || most > 3 {
+		return fmt.Errorf("the server has %d connections, expected 1 to 3", most)
+	}
+
+	return nil
+}
+
+// connectionsOf leaves out psql: the suite, and the watch of the container, look at the database with it.
+func connectionsOf(ctx context.Context, database *databases.Database) (int, error) {
+	open, err := database.Run(ctx, "SELECT count(*) FROM pg_stat_activity WHERE datname = 'app' AND application_name <> 'psql';")
+	if err != nil {
+		return 0, err
+	}
+
+	return strconv.Atoi(open)
 }
 
 // endsTheWaitForAConnection keeps the only connection in a transaction, and asks for something else.

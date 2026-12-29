@@ -11,6 +11,18 @@ import (
 	"github.com/orbelhq/conformance/program"
 )
 
+// The other program keeps the parcels until 3 seconds after the core starts to wait for them.
+const keepsUntilSomebodyWaits = `BEGIN;
+SELECT id FROM parcels FOR UPDATE;
+DO $$ BEGIN
+	FOR turn IN 1..600 LOOP
+		EXIT WHEN EXISTS (SELECT 1 FROM pg_locks WHERE NOT granted);
+		PERFORM pg_sleep(0.05);
+	END LOOP;
+	PERFORM pg_sleep(3);
+END $$;
+COMMIT;`
+
 func slowQueries() []Check {
 	return []Check{
 		{Says: "measures its statements, under the names of OpenTelemetry", Rules: []string{"P19"}, Step: 9, Run: measuresStatements},
@@ -48,7 +60,7 @@ func writesASlowStatement(ctx context.Context, bench Bench, database *databases.
 			return err
 		}
 
-		writer := occupation{"BEGIN; SELECT id FROM parcels FOR UPDATE; SELECT pg_sleep(4); COMMIT;", postgreSQLSleeps}
+		writer := occupation{keepsUntilSomebodyWaits, postgreSQLSleeps}
 
 		return writer.during(ctx, database, func() error {
 			answer := client.Post(ctx, address+"/weighings", `{"grams":1}`)

@@ -4,12 +4,17 @@ import (
 	"context"
 	"fmt"
 	"net/http"
+	"slices"
 	"strings"
+	"time"
 
 	"github.com/orbelhq/conformance/api"
 	"github.com/orbelhq/conformance/databases"
 	"github.com/orbelhq/conformance/program"
 )
+
+// longWait is what the core waits at least: the other program sleeps for 3 seconds.
+const longWait = 2900 * time.Millisecond
 
 // The other program keeps the parcels until 3 seconds after the core starts to wait for them.
 const keepsUntilSomebodyWaits = `BEGIN;
@@ -26,7 +31,7 @@ COMMIT;`
 func slowQueries() []Check {
 	return []Check{
 		{Says: "measures its statements, under the names of OpenTelemetry", Rules: []string{"P19"}, Step: 9, Run: measuresStatements},
-		{Says: "writes a slow statement in the logs, without its values", Rules: []string{"P19", "O6"}, Step: 4, Run: onDatabase(databases.PostgreSQL(postgreSQL), writesASlowStatement)},
+		{Says: "writes a statement of 500 ms or more in the logs, without its values, and no fast one", Rules: []string{"P19", "O6"}, Step: 4, Run: onDatabase(databases.PostgreSQL(postgreSQL), writesASlowStatement)},
 	}
 }
 
@@ -55,11 +60,23 @@ func writesASlowStatement(ctx context.Context, bench Bench, database *databases.
 	return onServer(program.Settings{"DATABASE_URL": database.Address()}, func(ctx context.Context, server *program.Server) error {
 		client := api.Client{Address: server.Address}
 
-		address, parcel, err := register(ctx, client)
+		created := client.Post(ctx, parcels, aParcel(field("label", "Books")))
+
+		var parcel parcelView
+		if err := created.Read(http.StatusCreated, &parcel); err != nil {
+			return err
+		}
+
+		quick, err := server.Output.Of(ctx, created.RequestID)
 		if err != nil {
 			return err
 		}
 
+		if found := slowIn(quick); len(found) != 0 {
+			return fmt.Errorf("a fast statement is written as a slow one: %v", found)
+		}
+
+		address := parcels + "/" + parcel.ID
 		writer := occupation{keepsUntilSomebodyWaits, postgreSQLSleeps}
 
 		return writer.during(ctx, database, func() error {
@@ -73,24 +90,36 @@ func writesASlowStatement(ctx context.Context, bench Bench, database *databases.
 				return err
 			}
 
-			return namesAStatement(lines, parcel)
+			return tellsTheStatement(slowIn(lines), parcel)
 		})
 	})(ctx, bench)
 }
 
-func namesAStatement(lines []program.Line, parcel parcelView) error {
-	for _, line := range lines {
-		statement, isStatement := line["db.query.text"].(string)
-		if !isStatement || !strings.Contains(statement, "parcels") {
-			continue
-		}
+func slowIn(lines []program.Line) []program.Line {
+	return slices.DeleteFunc(lines, func(line program.Line) bool { return line["event.name"] != "database.slow" })
+}
 
-		if written := fmt.Sprint(line); strings.Contains(written, parcel.TrackingNumber) || strings.Contains(statement, parcel.ID) {
-			return fmt.Errorf("the slow statement shows a value: %s", statement)
-		}
-
-		return nil
+func tellsTheStatement(slow []program.Line, parcel parcelView) error {
+	if len(slow) != 1 {
+		return fmt.Errorf("%d lines say database.slow, expected 1: %v", len(slow), slow)
 	}
 
-	return fmt.Errorf("no line of the request has the slow statement in db.query.text: %v", lines)
+	line := slow[0]
+	if line["level"] != "warn" {
+		return fmt.Errorf("the slow statement is not at the level warn: %v", line)
+	}
+
+	if statement, isText := line["db.query.text"].(string); !isText || !strings.Contains(statement, "parcels") {
+		return fmt.Errorf("db.query.text does not hold the statement: %v", line)
+	}
+
+	if spent, isNumber := line["duration_ms"].(float64); !isNumber || spent < longWait.Seconds()*1000 {
+		return fmt.Errorf("duration_ms is %v, expected %s or more", line["duration_ms"], longWait)
+	}
+
+	if written := fmt.Sprint(line); strings.Contains(written, parcel.TrackingNumber) || strings.Contains(written, parcel.ID) {
+		return fmt.Errorf("the slow statement shows a value: %v", line)
+	}
+
+	return nil
 }

@@ -28,30 +28,55 @@ func isolation() []Check {
 // countsTwice stores a parcel between two counts of the same request, and expects the second one to have this many more.
 func countsTwice(path string, more int) func(context.Context, Bench) error {
 	return func(ctx context.Context, bench Bench) error {
-		sender := newNumber()
-		if _, err := registerFor(ctx, bench.API(), sender); err != nil {
-			return err
+		for range 5 {
+			seen, err := countAround(ctx, bench.API(), path)
+			if err != nil {
+				return err
+			}
+
+			if !seen.isInTime {
+				continue
+			}
+
+			if seen.Second != seen.First+more {
+				return fmt.Errorf("%s counted %d, then %d, expected %d more", path, seen.First, seen.Second, more)
+			}
+
+			return nil
 		}
 
-		answered := make(chan api.Answer, 1)
-		go func() { answered <- bench.API().Get(ctx, path+"?seconds=2&sender="+sender) }()
-
-		time.Sleep(between / 2)
-
-		_, stored := registerFor(ctx, bench.API(), sender)
-		answer := <-answered
-
-		var counts struct{ First, Second int }
-		if err := errors.Join(stored, answer.Read(http.StatusOK, &counts)); err != nil {
-			return err
-		}
-
-		if counts.First != 1 || counts.Second != 1+more {
-			return answer.Wrong("expected 1, then %d", 1+more)
-		}
-
-		return nil
+		return errors.New("this machine is too slow: no parcel was stored between two counts")
 	}
+}
+
+type counts struct {
+	First, Second int
+	// isInTime is true when the parcel was surely stored after the first count, and before the second one.
+	isInTime bool
+}
+
+func countAround(ctx context.Context, client api.Client, path string) (counts, error) {
+	sender := newNumber()
+	if _, err := registerFor(ctx, client, sender); err != nil {
+		return counts{}, err
+	}
+
+	started := time.Now()
+
+	answered := make(chan api.Answer, 1)
+	go func() { answered <- client.Get(ctx, path+"?seconds=2&sender="+sender) }()
+
+	time.Sleep(between / 2)
+
+	_, stored := registerFor(ctx, client, sender)
+	spent := time.Since(started)
+
+	var seen counts
+
+	err := errors.Join(stored, (<-answered).Read(http.StatusOK, &seen))
+	seen.isInTime = spent < between && seen.First == 1
+
+	return seen, err
 }
 
 func registerFor(ctx context.Context, client api.Client, sender string) (string, error) {

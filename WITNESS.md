@@ -21,12 +21,17 @@ other variables are `PATH` and `HOME`.
 - The other words end by themselves: `./program migrate`, `./program backup backups`, `./program restore backups/copy`,
   `./program feature` and `./program feature preview on`. They have the same settings as `serve`.
 - Some checks give more settings: `MIGRATE_DATABASE_URL`, `DATABASE_READ_URL`, `DATABASE_CONNECTIONS`,
-  `PRIVATE_SERVICES` and `LOG_HIDDEN_FIELDS`. When `program serve` creates the tables, it uses `MIGRATE_DATABASE_URL`.
-- A check adds the unique key `sender_already_waits` to the parcels. The witness has the conflict of this name.
-- The folders `faults/missing`, `faults/double` and `faults/circle` are three small witnesses that are wrong on purpose.
-  Each has its own `program`, which must refuse to start. In the first two, an action needs the contract `LabelPrinter`:
-  nobody keeps it, or both `PaperPrinter` and `ScreenPrinter` do. In the last one, `LeftHand` and `RightHand` need each
-  other.
+  `PRIVATE_SERVICES`, `LOG_HIDDEN_FIELDS` and `ALLOWED_ORIGINS`. When `program serve` creates the tables, it uses
+  `MIGRATE_DATABASE_URL`.
+- The folder `later` holds the migration `20990101_000000_limit_open_parcels.sql`, which `program` does not read. A check
+  moves it to `migrations`. It creates the unique key `sender_already_waits`, computed with `CASE`: a sender has one open
+  parcel. The witness has the conflict of this name.
+- The folders of `faults` are small witnesses that are wrong on purpose.
+  Each has its own `program`, which must refuse to start.
+- In `faults/missing` and `faults/double`, an action needs the contract `LabelPrinter`: nobody keeps it, or both
+  `PaperPrinter` and `ScreenPrinter` do. In `faults/circle`, `LeftHand` and `RightHand` need each other.
+- In `faults/limit-name`, a route is limited per `colour`, a field that nobody sends. In `faults/limit-text`, the limit
+  of a route is written `ten per hour`.
 - Several servers run at the same time from the same directory: `program` writes nothing in it.
 
 ## Its addresses
@@ -105,6 +110,16 @@ Receives `text`, writes one line at the level `info`, and answers 204. The event
 
 Both are behind the feature `preview`, and answer `{ "version": "new" }`. The second one names another action for the
 time when the feature is closed, which answers `{ "version": "old" }`.
+
+### Three routes with a limit
+
+They answer 204 and do nothing. The first two receive `contact`, a required text.
+
+| Address | Limit |
+| --- | --- |
+| `POST /v1/invitations` | `3 per hour`, per `contact` |
+| `POST /v1/guesses` | `3 per hour`, per `contact` and `ip` |
+| `POST /v1/exports` | `3 per hour`, per caller. It has no body |
 
 ## The parcels
 

@@ -112,8 +112,12 @@ func NetworkAddress() (string, error) {
 	return "", errors.New("this machine has no address on a network")
 }
 
-// Address is what DATABASE_URL holds, for the account that can do everything.
+// Address is what DATABASE_URL, REDIS_URL or MEMCACHED_URL holds, for the account that can do everything.
 func (d *Database) Address() string {
+	if d.engine.user == "" {
+		return d.engine.scheme + "://" + d.HostAndPort("127.0.0.1")
+	}
+
 	return d.AddressForUser(d.engine.user, d.password)
 }
 
@@ -132,10 +136,11 @@ func (d *Database) HostAndPort(host string) string {
 	return net.JoinHostPort(host, d.port)
 }
 
-// Run gives the SQL to the tool of the database itself, as the account that can do everything.
-func (d *Database) Run(ctx context.Context, sql string) (string, error) {
+// Run gives the SQL, or the command of Redis, to the tool of the database itself, as the account that can do
+// everything.
+func (d *Database) Run(ctx context.Context, statement string) (string, error) {
 	command := exec.CommandContext(ctx, "docker", "compose", "exec", "--no-TTY", service, "sh", "-c", "$CLIENT")
-	command.Stdin = strings.NewReader(sql)
+	command.Stdin = strings.NewReader(statement)
 
 	return d.output(command)
 }

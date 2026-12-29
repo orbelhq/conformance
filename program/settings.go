@@ -9,13 +9,13 @@ import (
 type Settings map[string]string
 
 // productionSettings gives what a production server needs, and nothing that is optional.
-func productionSettings(ctx context.Context, folder string) (Settings, error) {
-	port, err := freePort(ctx)
+func (p Program) productionSettings(ctx context.Context, folder string) (Settings, error) {
+	port, err := p.ports.take(ctx)
 	if err != nil {
 		return nil, err
 	}
 
-	metricsPort, err := freePort(ctx)
+	metricsPort, err := p.ports.take(ctx)
 	if err != nil {
 		return nil, err
 	}

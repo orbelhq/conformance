@@ -5,8 +5,6 @@ import (
 	"encoding/json"
 	"path/filepath"
 	"strings"
-
-	"github.com/orbelhq/conformance/program"
 )
 
 // The addresses of the witness. WITNESS.md describes them.
@@ -46,9 +44,13 @@ func quoted(text string) string {
 	return string(written)
 }
 
-// onWitnessIn gives a check another witness, which has its own folder in the first one.
+// onWitnessIn gives a check another witness, which has its own folder in the first one and its own tables, so a
+// database of its own.
 func onWitnessIn(folder string, run func(context.Context, Witness) error) func(context.Context, Witness) error {
 	return func(ctx context.Context, witness Witness) error {
-		return run(ctx, Witness{Program: program.Program{Directory: filepath.Join(witness.Program.Directory, folder)}})
+		witness.Program.Directory = filepath.Join(witness.Program.Directory, folder)
+		witness.Program.Database = ""
+
+		return run(ctx, witness)
 	}
 }

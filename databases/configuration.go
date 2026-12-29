@@ -7,6 +7,8 @@ const (
 	service = "database"
 	// pooler is the one of PgBouncer, when the configuration has one.
 	pooler = "pooler"
+	// Docker reads two dollars as one, and leaves the word to the container.
+	readySQL = "echo 'SELECT 1;' | $$CLIENT"
 )
 
 // Configuration says which database to start.
@@ -20,10 +22,13 @@ type Configuration struct {
 // engine is what changes from one database to another.
 type engine struct {
 	scheme string
-	user   string
-	port   string
-	// settings make an empty database for this password. CLIENT is the tool that reads SQL on its input. It goes
-	// through the network: the server that prepares the database does not answer there.
+	// user is empty when the server asks for no account.
+	user string
+	port string
+	// ready is a shell command that succeeds once the server answers.
+	ready string
+	// settings make an empty database for this password. CLIENT is the tool that reads what Run
+	// gives it. It goes through the network: the server that prepares the database does not answer there.
 	settings func(password string) map[string]string
 }
 
@@ -38,7 +43,9 @@ func PostgreSQL(image string, arguments ...string) Configuration {
 		}
 	}
 
-	return Configuration{engine: engine{"postgresql", "postgres", "5432", settings}, image: image, arguments: arguments}
+	return Configuration{
+		engine: engine{"postgresql", "postgres", "5432", readySQL, settings}, image: image, arguments: arguments,
+	}
 }
 
 // BehindPgBouncer gives the address of a PgBouncer that keeps two connections, each one for the time of a transaction.
@@ -68,7 +75,28 @@ func mySQLEngine(tool string) engine {
 		}
 	}
 
-	return engine{"mysql", "root", "3306", settings}
+	return engine{"mysql", "root", "3306", readySQL, settings}
+}
+
+// Redis starts an empty Redis that keeps nothing on its disk.
+func Redis() Configuration {
+	settings := func(string) map[string]string { return map[string]string{"CLIENT": "redis-cli"} }
+
+	return Configuration{
+		engine:    engine{"redis", "", "6379", "redis-cli ping", settings},
+		image:     "redis:8",
+		arguments: []string{"--save", ""},
+	}
+}
+
+// Memcached starts an empty Memcached. It has no tool, so Run always fails with it.
+func Memcached() Configuration {
+	settings := func(string) map[string]string { return map[string]string{"CLIENT": "false"} }
+
+	return Configuration{
+		engine: engine{"memcached", "", "11211", "bash -c '</dev/tcp/127.0.0.1/11211'", settings},
+		image:  "memcached:1.6",
+	}
 }
 
 type composition struct {
@@ -101,9 +129,8 @@ func (r Configuration) composeFile(password string) composition {
 		Command:     r.arguments,
 		Environment: r.engine.settings(password),
 		Ports:       []string{r.engine.port},
-		// Docker reads two dollars as one, and leaves the word to the container.
 		Healthcheck: healthcheck{
-			Test:        []string{"CMD-SHELL", "echo 'SELECT 1;' | $$CLIENT"},
+			Test:        []string{"CMD-SHELL", r.engine.ready},
 			Interval:    "500ms",
 			StartPeriod: "1s",
 			Retries:     120,

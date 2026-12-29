@@ -24,7 +24,7 @@ func (p Program) prepare(ctx context.Context, changes Settings) (preparedStart, 
 		return preparedStart{}, err
 	}
 
-	settings, err := productionSettings(ctx, folder)
+	settings, err := p.productionSettings(ctx, folder)
 	if err != nil {
 		return preparedStart{}, errors.Join(err, os.RemoveAll(folder))
 	}

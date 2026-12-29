@@ -47,7 +47,7 @@ and those named below.
   the time when it is closed. This action receives another input, or gives another answer.
 - In `faults/scattered-middlewares`, two domains, `Doors` and `Windows`, each write a global middleware in
   their own file of routes. The refusal names both files.
-- The folders `accounts` and `request-order` are two other witnesses, with their own `program` and their own
+- The folders `accounts`, `request-order` and `cache` are three other witnesses, with their own `program` and their own
   `migrations`. They are described at the end.
   The first witness has no users.
 - Several servers run at the same time from the same directory: `program` writes nothing in it.
@@ -328,3 +328,27 @@ Every route below is a `POST` of this action. The checks call it with a session,
 
 `POST /v1/sessions` is public. It receives `userId`, required, opens a session for it without a password, and answers 201 with
 the new session of the core, as in the witness `accounts`. Its route says `limitSignInAttempts('userId')`.
+
+## The witness that has a cache
+
+Its folder is `cache`. It has no users, and each route is public. Its folder `migrations` also holds the file that
+`orbel add cache` writes, `…_create_cache.sql`. The checks give `CACHE_STORE`, except the one that expects a refusal
+without it.
+
+A `Price` is an aggregate with an `amount`, a whole number from 0 to 1000000. Its `id` is an identifier of the core.
+`PriceQueries` reads it through the cache of the core. Its view has `id`, `amount` and `reading`, a text at random that
+the query makes each time it asks the database: two answers with the same `reading` come from one read. The repository
+saves the price, and beside it asks the cache to forget what `GET /v1/prices/{priceId}` keeps.
+
+| Address | What it does |
+| --- | --- |
+| `POST /v1/prices` | Receives `amount`, required. Stores a price, and answers 201 with its `id` |
+| `GET /v1/prices/{priceId}` | Answers with the price, kept for one hour |
+| `GET /v1/prices/{priceId}/brief-readings` | The same, under another name, kept for one second |
+| `GET /v1/prices/{priceId}/long-readings` | The same, under another name, kept for 31 days |
+| `GET /v1/prices/{priceId}/slow-readings` | The same, under another name, kept for one hour. The query waits one second before it asks the database |
+| `GET /v1/prices/{priceId}/large-readings` | The same, under another name, kept for one hour, with a `description` of 100000 letters `é` |
+| `GET /v1/prices/{priceId}/oversized-readings` | The same, under another name, kept for one hour, with a `description` of 3000000 letters and digits at random |
+| `POST /v1/prices/{priceId}/changes` | Receives `amount`, required, and `seconds`, from 0 to 10, 0 when it is absent. Saves the price, waits, then answers 204. It has the usual transaction, which ends after the wait |
+| `POST /v1/prices/{priceId}/refused-changes` | Receives `amount`, required. Does the same without waiting, then refuses with the conflict `price_refused` |
+| `POST /v1/price-imports` | Receives `seconds`, from 0 to 10, required. Outside a transaction, takes the lock `price-import` of the core for 4 seconds, does its work, releases the lock, then answers 204. The work waits for `seconds`, even when the lock ends before |

@@ -26,6 +26,8 @@ func migrations() []Check {
 			Run: onProjectWithDatabase(databases.PostgreSQL(postgreSQL), repairsAMigration)},
 		{Says: "names a broken migration on MySQL, then goes on once it is repaired",
 			Rules: []string{"L4", "L7"}, Step: 4, Run: onProjectWithDatabase(databases.MySQL(mySQL), repairsAMigration)},
+		{Says: "applies a migration that is older than the last one, and never seen",
+			Rules: []string{"L4"}, Step: 4, Run: onSQLiteProject(appliesAnOlderMigration)},
 		{Says: "takes on SQLite only the migrations that are for it",
 			Rules: []string{"D14"}, Step: 4, Run: onSQLiteProject(choosesItsMigrations)},
 		{Says: "takes on PostgreSQL only the migrations that are for it",
@@ -41,6 +43,17 @@ func refusesAMissingFolder(ctx context.Context, own project) error {
 	}
 
 	return own.refuses(ctx, "migrations", program.Migrate)
+}
+
+// appliesAnOlderMigration reads the table of the older file from a newer one, which fails when it is absent.
+func appliesAnOlderMigration(ctx context.Context, own project) error {
+	return errors.Join(
+		own.succeeds(ctx, program.Migrate),
+		own.write("20200101_000000_create_shelves.sql", "CREATE TABLE shelves (name VARCHAR(40) PRIMARY KEY);\n"),
+		own.succeeds(ctx, program.Migrate),
+		own.write("20990101_000000_add_first_shelf.sql", "INSERT INTO shelves (name) VALUES ('first');\n"),
+		own.succeeds(ctx, program.Migrate),
+	)
 }
 
 func refusesAnotherDatabase(ctx context.Context, own project) error {

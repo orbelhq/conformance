@@ -31,6 +31,9 @@ func requestOrder() []Check {
 		{Says: "counts its own limit before the code of the project",
 			Rules: []string{"Y3", "Y4"}, Step: 6,
 			Run: onCheckpointServer(program.Settings{"REQUESTS_PER_MINUTE": "1"}, countsTheLimitBeforeTheProject)},
+		{Says: "counts a request without a session in the limit of its address",
+			Rules: []string{"Y4", "H18"}, Step: 6,
+			Run: onCheckpointServer(program.Settings{"REQUESTS_PER_MINUTE": "2"}, countsRequestsWithoutASession)},
 		{Says: "stops at the first guard that refuses, before it reads the body",
 			Rules: []string{"Y3", "Y4"}, Step: 6, Run: onCheckpointServer(nil, stopsAtTheGuard)},
 		{Says: "reads the body before it counts the limit of the route",
@@ -110,6 +113,36 @@ func countsTheLimitBeforeTheProject(ctx context.Context, server checkpointServer
 		server.passesCheckpoints(ctx, second, http.StatusTooManyRequests),
 		hasNoHeader(second, outerHeader),
 	)
+}
+
+// countsRequestsWithoutASession starts when the address has made one of its two requests of the minute, to sign in. The
+// minute of the core can end between two requests: the address then has two more.
+func countsRequestsWithoutASession(ctx context.Context, server checkpointServer) error {
+	const most = 4
+
+	ask := func() api.Answer { return server.user.client.Post(ctx, "/v1/private-checkpoints", done) }
+
+	first := ask()
+	if err := first.RefusesWith(http.StatusUnauthorized, "unauthenticated"); err != nil {
+		return err
+	}
+
+	last := ask()
+	for asked := 2; asked < most && last.Status == http.StatusUnauthorized; asked++ {
+		last = ask()
+	}
+
+	if err := server.passesCheckpoints(ctx, last, http.StatusTooManyRequests); err != nil {
+		return err
+	}
+
+	signIn := server.user.client.Post(ctx, sessions, "{"+field("userId", checkpointUser)+"}")
+	if signIn.Status == http.StatusCreated {
+		// The minute ended just before: a request without a session is not refused for the limit any more either.
+		return ask().RefusesWith(http.StatusUnauthorized, "unauthenticated")
+	}
+
+	return signIn.RefusesWith(http.StatusTooManyRequests, "too_many_requests")
 }
 
 // stopsAtTheGuard asks several times on a route that has a limit of one: the refusal of a guard does not count.

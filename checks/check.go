@@ -44,8 +44,9 @@ func All() []Check {
 	return slices.Concat(
 		logs(), logContents(), hiddenFields(), logOutputs(), tracing(),
 		starts(), jsonBodies(), values(), inputs(), addresses(), answers(), limits(), timeouts(), stops(),
-		storage(), projectValues(), lists(), searches(), parcelVersions(), idempotency(), transactions(),
-		databaseStarts(), databaseAccounts(), migrations(), backups(),
+		storage(), projectValues(), lists(), searches(), parcelVersions(), idempotency(), refusedIdempotencyKeys(),
+		transactions(),
+		databaseStarts(), databaseAccounts(), coreTables(), migrations(), backups(),
 		isolation(), shortTransactions(), connections(), replicas(), replicaOutages(), connectionPooler(),
 		features(), slowQueries(), migrationLocks(), uniqueKeys(), dependencyInjection(),
 		rateLimits(), proxies(), origins(), outgoingCalls(),

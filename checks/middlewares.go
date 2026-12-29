@@ -17,7 +17,11 @@ func middlewares() []Check {
 		{Says: "goes on without a middleware that fails, and writes its failure",
 			Rules: []string{"Y6"}, Step: 6, Run: onCheckpointServer(nil, goesOnWhenAMiddlewareFails)},
 		{Says: "runs the action once when a middleware continues twice",
-			Rules: []string{"Y6"}, Step: 6, Run: onCheckpointServer(nil, runsTheActionOnce)},
+			Rules: []string{"Y6"}, Step: 6,
+			Run: onCheckpointServer(nil, runsTheActionOnce("/v1/repeated-checkpoints", "RepeatingMiddleware"))},
+		{Says: "goes on when a middleware never continues",
+			Rules: []string{"Y6"}, Step: 6,
+			Run: onCheckpointServer(nil, runsTheActionOnce("/v1/checkpoints-that-never-continue", "StoppingMiddleware"))},
 		{Says: "shows a middleware the route, the caller and the headers, without those that prove who calls",
 			Rules: []string{"E20"}, Step: 6, Run: onCheckpointServer(nil, showsTheRequestToAMiddleware)},
 		{Says: "lets a middleware add a header, and replace none of its own",
@@ -71,8 +75,13 @@ func isMiddlewareFailure(line program.Line) bool {
 		strings.Contains(fmt.Sprint(line["exception.message"]), "The middleware is broken.")
 }
 
-func runsTheActionOnce(ctx context.Context, server checkpointServer) error {
-	return server.runsTheActionInsideGlobalMiddlewares(ctx, server.post(ctx, "/v1/repeated-checkpoints", done))
+func runsTheActionOnce(address, middleware string) func(context.Context, checkpointServer) error {
+	return func(ctx context.Context, server checkpointServer) error {
+		return server.passesCheckpoints(
+			ctx, server.post(ctx, address, done), http.StatusNoContent,
+			insideGlobalMiddlewares(http.StatusNoContent, middleware, "action")...,
+		)
+	}
 }
 
 func showsTheRequestToAMiddleware(ctx context.Context, server checkpointServer) error {

@@ -36,7 +36,10 @@ other variables are `PATH` and `HOME`.
   `faults/unlimited-sign-in`, `POST /v1/sessions` is public, its action opens a session, and the route does not say
   `limitSignInAttempts`. In `faults/not-a-guard`, the project has a right sign in, and the route `POST /v1/doors` names the guard `TeamOnly`, a class that
   does not keep the contract of a guard. When the compiler of the language refuses it, `program` ends with this refusal.
-- The folder `accounts` is another witness, with its own `program` and its own `migrations`. It is described at the end.
+- In `faults/scattered-middlewares`, two domains, `Doors` and `Windows`, each write a global middleware in
+  their own file of routes. The refusal names both files.
+- The folders `accounts` and `request-order` are two other witnesses, with their own `program` and their own
+  `migrations`. They are described at the end.
   The first witness has no users.
 - Several servers run at the same time from the same directory: `program` writes nothing in it.
 
@@ -280,3 +283,38 @@ The three other addresses of the sessions come from the core.
 
 The checks run the actions `CreateUser`, `WriteNote` and `WriteRefusedNote` with `./program run`. The domains `Users` and
 `Notes` both have an action `Greet`.
+
+## The witness that shows the order of a request
+
+Its folder is `request-order`. Each piece of the project leaves a checkpoint in the logs: a line at the level `info`, with
+the event `checkpoint.passed`, the message `Checkpoint passed`, and its name in the field `checkpoint`. The core adds the
+`request_id`, as on every line that a request writes, also when a guard writes it.
+
+| Piece | Its checkpoints |
+| --- | --- |
+| The global middlewares `OuterMiddleware`, then `InnerMiddleware` | `OuterMiddleware before`, then `OuterMiddleware after 204` with the status of the answer. Then it adds the header `X-OuterMiddleware: seen`. The first line of `OuterMiddleware` also has `checkpoint.caller`, the identifier of the caller, and `checkpoint.route`, the path of the route |
+| The middlewares of a route `RouteMiddleware`, then `LastMiddleware` | The same, with their own names |
+| The guards `FirstGuard` and `SecondGuard`, which say yes, and `RefusingGuard`, which says no | The name of the guard |
+| The action `PassCheckpoint` | `action`, as soon as it starts |
+| `HeaderMiddleware` | `HeaderMiddleware reads X-App-Version=3.2.0 Authorization= Cookie= Proxy-Authorization=`, with the value that it reads of each header, or nothing when the core refuses to show it |
+
+`PassCheckpoint` receives `outcome`, required. `done` answers 204. `refused` is the conflict `checkpoint_refused`. `failed`
+fails in the same way as the action of `POST /v1/failures`. `slow` waits 600 ms, then answers 204.
+
+Every route below is a `POST` of this action. The checks call it with a session, except to see a 401.
+
+| Address | Its guards, middlewares and limit |
+| --- | --- |
+| `/v1/checkpoints` | `FirstGuard`, `SecondGuard`, then `RouteMiddleware`, `LastMiddleware`, written in this order on the route |
+| `/v1/reordered-checkpoints` | The same, and the limit `1 per hour`, per `ip`. The route writes them in the order limit, `RouteMiddleware`, `FirstGuard`, `LastMiddleware`, `SecondGuard` |
+| `/v1/private-checkpoints` | None |
+| `/v1/refused-checkpoints` | `RefusingGuard`, then `SecondGuard`. The limit is `1 per hour`, per `ip` |
+| `/v1/limited-checkpoints` | The limit is `1 per hour`, per `ip` |
+| `/v1/checkpoints-that-fail-before` | A middleware that fails before it continues, in the same way as the action. Its failure says `The middleware is broken.` |
+| `/v1/checkpoints-that-fail-after` | A middleware that continues, then fails in the same way |
+| `/v1/repeated-checkpoints` | A middleware that continues twice |
+| `/v1/slow-checkpoints` | `FirstGuard`, a middleware that waits 300 ms before it continues and 300 ms after, and the limit `10 per hour`, per `ip` |
+| `/v1/checkpoints-with-headers` | `HeaderMiddleware`. After the action, it adds `X-Added: yes`, then tries to give another value to `Content-Type`, `Cache-Control`, `X-Request-Id` and `X-Content-Type-Options`, and goes on when the core refuses |
+
+`POST /v1/sessions` is public. It receives `userId`, required, opens a session for it without a password, and answers 201 with
+the new session of the core, as in the witness `accounts`. Its route says `limitSignInAttempts('userId')`.

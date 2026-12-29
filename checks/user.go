@@ -66,10 +66,11 @@ func (u user) withTokenOf(answer api.Answer) (user, error) {
 }
 
 func (u user) send(ctx context.Context, method, path, body string) api.Answer {
-	return u.client.Send(
-		ctx,
-		api.Request{Method: method, Path: path, Body: body, Headers: map[string]string{"Authorization": "Bearer " + u.token}},
-	)
+	return u.client.Send(ctx, api.Request{Method: method, Path: path, Body: body, Headers: u.authorization()})
+}
+
+func (u user) authorization() map[string]string {
+	return map[string]string{"Authorization": "Bearer " + u.token}
 }
 
 func (u user) changePassword(ctx context.Context, next string) api.Answer {

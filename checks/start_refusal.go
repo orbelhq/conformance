@@ -7,6 +7,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/orbelhq/conformance/api"
 	"github.com/orbelhq/conformance/program"
 )
 
@@ -51,4 +52,34 @@ func (r startRefusal) output(ctx context.Context, witness Witness) (string, erro
 	}
 
 	return output, nil
+}
+
+// stopsWithoutAnswering asks a program that must refuse to start, until it ends: no request may get an answer.
+func stopsWithoutAnswering(name string) func(context.Context, Witness) error {
+	return func(ctx context.Context, witness Witness) error {
+		server, err := faultyWitness(witness, name).Program.Launch(ctx, nil)
+		if err != nil {
+			return err
+		}
+
+		return errors.Join(neverAnswers(ctx, server), server.Kill())
+	}
+}
+
+func neverAnswers(ctx context.Context, server *program.Server) error {
+	const pause = 20 * time.Millisecond
+
+	client := api.Client{Address: server.Address}
+
+	for start := time.Now(); time.Since(start) < refusalLimit; {
+		if answer := client.Get(ctx, "/health/live"); answer.Failure() == nil {
+			return answer.Wrong("the program answered %d before it refused to start", answer.Status)
+		}
+
+		if code, err := server.WaitForExit(ctx, pause); err == nil && code != 0 {
+			return nil
+		}
+	}
+
+	return fmt.Errorf("the program still runs after %s", refusalLimit)
 }

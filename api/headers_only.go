@@ -14,15 +14,21 @@ import (
 const refusalLimit = 5 * time.Second
 
 // SendHeadersOnly says that a JSON body of this size comes, sends none of it, and gives the status of the answer.
-func (c Client) SendHeadersOnly(ctx context.Context, line string, size int) (int, error) {
+func (c Client) SendHeadersOnly(ctx context.Context, request Request, size int) (int, error) {
 	connection, err := new(net.Dialer).DialContext(ctx, "tcp", c.Address)
 	if err != nil {
 		return 0, err
 	}
 
-	status, err := sendHeaders(connection, fmt.Sprintf(
-		"%s HTTP/1.1\r\nHost: %s\r\nContent-Type: application/json\r\nContent-Length: %d\r\n\r\n", line, c.Address, size,
-	))
+	head := fmt.Sprintf(
+		"%s %s HTTP/1.1\r\nHost: %s\r\nContent-Type: application/json\r\nContent-Length: %d\r\n",
+		request.Method, request.Path, c.Address, size,
+	)
+	for name, value := range request.Headers {
+		head += name + ": " + value + "\r\n"
+	}
+
+	status, err := sendHeaders(connection, head+"\r\n")
 
 	return status, errors.Join(err, connection.Close())
 }

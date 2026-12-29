@@ -23,6 +23,8 @@ func starts() []Check {
 			Rules: []string{"P2"}, Step: 3, Run: treatsTheUnknownAsProduction},
 		{Says: "asks for no proxy on the machine of a developer",
 			Rules: []string{"P2"}, Step: 3, Run: startsLocallyWithoutProxies},
+		{Says: "answers no request before it has checked the project",
+			Rules: []string{"Y1"}, Step: 6, Run: stopsWithoutAnswering("closed-route")},
 		{Says: "never writes the password of the database",
 			Rules: []string{"P3", "O6", "X2"}, Step: 3, Run: hidesTheDatabasePassword},
 		{Says: "answers on /health/live, and writes no log for it",

@@ -51,6 +51,7 @@ func All() []Check {
 		rateLimits(), proxies(), origins(), outgoingCalls(),
 		accountStarts(), sessionTokens(), sessionsDuringPasswordChange(), sessionLists(),
 		passwords(), signInLimits(), guards(), encryption(), terminalActions(), securityEvents(),
+		requestOrder(), middlewares(), stepDurations(),
 	)
 }
 

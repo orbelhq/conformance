@@ -5,7 +5,6 @@ import (
 	"io/fs"
 	"maps"
 	"os"
-	"path/filepath"
 
 	"github.com/orbelhq/conformance/api"
 	"github.com/orbelhq/conformance/databases"
@@ -28,9 +27,7 @@ type accountServer struct {
 
 // onAccountWitness gives a check the witness `accounts` instead of the first one.
 func onAccountWitness(run func(context.Context, Witness) error) func(context.Context, Witness) error {
-	return func(ctx context.Context, witness Witness) error {
-		return run(ctx, Witness{Program: program.Program{Directory: filepath.Join(witness.Program.Directory, "accounts")}})
-	}
+	return onWitnessIn("accounts", run)
 }
 
 // onAccountServer gives a check its own server with accounts, on a new SQLite file.

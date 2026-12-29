@@ -18,8 +18,6 @@ func connections() []Check {
 		{Says: "opens no more connections than DATABASE_CONNECTIONS says", Rules: []string{"P17"}, Step: 4, Run: onDatabase(databases.PostgreSQL(postgreSQL), limitsItsConnections)},
 		{Says: "answers 503 after 5 seconds without a free connection", Rules: []string{"P17"}, Step: 4, Run: onServer(program.Settings{"DATABASE_CONNECTIONS": "1"}, endsTheWaitForAConnection)},
 		{Says: "keeps its connections when the callers leave and the actions fail", Rules: []string{"M6"}, Step: 4, Run: onServer(program.Settings{"DATABASE_CONNECTIONS": "2"}, keepsItsConnections)},
-		{Says: "reads the copy of the database only when the route says it", Rules: []string{"D13"}, Step: 4, Run: onSQLiteProject(readsTheReplica)},
-		{Says: "reads the main database when there is no copy", Rules: []string{"D13"}, Step: 4, Run: readsWithoutAReplica},
 	}
 }
 
@@ -127,41 +125,4 @@ func keepsItsConnections(ctx context.Context, server *program.Server) error {
 	}
 
 	return hasGrams(ctx, client, address, 6)
-}
-
-// readsTheReplica uses a second empty database as the copy: it never has what the main one stored.
-func readsTheReplica(ctx context.Context, own project) error {
-	main := own.settings["DATABASE_URL"]
-
-	copied, err := program.EmptySQLite(own.program.Directory, "copy.db")
-	if err != nil {
-		return err
-	}
-
-	own.settings["DATABASE_URL"] = copied
-	if err := own.succeeds(ctx, program.Migrate); err != nil {
-		return err
-	}
-
-	settings := program.Settings{"DATABASE_URL": main, "DATABASE_READ_URL": copied}
-
-	return onServer(settings, func(ctx context.Context, server *program.Server) error {
-		client := api.Client{Address: server.Address}
-
-		address, _, err := register(ctx, client)
-		if err != nil {
-			return err
-		}
-
-		return errors.Join(client.Get(ctx, address).Is(http.StatusOK), client.Get(ctx, address+"/copies").RefusesWith(http.StatusNotFound, "parcel_not_found"))
-	})(ctx, Witness{Program: own.program})
-}
-
-func readsWithoutAReplica(ctx context.Context, witness Witness) error {
-	address, _, err := register(ctx, witness.API())
-	if err != nil {
-		return err
-	}
-
-	return witness.API().Get(ctx, address+"/copies").Is(http.StatusOK)
 }

@@ -205,19 +205,20 @@ waits for this number of seconds, adds the grams to those of the parcel, and sav
 
 Closes the parcel, and answers 200. A closed parcel is refused with the conflict `parcel_already_closed`.
 
-### Three actions that are wrong
+### Four routes that are wrong
 
 Each one breaks a rule on purpose. The core answers 500 to each of them, and stores nothing.
 
-| Address | What the action does |
+| Address | What it does |
 | --- | --- |
 | `POST /v1/parcels/{parcelId}/breakages` | Closes the parcel, saves it, then fails |
 | `POST /v1/parcels/{parcelId}/pairs` | Receives `otherParcelId`, adds one gram to both parcels, and saves both |
 | `GET /v1/parcels/{parcelId}/changing-reads` | A read that runs an `UPDATE` on the parcel, then answers with it |
+| `GET /v1/parcels/{parcelId}/changing-copies` | The same, on a route that reads the replica of the database |
 
 ### `GET /v1/parcels/{parcelId}/copies`
 
-The same as `GET /v1/parcels/{parcelId}`, on a route that reads the copy of the database.
+The same as `GET /v1/parcels/{parcelId}`, on a route that reads the replica of the database, `DATABASE_READ_URL`.
 
 ### `GET /v1/parcel-counts` and `GET /v1/repeatable-parcel-counts`
 
@@ -264,6 +265,7 @@ them: the core brings `/v1/sessions` and `/v1/password-changes`. The checks give
 | `POST /v1/greetings` | Everybody | Answers 204 |
 | `POST /v1/notes` | A signed in user | Receives `text`, required. Stores a note, and answers 201 with `id`, `ownerId`, the identifier of the caller, and `text` |
 | `GET /v1/notes/{noteId}` | Its owner | Answers with the note. The query looks for the identifier and the owner together: the note of somebody else answers 404 `note_not_found` |
+| `GET /v1/notes/{noteId}/copies` | Its owner | The same, on a route that reads the replica of the database |
 | `POST /v1/members` | The role `team` | Receives `email`, required. Creates the account, and answers 201 with its `id`. An email that has an account answers 409 |
 | `POST /v1/members/{memberId}/suspensions` | The role `team` | Suspends the account, and answers 204. An unknown account answers 404 |
 | `POST /v1/members/{memberId}/resumptions` | The role `team` | Resumes the account, and answers 204 |

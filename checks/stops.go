@@ -26,8 +26,8 @@ func stops() []Check {
 func stopsWithNotice(ctx context.Context, server *program.Server) error {
 	client := api.Client{Address: server.Address}
 
-	if ready := client.Get(ctx, "/health/ready"); ready.Failure() != nil || ready.Status >= http.StatusMultipleChoices {
-		return errors.Join(ready.Failure(), ready.Wrong("the status is %d before the stop", ready.Status))
+	if err := isReady(ctx, client); err != nil {
+		return fmt.Errorf("before the stop: %w", err)
 	}
 
 	if err := server.AskToStop(); err != nil {
@@ -52,6 +52,16 @@ func stopsWithNotice(ctx context.Context, server *program.Server) error {
 	}
 
 	return endsBackgroundWork(ctx, server, last)
+}
+
+// isReady accepts every success: the rules do not say which one.
+func isReady(ctx context.Context, client api.Client) error {
+	ready := client.Get(ctx, "/health/ready")
+	if ready.Failure() == nil && ready.Status >= http.StatusMultipleChoices {
+		return ready.Wrong("the status is %d, expected a success", ready.Status)
+	}
+
+	return ready.Failure()
 }
 
 func endsBackgroundWork(ctx context.Context, server *program.Server, last api.Answer) error {

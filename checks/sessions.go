@@ -134,6 +134,10 @@ func storesNoToken(_ context.Context, server accountServer, member user) error {
 		readable = append(readable, decoded, hex.EncodeToString([]byte(decoded)))
 	}
 
+	if decoded, err := hex.DecodeString(member.token); err == nil {
+		readable = append(readable, string(decoded))
+	}
+
 	if slices.ContainsFunc(readable, func(secret string) bool { return strings.Contains(stored, secret) }) {
 		return errors.New("the database holds a token or a password as it is")
 	}
@@ -167,7 +171,7 @@ func refusesAnExpiredSession(ctx context.Context, server accountServer, database
 	return withMember(func(ctx context.Context, _ accountServer, member user) error {
 		return errors.Join(
 			member.isSignedIn(ctx),
-			server.moveEndsOneDayEarlier(ctx, database, "sessions.sql"),
+			server.expireSessions(ctx, database),
 			member.isSignedOut(ctx),
 		)
 	})(ctx, server)

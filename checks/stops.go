@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"slices"
 	"time"
 
 	"github.com/orbelhq/conformance/api"
@@ -22,6 +23,8 @@ func stops() []Check {
 			Rules: []string{"P11"}, Step: 3, Run: onServer(nil, stopsWithNotice)},
 		{Says: "stops without notice on the machine of a developer",
 			Rules: []string{"P11"}, Step: 3, Run: onServer(program.Settings{"ENVIRONMENT": "local"}, stopsAtOnce)},
+		{Says: "logs that it starts, and that it stops",
+			Rules: []string{"O12"}, Step: 6, Run: onServer(program.Settings{"ENVIRONMENT": "local"}, logsItsStartAndItsStop)},
 	}
 }
 
@@ -94,4 +97,27 @@ func stopsAtOnce(ctx context.Context, server *program.Server) error {
 	}
 
 	return err
+}
+
+func logsItsStartAndItsStop(ctx context.Context, server *program.Server) error {
+	return errors.Join(
+		stopsAtOnce(ctx, server),
+		logsLevelInfo(server, "sys_startup"),
+		logsLevelInfo(server, "sys_shutdown"),
+	)
+}
+
+func logsLevelInfo(server *program.Server, event string) error {
+	lines, err := server.Output.Lines()
+	if err != nil {
+		return err
+	}
+
+	if !slices.ContainsFunc(lines, func(line program.Line) bool {
+		return line["event.name"] == event && line["level"] == "info"
+	}) {
+		return fmt.Errorf("no line %s at the level info", event)
+	}
+
+	return nil
 }

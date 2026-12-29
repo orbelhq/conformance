@@ -14,8 +14,7 @@ const (
 	currentSession  = sessions + "/current"
 	passwordChanges = "/v1/password-changes"
 
-	chosenPassword      = "seven green lamps of the member"
-	replacementPassword = "nine blue doors of the member"
+	replacementPassword = "nine blue doors of the user"
 	wrongPassword       = "not the password of anybody"
 )
 
@@ -80,6 +79,16 @@ func (u user) changePassword(ctx context.Context, next string) api.Answer {
 		passwordChanges,
 		"{"+field("currentPassword", u.password)+","+field("newPassword", next)+"}",
 	)
+}
+
+// replacePassword gives the same user, signed in again with the new password.
+func (u user) replacePassword(ctx context.Context, next string) (user, error) {
+	err := u.changePassword(ctx, next).Is(http.StatusNoContent)
+	u.password = next
+
+	signedIn, signInErr := u.openSession(ctx)
+
+	return signedIn, errors.Join(err, signInErr)
 }
 
 func (u user) isSignedIn(ctx context.Context) error {

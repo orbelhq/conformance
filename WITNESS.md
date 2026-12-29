@@ -19,7 +19,7 @@ other variables are `PATH` and `HOME`.
 - Its migrations are in the folder `migrations`. A check copies the witness and changes this folder: `program` must work
   from any place.
 - The other commands end by themselves: `./program migrate`, `./program backup backups`, `./program restore backups/copy`,
-  `./program feature` and `./program feature preview on`. They have the same settings as `serve`.
+  `./program feature`, `./program feature preview on` and `./program run WriteNote text=hello`. They have the same settings as `serve`.
 - Some checks give more settings: `MIGRATE_DATABASE_URL`, `DATABASE_READ_URL`, `DATABASE_CONNECTIONS`,
   `ALLOWED_PRIVATE_HOSTS`, `LOG_HIDDEN_FIELDS` and `ALLOWED_ORIGINS`. When `program serve` creates the tables, it uses
   `MIGRATE_DATABASE_URL`.
@@ -32,12 +32,12 @@ other variables are `PATH` and `HOME`.
   `PaperPrinter` and `ScreenPrinter` do. In `faults/circle`, `LeftHand` and `RightHand` need each other.
 - In `faults/limit-name`, a route is limited per `colour`, a field that nobody sends. In `faults/limit-text`, the limit
   of a route is written `ten per hour`.
-- In `faults/closed-route`, the project has no accounts, and `POST /v1/secrets` is not public. In
-  `faults/double-password`, the project writes twice the line that opens the accounts with a password, and the check
-  gives `AUTH_KEY`. Both refusals name the file that opens the accounts, `Authentication` or `authentication` with the
-  ending of the language. So does `./program user` in the first witness.
+- In `faults/closed-route`, no action opens a session, and `POST /v1/secrets` is not public. In
+  `faults/unlimited-sign-in`, `POST /v1/sessions` is public, its action opens a session, and the route does not say
+  `limitSignInAttempts`. In `faults/not-a-guard`, the project has a right sign in, and the route `POST /v1/doors` names the guard `TeamOnly`, a class that
+  does not keep the contract of a guard. When the compiler of the language refuses it, `program` ends with this refusal.
 - The folder `accounts` is another witness, with its own `program` and its own `migrations`. It is described at the end.
-  The first witness has no accounts.
+  The first witness has no users.
 - Several servers run at the same time from the same directory: `program` writes nothing in it.
 
 ## Its addresses
@@ -243,34 +243,40 @@ These four answer 204 when nothing is refused. The first and the third are outsi
 | `POST /v1/parcels/{parcelId}/calls` | Receives `url`, and `inUnit`, false when it is absent. Calls this address with `POST`, in a `UnitOfWork` when `inUnit` is true |
 | `POST /v1/parcels/{parcelId}/calls-inside` | Receives `url`. Reads the parcel, then calls this address, though the action has its transaction |
 
-## The witness that has accounts
+## The witness that has users
 
-Its folder is `accounts`. The project opens the accounts with a password, in one line, and writes nothing else about
-them: the core brings `/v1/sessions` and `/v1/password-changes`. The checks give `AUTH_KEY`, and for some of them
-`SESSION_DAYS`, `SESSIONS_PER_USER`, `SESSION_STORE` and `SIGN_INS_PER_IP`.
+Its folder is `accounts`. The core keeps the sessions, and this project keeps its users, in a domain `Users`. The checks
+give `ENCRYPTION_KEY`, and for some of them `SESSION_DAYS`, `SESSIONS_PER_USER`, `SESSION_STORE` and `SIGN_INS_PER_IP`.
 
-- `./program user create administrator@example.com --role team` and `./program user create member@example.com` create an
-  account, on the database of the server. An email that has an account is refused, and the refusal names `add-role`.
-- `./program user add-role member@example.com team` gives a role, and `./program user reset-password member@example.com` a
-  new temporary password.
-- The temporary password has 12 characters or more and no space. It ends a line, after a colon and a space, such as
-  `Temporary password: 5bV…`. No other line of this output ends in this way.
-- A password is stored as text, in the usual form of Argon2id: `$argon2id$v=19$m=19456,t=2,p=1$…`.
-- The folder `expiry` holds two files of SQL for PostgreSQL, written for the tables of the core. A check runs them while
-  the server runs, sometimes more than once. `sessions.sql` moves the end of every session to the day before, and
-  `temporary_passwords.sql` the end of every temporary password.
+- A user has an `email`, a password that the core hashes, and a `role`: `member`, `team` or `manager`. `email` is a text
+  of the domain, with the format and the refusal of `EmailAddress` in the first witness. The database keeps it unique: a
+  second user with the same email is the conflict `email_already_used`, and its sentence holds `already used`.
+- The project stores the text that the core gives for a password, in the usual form of Argon2id:
+  `$argon2id$v=19$m=19456,t=2,p=1$…`. A new password that the core refuses answers 422 `weak_password`.
+- The identifier of an owner is a text: the notes of an action that `./program run` starts belong to `system`.
+- The guard `TeamOnly` lets the roles `team` and `manager` in, and the guard `ManagerOnly` the role `manager`.
+- `expiry/sessions.sql` is a file of SQL for PostgreSQL, written for the table of the core. A check runs it while the
+  server runs. It moves the end of every session to the day before.
 
 | Address | Who can call it | What it does |
 | --- | --- | --- |
+| `POST /v1/sessions` | Everybody | Receives `email` and `password`, required, and `deviceName`, of 100 characters at most. The route says `limitSignInAttempts('email')`. The action looks for the user with a read that locks nothing, verifies the password even when there is no user, and opens the session with the core. A wrong password is the refusal `wrong_credentials` of the core |
+| `POST /v1/password-changes` | A signed in user | Receives `currentPassword` and `newPassword`, required. A wrong current password answers 422 `wrong_password`. The action saves the new password, ends every session of the user, and only then refuses a password that is the same as before, with the conflict `password_unchanged`. Otherwise it answers 204 |
+| `POST /v1/generated-passwords` | Everybody | Answers 200 with a `password` that the core generates |
+| `POST /v1/users` | The guard `ManagerOnly` | The action `CreateUser`. Receives `email`, `password` and `role`, required. Answers 201 with the `id` of the new user. The route has the limit `1 per hour` |
+| `POST /v1/team-greetings` | The guard `TeamOnly` | Answers 204 |
+| `POST /v1/team-manager-greetings` | The guards `TeamOnly`, then `ManagerOnly` | Answers 204 |
+| `POST /v1/manager-team-greetings` | The guards `ManagerOnly`, then `TeamOnly` | Answers 204 |
 | `POST /v1/greetings` | Everybody | Answers 204 |
-| `POST /v1/notes` | A signed in user | Receives `text`, required. Stores a note, and answers 201 with `id`, `ownerId`, the identifier of the caller, and `text` |
+| `POST /v1/notes` | A signed in user | The action `WriteNote`. Receives `text`, required. Stores a note, and answers 201 with `id`, `ownerId`, the identifier of the caller, and `text` |
+| `POST /v1/refused-notes` | A signed in user | The action `WriteRefusedNote`. Stores a note in the same way, then refuses with the conflict `note_refused`, which says `This note is refused.` |
 | `GET /v1/notes/{noteId}` | Its owner | Answers with the note. The query looks for the identifier and the owner together: the note of somebody else answers 404 `note_not_found` |
 | `GET /v1/notes/{noteId}/copies` | Its owner | The same, on a route that reads the replica of the database |
-| `POST /v1/members` | The role `team` | Receives `email`, required. Creates the account, and answers 201 with its `id`. An email that has an account answers 409 |
-| `POST /v1/members/{memberId}/suspensions` | The role `team` | Suspends the account, and answers 204. An unknown account answers 404 |
-| `POST /v1/members/{memberId}/resumptions` | The role `team` | Resumes the account, and answers 204 |
-| `POST /v1/members/{memberId}/roles` | The role `team` | Receives `role`, required. Gives this role, and answers 204 |
-| `POST /v1/members/{memberId}/role-removals` | The role `team` | Receives `role`, required. Removes this role, and answers 204 |
-| `POST /v1/members/{memberId}/erasures` | The role `team` | Erases the account, and answers 204 |
+| `GET /v1/note-counts` | Everybody | Receives `ownerId`, required, and answers with the `count` of its notes |
+| `POST /v1/encryptions` | Everybody | Receives `text`, required, and answers 200 with this text `encrypted` by the core |
+| `POST /v1/decryptions` | Everybody | Receives `encrypted`, required, and answers 200 with the `text`. The error of the core for a value that cannot be decrypted becomes the conflict `decryption_failed` |
 
-Each action on a member calls one method of `Accounts`, and nothing else.
+The three other addresses of the sessions come from the core.
+
+The checks run the actions `CreateUser`, `WriteNote` and `WriteRefusedNote` with `./program run`. The domains `Users` and
+`Notes` both have an action `Greet`.

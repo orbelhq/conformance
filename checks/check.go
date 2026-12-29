@@ -50,7 +50,7 @@ func All() []Check {
 		features(), slowQueries(), migrationLocks(), uniqueKeys(), dependencyInjection(),
 		rateLimits(), proxies(), origins(), outgoingCalls(),
 		accountStarts(), sessionTokens(), sessionsDuringPasswordChange(), sessionLists(),
-		passwords(), signInLimits(), accountManagement(), securityEvents(),
+		passwords(), signInLimits(), guards(), encryption(), terminalActions(), securityEvents(),
 	)
 }
 

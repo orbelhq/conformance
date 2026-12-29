@@ -32,7 +32,7 @@ func withSQLiteReplica(run func(context.Context, project) error) func(context.Co
 			return err
 		}
 
-		own.settings["AUTH_KEY"] = authKey
+		own.settings["ENCRYPTION_KEY"] = encryptionKey("a")
 
 		if err := own.addReplica(ctx, replica); err != nil {
 			return err

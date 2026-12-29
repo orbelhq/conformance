@@ -7,11 +7,18 @@ import (
 	"os"
 )
 
-// destination is where the standard output of a program goes.
+// destination is a word of the program, and where its standard output goes.
 type destination struct {
+	word    Word
 	stdout  io.Writer
 	output  *Output
 	release func() error
+}
+
+func normal(word Word) destination {
+	output := &Output{}
+
+	return destination{word: word, stdout: output, output: output, release: func() error { return nil }}
 }
 
 // Broken is a standard output that takes no line.
@@ -49,7 +56,7 @@ func (b Broken) open() (destination, error) {
 	if b == Full {
 		file, err := os.OpenFile("/dev/full", os.O_WRONLY, 0)
 
-		return destination{stdout: file, output: &Output{}, release: file.Close}, err
+		return destination{word: Serve, stdout: file, output: &Output{}, release: file.Close}, err
 	}
 
 	reader, writer, err := os.Pipe()
@@ -58,10 +65,10 @@ func (b Broken) open() (destination, error) {
 	}
 
 	if b == Closed {
-		return destination{stdout: writer, output: &Output{}, release: writer.Close}, reader.Close()
+		return destination{word: Serve, stdout: writer, output: &Output{}, release: writer.Close}, reader.Close()
 	}
 
 	release := func() error { return errors.Join(writer.Close(), reader.Close()) }
 
-	return destination{stdout: writer, output: &Output{}, release: release}, nil
+	return destination{word: Serve, stdout: writer, output: &Output{}, release: release}, nil
 }

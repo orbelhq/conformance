@@ -1,0 +1,63 @@
+package checks
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"net/http"
+	"time"
+
+	"github.com/orbelhq/conformance/api"
+	"github.com/orbelhq/conformance/databases"
+	"github.com/orbelhq/conformance/program"
+)
+
+func migrationLocks() []Check {
+	// These two programs read the parcels for 12 seconds: nobody can change the table before the end.
+	onPostgreSQL := occupation{"BEGIN; SELECT count(*) FROM parcels; SELECT pg_sleep(12); COMMIT;", postgreSQLSleeps}
+	onMySQL := occupation{"START TRANSACTION; SELECT count(*) FROM parcels; SELECT SLEEP(12); COMMIT;", mySQLSleeps}
+
+	return []Check{
+		{Says: "lets the callers of PostgreSQL pass while a migration waits for a table", Rules: []string{"P20"}, Step: 4, Run: onDatabase(databases.PostgreSQL(postgreSQL), migratesABusyTable(onPostgreSQL))},
+		{Says: "lets the callers of MySQL pass while a migration waits for a table", Rules: []string{"P20"}, Step: 4, Run: onDatabase(databases.MySQL(mySQL), migratesABusyTable(onMySQL))},
+	}
+}
+
+func migratesABusyTable(reader occupation) func(context.Context, Bench, *databases.Database) error {
+	return func(ctx context.Context, bench Bench, database *databases.Database) error {
+		return onCopy(ctx, bench, func(ctx context.Context, own project) error {
+			own.settings["DATABASE_URL"] = database.Address()
+
+			return onServer(own.settings, func(ctx context.Context, server *program.Server) error {
+				client := api.Client{Address: server.Address}
+
+				address, _, err := register(ctx, client)
+				if err != nil {
+					return err
+				}
+
+				return reader.during(ctx, database, func() error { return own.migratesWhileOthersRead(ctx, client, address) })
+			})(ctx, Bench{Program: own.program})
+		})
+	}
+}
+
+func (p project) migratesWhileOthersRead(ctx context.Context, client api.Client, address string) error {
+	if err := p.write("20990101_000000_add_note.sql", "ALTER TABLE parcels ADD COLUMN note VARCHAR(40);\n"); err != nil {
+		return err
+	}
+
+	migrated := make(chan error, 1)
+	go func() { migrated <- p.does(ctx, program.Migrate) }()
+
+	time.Sleep(2 * time.Second)
+
+	started := time.Now()
+	read := client.Get(ctx, address).Is(http.StatusOK)
+
+	if waited := time.Since(started); waited > 5*time.Second {
+		read = errors.Join(read, fmt.Errorf("a read waited %s behind the migration", waited))
+	}
+
+	return errors.Join(read, <-migrated)
+}

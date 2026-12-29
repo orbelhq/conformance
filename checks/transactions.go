@@ -138,13 +138,14 @@ func endsALongWait(ctx context.Context, server *program.Server) error {
 		read = errors.Join(read, fmt.Errorf("a read waited %s behind the lock", waited))
 	}
 
-	return errors.Join(read, givesUp(ctx, client, address), <-holder, hasGrams(ctx, client, address, 5))
+	return errors.Join(read, givesUp(func() api.Answer { return client.Post(ctx, address+"/weighings", `{"grams":1}`) }), <-holder, hasGrams(ctx, client, address, 5))
 }
 
-func givesUp(ctx context.Context, client api.Client, address string) error {
+// givesUp expects a refusal after the 5 seconds that a request can wait.
+func givesUp(ask func() api.Answer) error {
 	started := time.Now()
 
-	answer := client.Post(ctx, address+"/weighings", `{"grams":1}`)
+	answer := ask()
 	if err := answer.RefusesWith(http.StatusServiceUnavailable, "busy"); err != nil {
 		return err
 	}

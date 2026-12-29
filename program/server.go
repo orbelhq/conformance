@@ -14,6 +14,8 @@ import (
 type Server struct {
 	// Address is the host and the port of the API.
 	Address string
+	// Metrics is the host and the port that only the inside of a network reaches.
+	Metrics string
 	// Output is everything that the program wrote.
 	Output *Output
 

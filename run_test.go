@@ -14,9 +14,14 @@ import (
 )
 
 // TestMain makes the test its own witness: started as `program serve`, it is a server that keeps no rule.
+// Its other words do nothing, and say that all went well.
 func TestMain(m *testing.M) {
-	if len(os.Args) == 2 && os.Args[1] == "serve" {
+	if len(os.Args) > 1 && os.Args[1] == "serve" {
 		serveNothing()
+	}
+
+	if len(os.Args) > 1 && !strings.HasPrefix(os.Args[1], "-") {
+		os.Exit(0)
 	}
 
 	os.Exit(m.Run())

@@ -1,0 +1,64 @@
+package program
+
+import (
+	"context"
+	"os/exec"
+)
+
+// Word prepares the program for one of the things that it can be asked to do.
+type Word func(context.Context) *exec.Cmd
+
+// Serve answers the requests, until the program is stopped.
+func Serve(ctx context.Context) *exec.Cmd {
+	return exec.CommandContext(ctx, "./program", "serve")
+}
+
+// Migrate brings the database up to date.
+func Migrate(ctx context.Context) *exec.Cmd {
+	return exec.CommandContext(ctx, "./program", "migrate")
+}
+
+// Backup copies the database into the folder `backups` of the project.
+func Backup(ctx context.Context) *exec.Cmd {
+	return exec.CommandContext(ctx, "./program", "backup", "backups")
+}
+
+// Restore brings the database back from the file `backups/copy`.
+func Restore(ctx context.Context) *exec.Cmd {
+	return exec.CommandContext(ctx, "./program", "restore", "backups/copy")
+}
+
+// ShowFeatures lists the addresses that a feature opens.
+func ShowFeatures(ctx context.Context) *exec.Cmd {
+	return exec.CommandContext(ctx, "./program", "feature")
+}
+
+// OpenPreview opens the feature `preview` to everybody.
+func OpenPreview(ctx context.Context) *exec.Cmd {
+	return exec.CommandContext(ctx, "./program", "feature", "preview", "on")
+}
+
+// ClosePreview closes the feature `preview`.
+func ClosePreview(ctx context.Context) *exec.Cmd {
+	return exec.CommandContext(ctx, "./program", "feature", "preview", "off")
+}
+
+// OpenPreviewToTen opens the feature `preview` to ten callers out of a hundred.
+func OpenPreviewToTen(ctx context.Context) *exec.Cmd {
+	return exec.CommandContext(ctx, "./program", "feature", "preview", "10%")
+}
+
+// OpenPreviewToTwenty opens the feature `preview` to twenty callers out of a hundred.
+func OpenPreviewToTwenty(ctx context.Context) *exec.Cmd {
+	return exec.CommandContext(ctx, "./program", "feature", "preview", "20%")
+}
+
+// MisspellPreview gives the feature `preview` a state that does not exist.
+func MisspellPreview(ctx context.Context) *exec.Cmd {
+	return exec.CommandContext(ctx, "./program", "feature", "preview", "maybe")
+}
+
+// OpenUnknown opens a feature that no route names.
+func OpenUnknown(ctx context.Context) *exec.Cmd {
+	return exec.CommandContext(ctx, "./program", "feature", "nothing", "on")
+}

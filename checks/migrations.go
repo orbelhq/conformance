@@ -1,0 +1,83 @@
+package checks
+
+import (
+	"context"
+	"errors"
+	"os"
+
+	"github.com/orbelhq/conformance/databases"
+	"github.com/orbelhq/conformance/program"
+)
+
+const brokenMigration = "20990102_000000_create_shelf_labels.sql"
+
+func migrations() []Check {
+	return []Check{
+		{Says: "refuses to migrate when the folder of the tables is missing", Rules: []string{"G3", "L7", "L3"}, Step: 4, Run: onFile(refusesAMissingFolder)},
+		{Says: "refuses a project whose tables are for another database", Rules: []string{"D15"}, Step: 4, Run: onFile(refusesAnotherDatabase)},
+		{Says: "starts a project whose tables are for this database only", Rules: []string{"D15"}, Step: 4, Run: onFile(startsOnItsOnlyDatabase)},
+		{Says: "names a broken migration on SQLite, then goes on once it is repaired", Rules: []string{"L4", "L7"}, Step: 4, Run: onFile(repairsAMigration)},
+		{Says: "names a broken migration on PostgreSQL, then goes on once it is repaired", Rules: []string{"L4", "L7"}, Step: 4, Run: onAddressOf(databases.PostgreSQL(postgreSQL), repairsAMigration)},
+		{Says: "names a broken migration on MySQL, then goes on once it is repaired", Rules: []string{"L4", "L7"}, Step: 4, Run: onAddressOf(databases.MySQL(mySQL), repairsAMigration)},
+		{Says: "takes on SQLite only the migrations that are for it", Rules: []string{"D14"}, Step: 4, Run: onFile(choosesItsMigrations)},
+		{Says: "takes on PostgreSQL only the migrations that are for it", Rules: []string{"D14"}, Step: 4, Run: onAddressOf(databases.PostgreSQL(postgreSQL), choosesItsMigrations)},
+		{Says: "takes on MySQL only the migrations that are for it", Rules: []string{"D14"}, Step: 4, Run: onAddressOf(databases.MySQL(mySQL), choosesItsMigrations)},
+	}
+}
+
+func refusesAMissingFolder(ctx context.Context, own project) error {
+	if err := os.RemoveAll(own.migrations()); err != nil {
+		return err
+	}
+
+	return own.refuses(ctx, "migrations", program.Migrate)
+}
+
+func refusesAnotherDatabase(ctx context.Context, own project) error {
+	if err := own.keepOnly("postgresql"); err != nil {
+		return err
+	}
+
+	return own.refuses(ctx, "postgresql", program.Serve)
+}
+
+func startsOnItsOnlyDatabase(ctx context.Context, own project) error {
+	if err := own.keepOnly("sqlite"); err != nil {
+		return err
+	}
+
+	return onServer(own.settings, storesAParcel)(ctx, Bench{Program: own.program})
+}
+
+func repairsAMigration(ctx context.Context, own project) error {
+	err := errors.Join(
+		own.write("20990101_000000_create_shelves.sql", "CREATE TABLE shelves (id VARCHAR(36) PRIMARY KEY);\n"),
+		own.write(brokenMigration, "CREATE TABLE shelf_labels (id VARCHAR(36) PRIMARY;\n"),
+	)
+	if err != nil {
+		return err
+	}
+
+	if err := own.refuses(ctx, brokenMigration, program.Migrate); err != nil {
+		return err
+	}
+
+	if err := own.write(brokenMigration, "CREATE TABLE shelf_labels (id VARCHAR(36) PRIMARY KEY);\n"); err != nil {
+		return err
+	}
+
+	// The second one has nothing left to do.
+	return errors.Join(own.does(ctx, program.Migrate), own.does(ctx, program.Migrate))
+}
+
+// choosesItsMigrations writes a table that each database makes in its own words. The next file needs it.
+func choosesItsMigrations(ctx context.Context, own project) error {
+	err := errors.Join(
+		own.write("20990101_000000_create_seats.postgresql.sql", "CREATE TABLE seats (name VARCHAR(40), places INT4RANGE, EXCLUDE USING gist (places WITH &&));\n"),
+		own.write("20990101_000000_create_seats.mysql.sql", "CREATE TABLE seats (name VARCHAR(40), size ENUM('small', 'big'));\n"),
+		own.write("20990101_000000_create_seats.sqlite.sql", "CREATE TABLE seats (name TEXT) STRICT;\n"),
+		own.write("20990102_000000_add_a_seat.sql", "INSERT INTO seats (name) VALUES ('first');\n"),
+	)
+
+	return errors.Join(err, own.does(ctx, program.Migrate))
+}

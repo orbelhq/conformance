@@ -32,11 +32,18 @@ other variables are `PATH` and `HOME`.
   `PaperPrinter` and `ScreenPrinter` do. In `faults/circle`, `LeftHand` and `RightHand` need each other.
 - In `faults/limit-name`, a route is limited per `colour`, a field that nobody sends. In `faults/limit-text`, the limit
   of a route is written `ten per hour`.
+- In `faults/closed-route`, the project has no accounts, and `POST /v1/secrets` is not public. In
+  `faults/double-password`, the project writes twice the line that opens the accounts with a password, and the check
+  gives `AUTH_KEY`. Both refusals name the file that opens the accounts, `Authentication` or `authentication` with the
+  ending of the language. So does `./program user` in the first witness.
+- The folder `accounts` is another witness, with its own `program` and its own `migrations`. It is described at the end.
+  The first witness has no accounts.
 - Several servers run at the same time from the same directory: `program` writes nothing in it.
 
 ## Its addresses
 
-Everybody can call them: each route is public. Only the parcels are stored.
+These are the addresses of the first witness. Everybody can call them: each route is public. Only the parcels are
+stored.
 
 ### `POST /v1/visits`
 
@@ -229,3 +236,34 @@ These four answer 204 when nothing is refused. The first and the third are outsi
 | `POST /v1/parcels/{parcelId}/units-inside` | Closes and saves the parcel in a `UnitOfWork`, though the action already has its transaction |
 | `POST /v1/parcels/{parcelId}/calls` | Receives `url`, and `inUnit`, false when it is absent. Calls this address with `POST`, in a `UnitOfWork` when `inUnit` is true |
 | `POST /v1/parcels/{parcelId}/calls-inside` | Receives `url`. Reads the parcel, then calls this address, though the action has its transaction |
+
+## The witness that has accounts
+
+Its folder is `accounts`. The project opens the accounts with a password, in one line, and writes nothing else about
+them: the core brings `/v1/sessions` and `/v1/password-changes`. The checks give `AUTH_KEY`, and for some of them
+`SESSION_DAYS`, `SESSIONS_PER_USER`, `SESSION_STORE` and `SIGN_INS_PER_IP`.
+
+- `./program user create administrator@example.com --role team` and `./program user create member@example.com` create an
+  account, on the database of the server. An email that has an account is refused, and the refusal names `add-role`.
+- `./program user add-role member@example.com team` gives a role, and `./program user reset-password member@example.com` a
+  new temporary password.
+- The temporary password has 12 characters or more and no space. It ends a line, after a colon and a space, such as
+  `Temporary password: 5bV…`. No other line of this output ends in this way.
+- A password is stored as text, in the usual form of Argon2id: `$argon2id$v=19$m=19456,t=2,p=1$…`.
+- The folder `expiry` holds two files of SQL for PostgreSQL, written for the tables of the core. A check runs them while
+  the server runs, sometimes more than once. `sessions.sql` moves the end of every session to the day before, and
+  `temporary_passwords.sql` the end of every temporary password.
+
+| Address | Who can call it | What it does |
+| --- | --- | --- |
+| `POST /v1/greetings` | Everybody | Answers 204 |
+| `POST /v1/notes` | A signed in user | Receives `text`, required. Stores a note, and answers 201 with `id`, `ownerId`, the identifier of the caller, and `text` |
+| `GET /v1/notes/{noteId}` | Its owner | Answers with the note. The query looks for the identifier and the owner together: the note of somebody else answers 404 `note_not_found` |
+| `POST /v1/members` | The role `team` | Receives `email`, required. Creates the account, and answers 201 with its `id`. An email that has an account answers 409 |
+| `POST /v1/members/{memberId}/suspensions` | The role `team` | Suspends the account, and answers 204. An unknown account answers 404 |
+| `POST /v1/members/{memberId}/resumptions` | The role `team` | Resumes the account, and answers 204 |
+| `POST /v1/members/{memberId}/roles` | The role `team` | Receives `role`, required. Gives this role, and answers 204 |
+| `POST /v1/members/{memberId}/role-removals` | The role `team` | Receives `role`, required. Removes this role, and answers 204 |
+| `POST /v1/members/{memberId}/erasures` | The role `team` | Erases the account, and answers 204 |
+
+Each action on a member calls one method of `Accounts`, and nothing else.

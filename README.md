@@ -8,7 +8,7 @@ reads the code of a core.
 
 ## Run it
 
-With Go, Docker for the step 4, and the witness of a core on your machine:
+With Go, Docker from the step 4, and the witness of a core on your machine:
 
 ```bash
 go run . -step 3 ../php-framework/tests/Witness

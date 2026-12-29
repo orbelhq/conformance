@@ -27,14 +27,14 @@ func logContents() []Check {
 
 func writesNoSecret(ctx context.Context, bench Bench) error {
 	secrets := map[string]string{
-		"Authorization": "Bearer token-7f3a", "Cookie": "session=cookie-7f3a",
+		"Authorization": "Bearer token-zebra", "Cookie": "session=cookie-zebra",
 	}
 	sent := []api.Request{
-		{Method: http.MethodPost, Path: visits, Headers: secrets, Body: aVisit(field("email", "ada-7f3a@example.com"), field("note", "note-7f3a"))},
-		{Method: http.MethodPost, Path: visits, Headers: secrets, Body: aVisit(field("email", "wrong-7f3a"), `"guests":0`)},
-		{Method: http.MethodPost, Path: failures, Headers: secrets, Body: `{"text":"argument-7f3a"}`},
-		{Method: http.MethodPost, Path: visits, Headers: secrets, Body: `{"phones":["+3367f3a"`},
-		{Method: http.MethodGet, Path: countries + "FR?guests=query-7f3a", Headers: secrets},
+		{Method: http.MethodPost, Path: visits, Headers: secrets, Body: aVisit(field("email", "ada-zebra@example.com"), field("note", "note-zebra"))},
+		{Method: http.MethodPost, Path: visits, Headers: secrets, Body: aVisit(field("email", "wrong-zebra"), `"guests":0`)},
+		{Method: http.MethodPost, Path: failures, Headers: secrets, Body: `{"text":"argument-zebra"}`},
+		{Method: http.MethodPost, Path: visits, Headers: secrets, Body: `{"phones":["+336zebra"`},
+		{Method: http.MethodGet, Path: countries + "FR?guests=query-zebra", Headers: secrets},
 	}
 
 	for _, request := range sent {
@@ -53,7 +53,7 @@ func writesNoSecret(ctx context.Context, bench Bench) error {
 		}
 	}
 
-	if strings.Contains(bench.Server.Output.Errors(), "7f3a") {
+	if strings.Contains(bench.Server.Output.Errors(), "zebra") {
 		return errors.New("a secret is in the error output")
 	}
 
@@ -62,7 +62,7 @@ func writesNoSecret(ctx context.Context, bench Bench) error {
 
 func isDiscreet(lines []program.Line) error {
 	for _, line := range lines {
-		if strings.Contains(fmt.Sprint(line), "7f3a") {
+		if strings.Contains(fmt.Sprint(line), "zebra") {
 			return fmt.Errorf("a line shows what the caller sent: %v", line)
 		}
 	}

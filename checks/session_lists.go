@@ -15,7 +15,7 @@ import (
 
 func sessionLists() []Check {
 	return []Check{
-		{Says: "shows the sessions of a user, with their device, their method and their dates", Rules: []string{"J15", "J21"}, Step: 6, Run: onAccountServer(nil, withMember(showsSessions))},
+		{Says: "shows the sessions of a user, with their device, their method and their dates", Rules: []string{"J15", "J21", "H6"}, Step: 6, Run: onAccountServer(nil, withMember(showsSessions))},
 		{Says: "ends one session of the user, and never the one of somebody else", Rules: []string{"J15"}, Step: 6, Run: onAccountServer(nil, withMember(endsOneSession))},
 	}
 }
@@ -73,22 +73,40 @@ func showsSessions(ctx context.Context, _ accountServer, member user) error {
 	}
 
 	return errors.Join(
-		shown[""].matchesSessionOf(member),
-		shown[longestName].matchesSessionOf(phone),
+		shown[""].isNewPasswordSession(),
+		shown[""].saysNothingOfToken(member.token),
+		shown[longestName].isNewPasswordSession(),
+		shown[longestName].saysNothingOfToken(phone.token),
 		member.signIn(ctx, field("deviceName", longestName+"é")).Blames("deviceName: wrong_length"),
 	)
 }
 
-// matchesSessionOf checks what the list says of the session that this user holds.
-func (s sessionView) matchesSessionOf(holder user) error {
-	hash := sha256.Sum256([]byte(holder.token))
-	if s.ID == "" || strings.Contains(holder.token, s.ID) || strings.Contains(hex.EncodeToString(hash[:]), strings.ToLower(s.ID)) {
-		return fmt.Errorf("the identifier %q is empty, or comes from the token", s.ID)
+// isNewPasswordSession checks what the list says of a session that was just opened with a password.
+func (s sessionView) isNewPasswordSession() error {
+	if err := isUUIDVersion7(s.ID); err != nil {
+		return err
 	}
 
 	isNew := time.Since(s.CreatedAt).Abs() < time.Minute && time.Until(s.ExpiresAt).Round(time.Hour) == 24*time.Hour
 	if s.Method != "password" || !isNew {
 		return fmt.Errorf("the session is %+v, expected the method password, and a day from now", s)
+	}
+
+	return nil
+}
+
+// saysNothingOfToken looks for the last digits of the identifier, which a core draws, in the token and in its hash.
+func (s sessionView) saysNothingOfToken(token string) error {
+	hash := sha256.Sum256([]byte(token))
+	texts := []string{strings.ToLower(token), hex.EncodeToString([]byte(token)), hex.EncodeToString(hash[:])}
+
+	for _, part := range decodedParts(token) {
+		texts = append(texts, hex.EncodeToString([]byte(part)))
+	}
+
+	const drawnDigits = 12
+	if strings.Contains(strings.Join(texts, "\n"), s.ID[max(0, len(s.ID)-drawnDigits):]) {
+		return fmt.Errorf("the identifier %q comes from the token", s.ID)
 	}
 
 	return nil

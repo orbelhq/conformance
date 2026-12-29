@@ -6,6 +6,8 @@ import (
 	"fmt"
 	"net/http"
 	"slices"
+	"strconv"
+	"time"
 
 	"github.com/orbelhq/conformance/api"
 	"github.com/orbelhq/conformance/program"
@@ -28,6 +30,7 @@ func signInLimits() []Check {
 	return slices.Concat(
 		[]Check{
 			{Says: "lets one address try 10 passwords on one email in 15 minutes", Rules: []string{"J5", "H22"}, Step: 6, Run: onAccountServer(behindAProxy, withMember(limitsOneEmail))},
+			{Says: "counts the 15 minutes from the first try", Rules: []string{"J5", "H22"}, Step: 6, Run: onAccountServer(behindAProxy, withMember(countsFromTheFirstTry))},
 			{Says: "counts the passwords that are tried at the same moment", Rules: []string{"J5"}, Step: 6, Run: onAccountServer(behindAProxy, withMember(countsTriesAtOnce))},
 			{Says: "lets one address try 100 passwords in 15 minutes", Rules: []string{"J5"}, Step: 6, Run: onAccountServer(behindAProxy, limitsOneAddress(100))},
 			{Says: "lets one address try SIGN_INS_PER_IP passwords in 15 minutes", Rules: []string{"J5"}, Step: 6, Run: onAccountServer(forTwelve, limitsOneAddress(12))},
@@ -53,6 +56,40 @@ func limitsOneEmail(ctx context.Context, server accountServer, member user) erro
 		hasWrongCredentials(server.userWithWrongPassword(administratorEmail).signInFrom(ctx, oneAddress)),
 		member.signInFrom(ctx, otherAddress).Is(http.StatusCreated),
 	)...)
+}
+
+// countsFromTheFirstTry waits before the last try: a core that begins the 15 minutes again at each try asks for all of them.
+func countsFromTheFirstTry(ctx context.Context, server accountServer, member user) error {
+	const (
+		limit        = 15 * time.Minute
+		pause        = 5 * time.Second
+		longestCheck = 2 * time.Minute
+	)
+
+	var failures []error
+	for range signInsPerEmailAndAddress {
+		failures = append(failures, hasWrongCredentials(server.userWithWrongPassword(memberEmail).signInFrom(ctx, oneAddress)))
+	}
+
+	time.Sleep(pause)
+
+	refused := member.signInFrom(ctx, oneAddress)
+	if err := errors.Join(append(failures, isRateLimited(refused))...); err != nil {
+		return err
+	}
+
+	seconds, err := strconv.Atoi(refused.Headers.Get("Retry-After"))
+	if err != nil {
+		return refused.Wrong("Retry-After is not a number of seconds: %v", err)
+	}
+
+	// The core can round to the next second.
+	latest := limit - pause + time.Second
+	if wait := time.Duration(seconds) * time.Second; wait > latest || wait < limit-longestCheck {
+		return refused.Wrong("Retry-After is %s, expected a little less than %s", wait, latest)
+	}
+
+	return nil
 }
 
 func countsTriesAtOnce(ctx context.Context, server accountServer, _ user) error {

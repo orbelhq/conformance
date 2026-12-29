@@ -14,6 +14,7 @@ func logs() []Check {
 	return []Check{
 		{Says: "writes flat JSON lines, each with the fields of every line", Rules: []string{"O1", "O2", "P9"}, Step: 3, Run: onServer(withServiceName(), writesFlatLines)},
 		{Says: "writes one line for a request, with its route, status and time", Rules: []string{"O3"}, Step: 3, Run: writesOneLineForEachRequest},
+		{Says: "writes what an installed package logs, under the name library.message", Rules: []string{"O1"}, Step: 3, Run: writesLibraryMessages},
 		{Says: "writes a failure once, with every cause", Rules: []string{"O4"}, Step: 3, Run: writesAFailureOnce},
 	}
 }
@@ -87,6 +88,26 @@ func writesOneLineForEachRequest(ctx context.Context, witness Witness) error {
 	})
 }
 
+func writesLibraryMessages(ctx context.Context, witness Witness) error {
+	answer := witness.API().Post(ctx, libraryMessages, "")
+	if err := answer.Is(http.StatusNoContent); err != nil {
+		return err
+	}
+
+	lines, err := witness.Server.Output.WaitForRequestLines(ctx, answer.RequestID)
+	if err != nil {
+		return err
+	}
+
+	for _, line := range lines {
+		if line["event.name"] == "library.message" && line["level"] == "warn" && line["message"] == "Library message" {
+			return nil
+		}
+	}
+
+	return fmt.Errorf("no line library.message has the level and the message of the library: %v", lines)
+}
+
 func writesAFailureOnce(ctx context.Context, witness Witness) error {
 	lines, err := witness.Server.Output.WaitForRequestLines(ctx, witness.API().Post(ctx, failures, `{"text":"hello"}`).RequestID)
 	if err != nil {
@@ -106,7 +127,7 @@ func failureIn(lines []program.Line) (program.Line, error) {
 	var failed []program.Line
 
 	for _, line := range lines {
-		if line["exception.type"] != nil || line["exception.message"] != nil {
+		if line["event.name"] == "exception" || line["exception.type"] != nil || line["exception.message"] != nil {
 			failed = append(failed, line)
 		}
 	}
@@ -115,8 +136,8 @@ func failureIn(lines []program.Line) (program.Line, error) {
 		return nil, fmt.Errorf("%d lines tell the failure, expected 1: %v", len(failed), failed)
 	}
 
-	if failed[0]["level"] != "error" || failed[0]["exception.stacktrace"] == nil {
-		return nil, fmt.Errorf("the failure is not at the level error with its stack: %v", failed[0])
+	if failed[0]["event.name"] != "exception" || failed[0]["level"] != "error" || failed[0]["exception.stacktrace"] == nil {
+		return nil, fmt.Errorf("the failure is not the event exception, at the level error, with its stack: %v", failed[0])
 	}
 
 	return failed[0], nil

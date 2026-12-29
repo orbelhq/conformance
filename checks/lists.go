@@ -22,6 +22,7 @@ func lists() []Check {
 		{Says: "gives each item once, page after page, when many have the same value", Rules: []string{"H5"}, Step: 4, Run: givesEqualValuesOnce},
 		{Says: "goes on after the last item that was seen, whatever was added since", Rules: []string{"H5"}, Step: 4, Run: ignoresWhatWasAdded},
 		{Says: "refuses a sort and a filter that nobody declared", Rules: []string{"H5"}, Step: 4, Run: refusesAnotherSort},
+		{Says: "refuses an unreadable cursor", Rules: []string{"H5", "H25"}, Step: 4, Run: refusesAnUnreadableCursor},
 		{Says: "sorts a text letter by letter, capitals and accents included", Rules: []string{"D10"}, Step: 4, Run: sortsByCharacter},
 		{Says: "compares a text letter by letter, capitals and accents included", Rules: []string{"D10"}, Step: 4, Run: comparesByCharacter},
 	}
@@ -204,6 +205,10 @@ func refusesAnotherSort(ctx context.Context, witness Witness) error {
 	}
 
 	return nil
+}
+
+func refusesAnUnreadableCursor(ctx context.Context, witness Witness) error {
+	return witness.API().Get(ctx, parcels+"?sender=Ada&cursor=not-a-cursor").RefusesWith(http.StatusUnprocessableEntity, "invalid_cursor")
 }
 
 func sortsByCharacter(ctx context.Context, witness Witness) error {

@@ -106,6 +106,11 @@ Receives `text`, writes it in the logs four times, and answers 204. The events a
 `remark.warn` and `remark.error`, each at the level of its name, with the message `Remark written` and the field
 `remark.text`.
 
+### `POST /v1/library-messages`
+
+Receives nothing, writes `Library message` at the level of a warning, and answers 204. The action writes as an installed
+package does, not with the logs of the core: through PSR-3, `log/slog`, `tracing`, `pino` or SLF4J.
+
 ### `POST /v1/private-remarks`
 
 Receives `text`, writes one line at the level `info`, and answers 204. The event is `remark.private`, with the message

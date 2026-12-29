@@ -52,21 +52,10 @@ func withAccountServer(
 	}
 }
 
-// onEachDatabaseWithAccounts makes three checks of one: with a server on SQLite, on PostgreSQL and on MySQL.
 func onEachDatabaseWithAccounts(check Check, run func(context.Context, project) error) []Check {
-	starts := map[string]func(context.Context, Witness) error{
-		"SQLite":     onSQLiteProject(run),
-		"PostgreSQL": onProjectWithDatabase(databases.PostgreSQL(postgreSQL), run),
-		"MySQL":      onProjectWithDatabase(databases.MySQL(mySQL), run),
-	}
-
-	all := make([]Check, 0, len(starts))
-
-	for _, name := range []string{"SQLite", "PostgreSQL", "MySQL"} {
-		one := check
-		one.Says += ", on " + name
-		one.Run = onAccountWitness(starts[name])
-		all = append(all, one)
+	all := onEachDatabase(check, run)
+	for number, one := range all {
+		all[number].Run = onAccountWitness(one.Run)
 	}
 
 	return all

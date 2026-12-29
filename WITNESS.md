@@ -54,8 +54,8 @@ and those named below.
 
 ## Its addresses
 
-These are the addresses of the first witness. Everybody can call them: each route is public. Only the parcels are
-stored.
+These are the addresses of the first witness. Everybody can call them: each route is public. Only the parcels and the
+invoices are stored.
 
 ### `POST /v1/visits`
 
@@ -213,6 +213,10 @@ version that was read, in `If-Match`.
 Receives `grams`, from 1 to 100,000, and `seconds`, from 0 to 20 and 0 when it is absent. The action reads the parcel,
 waits for this number of seconds, adds the grams to those of the parcel, and saves it. It answers 200.
 
+### `POST /v1/parcels/{parcelId}/repack`
+
+Receives `lines`, required, with the limits above. They replace the lines of the parcel. It answers 200 with the parcel.
+
 ### `POST /v1/parcels/{parcelId}/closings`
 
 Closes the parcel, and answers 200. A closed parcel is refused with the conflict `parcel_already_closed`.
@@ -254,6 +258,31 @@ These four answer 204 when nothing is refused. The first and the third are outsi
 | `POST /v1/parcels/{parcelId}/units-inside` | Closes and saves the parcel in a `UnitOfWork`, though the action already has its transaction |
 | `POST /v1/parcels/{parcelId}/calls` | Receives `url`, and `inUnit`, false when it is absent. Calls this address with `POST`, in a `UnitOfWork` when `inUnit` is true |
 | `POST /v1/parcels/{parcelId}/calls-inside` | Receives `url`. Reads the parcel, then calls this address, though the action has its transaction |
+
+## The invoices
+
+`Invoice` is one aggregate. Its `installments` are a list of `Installment`, entities with their own identifier, as in the
+part « Une entité dans une autre » of the page « Écrire le métier ». The project creates the tables `invoices` and
+`invoice_installments`, and `installment_reminders`, whose `installment_id` is a foreign key to an installment. This key has
+no `ON DELETE`: the database refuses to remove an installment that has a reminder. The version of the invoice travels in
+the header `ETag`, and none of these addresses asks for `If-Match`. Each one answers with this view, except when a line
+says something else:
+
+```json
+{
+  "id": "01a2bebf-bad9-7eff-9eb7-f547342e8c61",
+  "installments": [{ "id": "01a2bebf-bad9-7eff-9eb7-f547342e8c62", "amount": 1, "paidAt": null }],
+  "isPaid": false
+}
+```
+
+| Address | What it does |
+| --- | --- |
+| `POST /v1/invoices` | Receives `installments`, required, a list of objects with an `amount` from 1 to 1000000. Answers 201 |
+| `GET /v1/invoices/{invoiceId}` | Reads the invoice |
+| `POST /v1/invoices/{invoiceId}/installments/{installmentId}/pay` | Receives `seconds`, from 0 to 10 and 0 when it is absent. Reads the invoice, waits for this number of seconds, pays this installment at the time of the request, then saves the invoice. An installment that this invoice does not have is `installment_not_found`. The invoice is paid once all of them are. A second payment is the conflict `installment_already_paid` |
+| `POST /v1/invoices/{invoiceId}/reschedule` | Receives `amount`, required, from 1 to 1000000. The first installment is removed, the others come in the opposite order, and a new one with this amount ends the list |
+| `POST /v1/invoices/{invoiceId}/installments/{installmentId}/reminders` | Stores a reminder, another aggregate, that points to this installment. Answers 204 |
 
 ## The witness that has users
 

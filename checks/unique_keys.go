@@ -4,14 +4,17 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"os"
+	"path/filepath"
 
 	"github.com/orbelhq/conformance/api"
 	"github.com/orbelhq/conformance/databases"
 	"github.com/orbelhq/conformance/program"
 )
 
-// oneOpenParcel lets a sender have one open parcel. The key is computed, so no database names a column for it.
-const oneOpenParcel = "CREATE UNIQUE INDEX sender_already_waits ON parcels ((CASE WHEN status = 'open' THEN sender END));\n"
+// openParcels is the file of the witness that lets a sender have one open parcel. Its key is computed, so no database
+// names a column for it.
+const openParcels = "20990101_000000_limit_open_parcels.sql"
 
 func uniqueKeys() []Check {
 	return []Check{
@@ -22,7 +25,7 @@ func uniqueKeys() []Check {
 }
 
 func namesAComputedKey(ctx context.Context, own project) error {
-	if err := own.write("20990101_000000_limit_open_parcels.sql", oneOpenParcel); err != nil {
+	if err := os.Rename(filepath.Join(own.program.Directory, "later", openParcels), filepath.Join(own.migrations(), openParcels)); err != nil {
 		return err
 	}
 

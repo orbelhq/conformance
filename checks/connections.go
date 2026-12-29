@@ -29,6 +29,12 @@ func limitsItsConnections(ctx context.Context, bench Bench, database *databases.
 	return onServer(settings, func(ctx context.Context, server *program.Server) error {
 		client := api.Client{Address: server.Address}
 
+		// A server that keeps one connection for the reads and one for the writes has twice too many.
+		written := atOnce(6, func() api.Answer { return client.Post(ctx, parcels, aParcel(field("label", "Books"))) })
+		if _, err := countOf(written, http.StatusCreated); err != nil {
+			return err
+		}
+
 		answered := make(chan []api.Answer, 1)
 		go func() {
 			answered <- atOnce(9, func() api.Answer { return client.Get(ctx, parcelCounts+"?sender=Ada&seconds=1") })

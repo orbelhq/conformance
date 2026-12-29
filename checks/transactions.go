@@ -146,7 +146,7 @@ func givesUp(ask func() api.Answer) error {
 	started := time.Now()
 
 	answer := ask()
-	if err := answer.RefusesWith(http.StatusServiceUnavailable, "busy"); err != nil {
+	if err := errors.Join(answer.RefusesWith(http.StatusServiceUnavailable, "busy"), hasHeader(answer, "X-Request-Id", answer.RequestID)); err != nil {
 		return err
 	}
 

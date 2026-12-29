@@ -1,0 +1,95 @@
+package checks
+
+import (
+	"context"
+	"errors"
+	"net/http"
+	"strings"
+
+	"github.com/orbelhq/conformance/api"
+	"github.com/orbelhq/conformance/program"
+)
+
+const (
+	allowedHeader = "Access-Control-Allow-Origin"
+	ourSite       = "https://shop.example.com"
+)
+
+func origins() []Check {
+	return []Check{
+		{Says: "lets no website call it without a setting", Rules: []string{"P15"}, Step: 6, Run: allowsNoSite},
+		{Says: "lets the websites of ALLOWED_ORIGINS call it, and no other one", Rules: []string{"P15"}, Step: 6, Run: onServer(program.Settings{"ALLOWED_ORIGINS": "https://team.example.com," + ourSite}, allowsItsSites)},
+		{Says: "refuses to start with a website that is not well written", Rules: []string{"P15", "L9"}, Step: 6, Run: refusesAWrongSite},
+	}
+}
+
+func from(site, method string) api.Request {
+	return api.Request{Method: method, Path: countries + "FR", Headers: map[string]string{"Origin": site}}
+}
+
+func allowsNoSite(ctx context.Context, bench Bench) error {
+	return isNotAllowed(ctx, bench.API(), ourSite)
+}
+
+func isNotAllowed(ctx context.Context, client api.Client, site string) error {
+	question := from(site, http.MethodOptions)
+	question.Headers["Access-Control-Request-Method"] = http.MethodGet
+
+	// The core answers: only the browser keeps the answer from the other website.
+	read := client.Send(ctx, from(site, http.MethodGet))
+	failures := []error{read.Is(http.StatusOK)}
+
+	for _, answer := range []api.Answer{read, client.Send(ctx, question)} {
+		failures = append(failures, answer.Failure())
+
+		if allowed := answer.Headers.Get(allowedHeader); allowed != "" {
+			failures = append(failures, answer.Wrong("%s is %q for %s, expected nothing", allowedHeader, allowed, site))
+		}
+	}
+
+	return errors.Join(failures...)
+}
+
+func allowsItsSites(ctx context.Context, server *program.Server) error {
+	client := api.Client{Address: server.Address}
+
+	answer := client.Send(ctx, from(ourSite, http.MethodGet))
+	failures := []error{answer.Is(http.StatusOK), hasHeader(answer, allowedHeader, ourSite), hasHeader(answer, "Vary", "Origin")}
+
+	question := from(ourSite, http.MethodOptions)
+	question.Headers["Access-Control-Request-Method"] = http.MethodGet
+	question.Headers["Access-Control-Request-Headers"] = "authorization"
+	before := client.Send(ctx, question)
+
+	if before.Failure() == nil && before.Status >= http.StatusMultipleChoices {
+		failures = append(failures, before.Wrong("the browser asks before it calls, and the status is %d", before.Status))
+	}
+
+	failures = append(
+		failures,
+		before.Failure(),
+		hasHeader(before, allowedHeader, ourSite),
+		hasHeader(before, "Access-Control-Allow-Methods", http.MethodGet),
+		hasHeader(before, "Access-Control-Allow-Headers", "authorization"),
+	)
+
+	for _, site := range []string{"https://shop.example.com.evil.test", "http://shop.example.com", "https://evil-shop.example.com", "null"} {
+		failures = append(failures, isNotAllowed(ctx, client, site))
+	}
+
+	return errors.Join(failures...)
+}
+
+func hasHeader(answer api.Answer, name, expected string) error {
+	if written := answer.Headers.Get(name); !strings.Contains(strings.ToLower(written), strings.ToLower(expected)) {
+		return answer.Wrong("%s is %q, expected %q in it", name, written, expected)
+	}
+
+	return nil
+}
+
+func refusesAWrongSite(ctx context.Context, bench Bench) error {
+	return each(map[string]string{"no https": "shop.example.com", "a page": ourSite + "/cart", "everybody": "*"}, func(site string) error {
+		return refusal{program.Settings{"ALLOWED_ORIGINS": site}, []string{"ALLOWED_ORIGINS", site}}.check(ctx, bench)
+	})
+}

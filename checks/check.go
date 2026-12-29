@@ -47,7 +47,15 @@ func All() []Check {
 		storage(), projectValues(), lists(), searches(), versions(), idempotency(), transactions(),
 		databaseStarts(), accounts(), migrations(), backups(),
 		isolation(), units(), connections(), pooler(), features(), slowQueries(), migrationLocks(), uniqueKeys(), assembly(),
+		rateLimits(), proxies(), origins(), outgoingCalls(),
 	)
+}
+
+// onItsOwn gives a check its own server on a new SQLite file. Servers that share a database also share their limits.
+func onItsOwn(settings program.Settings, run func(context.Context, *program.Server) error) func(context.Context, Bench) error {
+	return func(ctx context.Context, bench Bench) error {
+		return onServer(settings, run)(ctx, Bench{Program: program.Program{Directory: bench.Program.Directory}})
+	}
 }
 
 // onServer gives a check its own server, then ends it.

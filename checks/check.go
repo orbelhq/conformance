@@ -69,7 +69,7 @@ func All() []Check {
 		metricPorts(), metricsAtStart(), processMetrics(), requestMetrics(),
 		jobMetrics(), connectionMetrics(), logMetrics(),
 		failureReports(), traces(), tracedCalls(), observationServices(),
-		callsToServices(), callLimits(), pausedCalls(),
+		callsToServices(), callLimits(), pausedCalls(), backgroundCalls(),
 	)
 }
 

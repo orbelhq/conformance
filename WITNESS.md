@@ -80,7 +80,8 @@ and those named below.
   the time when it is closed. This action receives another input, or gives another answer.
 - In `faults/scattered-middlewares`, two domains, `Doors` and `Windows`, each write a global middleware in
   their own file of routes. The refusal names both files.
-- The folders `accounts`, `request-order`, `cache`, `webhooks`, `api-keys`, `files`, `jobs`, `schedules` and `services` are other witnesses, with their own
+- The folders `accounts`, `request-order`, `cache`, `webhooks`, `api-keys`, `files`, `jobs`, `schedules`, `services` and
+  `background-calls` are other witnesses, with their own
   `program` and their own `migrations`. They are described at the end.
   The first witness has no users.
 - Several servers run at the same time from the same directory: `program` writes nothing in it. Only two
@@ -642,3 +643,37 @@ Where the language lets nobody write a call, such as one with two bodies, the ac
 project that has `trackingNumber`, a text, `grams`, a whole number, and `note`, a text that can be absent. The project
 gives no other name to these fields, and catches nothing. The answer has these three fields, and `note` is `null` when
 the service gave none.
+
+## The witness `background-calls`
+
+A project that calls other services in its background work. Its folder `migrations` also holds the file that
+`orbel add jobs` writes. The settings name each service in `ALLOWED_PRIVATE_HOSTS`. Every route is public.
+
+| Address | What it does |
+| --- | --- |
+| `POST /v1/calls` | Keeps a new `Call`, which records an event, and answers 201 with its `id` |
+| `GET /v1/answers/{callId}` | Answers 200 with `count`, how many answers are kept for this call, and `bytes`, the size of the body of the first one. Both are 0 when there is none |
+
+`POST /v1/calls` receives:
+
+| Field | Type | Required | What it says |
+| --- | --- | --- | --- |
+| `method` | `GET`, `POST` or `PATCH` | Yes | The method of the call |
+| `url` | Text | Yes | The address of the call |
+| `nextUrl` | Text | No, empty | An address that the same job calls after the first one, with the same method |
+| `idempotencyKey` | Text | No, empty | When it is not empty, the project gives it itself in the header `Idempotency-Key` of its calls |
+| `isLong` | Yes or no | No, no | Whether the call needs more time and more room. Then only `url` counts |
+| `keepsEachAnswer` | Yes or no | No, no | Whether the job keeps the answer of each address at once, and calls it no more in another try |
+
+`Call` belongs to the domain `Calls`. It records the event `CallRequested`, with `callId` and all these fields except
+`isLong`. When `isLong` is true, it records `CallRequestedWithMoreTime` instead, with `callId` and `url` only.
+
+`Answer` belongs to the domain `Services`: it has the identifier of the call, the address and the size of the body. Two
+actions of this domain listen to the events, both outside a transaction:
+
+| Action | Limit of the job | What it does |
+| --- | --- | --- |
+| `SendCall` | 6 seconds | Calls `url`, then `nextUrl` when there is one, without a body. Then keeps one `Answer`, the one of `url`. When `keepsEachAnswer` is true, it keeps an `Answer` after each call instead, and skips an address that already has one |
+| `SendLongCall` | 40 seconds | Calls `url` with `POST` and without a body, with 30 seconds and 3 MB for this call: `withTimeout` and `withMaxMegabytes`. Then keeps the `Answer` |
+
+An `Answer` is kept in a unit of work. No action catches the error of a service.

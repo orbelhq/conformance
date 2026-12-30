@@ -79,7 +79,7 @@ func isWithin(most int) error {
 func connectionsOf(ctx context.Context, database *databases.Database) (int, error) {
 	open, err := database.Run(
 		ctx,
-		"SELECT count(*) FROM pg_stat_activity WHERE datname = 'app' AND application_name <> 'psql';",
+		"SELECT count(*) FROM pg_stat_activity WHERE datname = current_database() AND application_name <> 'psql';",
 	)
 	if err != nil {
 		return 0, err

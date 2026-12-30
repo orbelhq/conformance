@@ -129,7 +129,7 @@ func (d *Database) Password() string {
 
 // AddressForUser is the address for another account.
 func (d *Database) AddressForUser(user, password string) string {
-	return d.engine.scheme + "://" + user + ":" + password + "@" + d.HostAndPort("127.0.0.1") + "/" + name
+	return d.engine.scheme + "://" + user + ":" + password + "@" + d.HostAndPort("127.0.0.1") + "/" + Name
 }
 
 // AddressOnHost is the address by another name of this machine.
@@ -149,6 +149,13 @@ func (d *Database) Run(ctx context.Context, statement string) (string, error) {
 	command.Stdin = strings.NewReader(statement)
 
 	return d.output(command)
+}
+
+// Empty deletes every table of PostgreSQL or MySQL, with what they hold.
+func (d *Database) Empty(ctx context.Context) error {
+	_, err := d.Run(ctx, d.engine.empty)
+
+	return err
 }
 
 // CopyBuckets gives a copy of what S3 holds now: a folder for each bucket, and a file for each object.

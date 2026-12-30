@@ -1,6 +1,7 @@
 package checks
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -21,13 +22,10 @@ const pageSize = 4096
 
 func backups() []Check {
 	return slices.Concat(
+		backupsOfEachDatabase(),
 		[]Check{
-			{Says: "brings back a SQLite database from its backup, once it is destroyed",
-				Rules: []string{"G5", "L3"}, Step: 4, Run: onBackedUpSQLite(restoresADestroyedDatabase)},
-			{Says: "never restores over a database that is there",
-				Rules: []string{"G6", "L7"}, Step: 4, Run: onBackedUpSQLite(neverRestoresOverADatabase)},
-			{Says: "refuses to restore a backup that is damaged, and writes nothing",
-				Rules: []string{"G6", "L7"}, Step: 4, Run: onBackedUpSQLite(refusesADamagedCopy)},
+			{Says: "refuses to restore a backup of SQLite with only its first page, and writes nothing",
+				Rules: []string{"G6", "L7"}, Step: 4, Run: onBackedUpSQLite(refusesOnlyTheFirstPage)},
 			{Says: "shows the backups that it can restore",
 				Rules: []string{"G6"}, Step: 4, Run: onBackedUpSQLite(showsItsBackups)},
 			{Says: "refuses to restore a backup that does not exist",
@@ -40,16 +38,36 @@ func backups() []Check {
 			{Says: "does not show the password of the database when MySQL refuses the backup",
 				Rules: []string{"G5"}, Step: 4, Run: onProjectWithDatabase(databases.MySQL(mySQL), hidesAWrongPassword)},
 		},
+	)
+}
+
+// backupsOfEachDatabase are the same for SQLite, PostgreSQL and MySQL.
+func backupsOfEachDatabase() []Check {
+	return slices.Concat(
 		onEachDatabase(
 			Check{Says: "says in the logs that a backup is done, without the password of the database",
 				Rules: []string{"G5"}, Step: 4},
 			logsADoneBackup,
 		),
+		onEachBackedUpDatabase(
+			Check{Says: "brings back a database from its backup, once it is destroyed",
+				Rules: []string{"G5", "L3"}, Step: 4},
+			restoresADestroyedDatabase,
+		),
+		onEachBackedUpDatabase(
+			Check{Says: "never restores over a database that is there", Rules: []string{"G6", "L7"}, Step: 4},
+			neverRestoresOverADatabase,
+		),
+		onEachBackedUpDatabase(
+			Check{Says: "refuses to restore a backup that lost its end, and writes nothing",
+				Rules: []string{"G6", "L7"}, Step: 4},
+			refusesACopyWithoutItsEnd,
+		),
 	)
 }
 
 func restoresADestroyedDatabase(ctx context.Context, own backedUpProject) error {
-	return errors.Join(own.deleteSQLite(), own.succeeds(ctx, program.RestoreSQLite), own.isBack(ctx))
+	return errors.Join(own.destroy(ctx), own.succeeds(ctx, own.kind.restore), own.isBack(ctx))
 }
 
 // neverRestoresOverADatabase changes the database after the backup: a restore would lose this change.
@@ -67,34 +85,38 @@ func neverRestoresOverADatabase(ctx context.Context, own backedUpProject) error 
 	}
 
 	return errors.Join(
-		own.refuses(ctx, databaseFile, program.RestoreSQLite),
+		own.refuses(ctx, own.databaseName, own.kind.restore),
 		own.withServer(ctx, nil, func(ctx context.Context, server projectServer) error {
 			return server.client.Get(ctx, later).Is(http.StatusOK)
 		}),
 	)
 }
 
-// refusesADamagedCopy puts the whole copy back each time: it could not come back if the damaged one had written
-// something.
-func refusesADamagedCopy(ctx context.Context, own backedUpProject) error {
-	whole, err := own.files.ReadFile(sqliteBackupPath)
+func refusesACopyWithoutItsEnd(ctx context.Context, own backedUpProject) error {
+	return own.refusesDamage(ctx, func(whole []byte) []byte { return whole[:len(whole)/2] })
+}
+
+func refusesOnlyTheFirstPage(ctx context.Context, own backedUpProject) error {
+	return own.refusesDamage(ctx, func(whole []byte) []byte {
+		return slices.Concat(whole[:pageSize], bytes.Repeat([]byte("x"), len(whole)-pageSize))
+	})
+}
+
+// refusesDamage puts the whole copy back at the end: it could not come back if the damaged one had written something.
+func (p *backedUpProject) refusesDamage(ctx context.Context, damage func([]byte) []byte) error {
+	whole, err := p.files.ReadFile(p.kind.copyPath())
 	if err != nil || len(whole) <= pageSize {
 		return errors.Join(err, fmt.Errorf("the backup has %d bytes", len(whole)))
 	}
 
-	return checkEach(map[string]string{
-		"without its end":          string(whole[:len(whole)/2]),
-		"with only its first page": string(whole[:pageSize]) + strings.Repeat("x", len(whole)-pageSize),
-	}, func(damaged string) error {
-		return errors.Join(
-			own.deleteSQLite(),
-			own.files.WriteFile(sqliteBackupPath, []byte(damaged), 0o600),
-			own.refuses(ctx, program.SQLiteBackup, program.RestoreSQLite),
-			own.files.WriteFile(sqliteBackupPath, whole, 0o600),
-			own.succeeds(ctx, program.RestoreSQLite),
-			own.isBack(ctx),
-		)
-	})
+	return errors.Join(
+		p.destroy(ctx),
+		p.files.WriteFile(p.kind.copyPath(), damage(whole), 0o600),
+		p.refuses(ctx, p.kind.copyName, p.kind.restore),
+		p.files.WriteFile(p.kind.copyPath(), whole, 0o600),
+		p.succeeds(ctx, p.kind.restore),
+		p.isBack(ctx),
+	)
 }
 
 func logsADoneBackup(ctx context.Context, own project) error {
@@ -175,7 +197,7 @@ func showsItsBackups(ctx context.Context, own backedUpProject) error {
 		return err
 	}
 
-	whole, err := own.files.ReadFile(sqliteBackupPath)
+	whole, err := own.files.ReadFile(own.kind.copyPath())
 	if err == nil {
 		err = own.files.WriteFile(backupFolder+"/"+yesterday, whole, 0o600)
 	}

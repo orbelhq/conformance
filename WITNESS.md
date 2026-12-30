@@ -27,8 +27,9 @@ and those named below.
   from any place.
 - The other commands end by themselves: `./program migrate`, `./program backup`, `./program restore`, alone or with the
   name of a copy, `./program feature`, `./program feature preview on` and `./program run WriteNote text=hello`. They have
-  the same settings as `serve`. `backup` writes one file in the folder `backups`, which the checks read. They give the
-  name `app-20270105-090000.db` to a copy, then run `./program restore app-20270105-090000.db`. `backup.done` and
+  the same settings as `serve`. `backup` writes one file in the folder `backups`, which the checks read. They keep
+  its end, and give it the name `app-20270105-090000.db`, `app-20270105-090000.dump` or `app-20270105-090000.sql`, then
+  run `./program restore` with this name. `backup.done` and
   `backup.failed` are lines of the logs, and the commands may also write for a person.
 - `./program backup --daily` runs until it is stopped. The checks add files such as `app-20261229-030000.db` to the
   folder `backups`: their name and their date on the disk say the same moment, in UTC. They are not databases.
@@ -36,7 +37,8 @@ and those named below.
   `serve`, `backup` and `restore`. The object of the bucket is the copy as it is, not compressed, and the last part of
   its key is the name of the copy. The checks rename it, damage it, or cut S3 during `backup`. They also delete the
   database and the folder `backups` before `restore`.
-- Where the witness runs, `pg_dump` 18 and `mysqldump` 8.4, the one of MySQL, are installed.
+- Where the witness runs, the tools of PostgreSQL 18, `pg_dump`, `pg_restore` and `psql`, and those of MySQL 8.4,
+  `mysqldump` and `mysql`, are installed.
 - `./program worker` does the background work, until it is stopped. Only the witnesses `webhooks`, `files` and
   `jobs` need it. Two of them may run at the same time.
 - `./program jobs` lists what waits and what is set aside, with the name of each action. `./program jobs retry --all`
@@ -480,8 +482,7 @@ transfers say `accepts(SignedRequests)`, and the two that accept an API key say 
 
 Its folder is `files`. The core keeps the sessions, and this project keeps its documents, in a domain `Documents`. A
 document is an aggregate with an identifier, its owner and one `FileId`, which its repository saves. Its folder
-`migrations` also holds the files that `orbel add auth` and `orbel add idempotency` write, and those of the tables that
-the core needs for the files. It does not hold those of `orbel add jobs`, and the worker must run without them. The
+`migrations` also holds the files that `orbel add auth`, `orbel add idempotency` and `orbel add files` write. It does not hold those of `orbel add jobs`, and the worker must run without them. The
 checks give `IDEMPOTENCY_STORE=database`.
 
 The checks read the folder `data/files`, where the core keeps the files without any setting. Each file is there once,
@@ -493,8 +494,9 @@ Some checks give `FILE_STORE=s3`, the five settings `S3_…` and `ALLOWED_PRIVAT
 speaks like Amazon S3, in the region `auto`. It answers on `http`, on a port of the machine, and the name of the bucket
 is the first part of the path. Each file is there once, whole and unchanged, and right after the answer the
 whole folder of the project holds none, not even a temporary one. The worker receives the same settings. S3 is cut for a
-moment in one check, and the worker goes on by itself. Other checks start the witness with a setting missing or wrong,
-which it refuses, or with the settings `S3_…` alone, which change nothing.
+moment in one check, and the worker goes on by itself. Other checks cut or freeze S3 before a request, or before
+`migrate` and the start. Other ones start the witness with a setting missing or wrong, which it refuses, or with the settings `S3_…`
+alone, which change nothing.
 
 `ages/files.sql` holds SQL written for the tables of the core, that SQLite, PostgreSQL and MySQL all accept. It moves 23
 hours back every moment that the core compares with the 24 hours of a file that no action kept, for all the files. A
@@ -510,13 +512,16 @@ An action that receives `outcome` ends with it, once it has done and saved every
 | `POST /v1/sessions` | The same as in the witness `request-order` |
 | `POST /v1/documents` | Receives a form with `file`, a PDF or a PNG image of 1 megabyte at most, and `outcome`. Creates a document of the caller with this file. Answers 201 with the `id` of the document, then the `name`, the `type` and the `size` in bytes that the action received with the file. A core may keep only the end of a name that is a path |
 | `POST /v1/archives` | The same with a `file` whose type is `application/zip`. The field says no size |
+| `POST /v1/pictures` | The same with a `file` that is a JPEG, PNG, GIF, WebP or SVG image, or a PDF, of 1 megabyte at most |
+| `GET /v1/pictures/{documentId}/file` | A public route of file: gives the `FileId` of a document, whoever its owner is |
 | `POST /v1/reports` | Receives a JSON body with `content`, a text, required, and `outcome`. The action makes a `FileContent` named `report.csv`, of the type `text/csv`, with this content, adds it with `Files`, and creates a document with it. Answers as `POST /v1/documents` |
 | `GET /v1/documents/{documentId}/file` | A route of file: gives the `FileId` of a document of the caller. The document of somebody else does not exist: `document_not_found` |
-| `POST /v1/documents/{documentId}/replace-file` | Receives the same form as `POST /v1/documents`, and saves the document with this file instead of its own. Answers 204 |
+| `POST /v1/documents/{documentId}/replace-file` | Receives the same form as `POST /v1/documents`, but `file` is optional. Saves the document with this file instead of its own, and changes nothing without a file. Answers 204 |
+| `POST /v1/documents/{documentId}/share-file` | Receives `outcome`. Creates another document of the caller with the `FileId` of this one, and saves it. The core refuses it |
 | `POST /v1/documents/{documentId}/remove-file` | Receives `outcome`. Calls `remove` of `Files` with the file of the document, and does not save the document. Answers 204 |
 | `POST /v1/documents/{documentId}/remove` | Receives `outcome`. Removes the document with its repository, and calls nothing of `Files`. Answers 204 |
 
-Each address asks for a session, except `POST /v1/sessions`. The document of somebody else is `document_not_found` for
+Each address asks for a session, except `POST /v1/sessions` and the file of a picture. The document of somebody else is `document_not_found` for
 all of them.
 
 ## The witness that does background work

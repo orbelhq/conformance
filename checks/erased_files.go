@@ -32,6 +32,8 @@ func erasedFiles() []Check {
 		[]Check{
 			{Says: "erases the file of an aggregate that is removed",
 				Rules: []string{"B6"}, Step: 10, Run: onDocumentOwner(erasesTheFileOfARemovedDocument)},
+			{Says: "refuses to give the file of an aggregate to another one",
+				Rules: []string{"B6"}, Step: 10, Run: onDocumentOwner(refusesASharedFile)},
 			{Says: "stores one file when a request comes twice with the same key",
 				Rules: []string{"B6"}, Step: 10, Run: onDocumentOwner(storesARepeatedFileOnce)},
 		},
@@ -100,6 +102,25 @@ func (s documentServer) erasesOnceTheActionSucceeds(
 		s.workerErases(ctx, removed),
 		owner.receives(ctx, first, kept),
 	)
+}
+
+// refusesASharedFile accepts any refusal: the rules give no code for this mistake of a project.
+func refusesASharedFile(ctx context.Context, _ documentServer, owner documentOwner) error {
+	file := newPDF()
+
+	document, err := owner.createDocument(ctx, file)
+	if err != nil {
+		return err
+	}
+
+	shared := owner.postOutcome(ctx, document+"/share-file", outcomeDone)
+
+	problem, err := shared.Problem(shared.Status)
+	if slices.Contains([]string{"route_not_found", "unauthenticated", "unsupported_media_type"}, problem.Code) {
+		err = errors.Join(err, shared.Wrong("the action did not run"))
+	}
+
+	return errors.Join(err, owner.receives(ctx, document, file))
 }
 
 func storesAReport(ctx context.Context, server documentServer, owner documentOwner) error {

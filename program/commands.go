@@ -5,10 +5,12 @@ import (
 	"os/exec"
 )
 
-// These are names of copies, as in the rules: the date and the time of the copy.
+// These are names of copies, as the core writes them: the date and the time of the copy, then its kind.
 const (
-	SQLiteBackup = "app-20270105-090000.db"
-	OtherBackup  = "app-20200101-000000.db"
+	SQLiteBackup     = "app-20270105-090000.db"
+	PostgreSQLBackup = "app-20270105-090000.dump"
+	MySQLBackup      = "app-20270105-090000.sql"
+	OtherBackup      = "app-20200101-000000.db"
 )
 
 // Command prepares the program for one of the things that it can be asked to do.
@@ -57,6 +59,16 @@ func ShowBackups(ctx context.Context) *exec.Cmd {
 // RestoreSQLite brings a SQLite database back from its copy SQLiteBackup.
 func RestoreSQLite(ctx context.Context) *exec.Cmd {
 	return exec.CommandContext(ctx, "./program", "restore", SQLiteBackup)
+}
+
+// RestorePostgreSQL brings a PostgreSQL database back from its copy PostgreSQLBackup.
+func RestorePostgreSQL(ctx context.Context) *exec.Cmd {
+	return exec.CommandContext(ctx, "./program", "restore", PostgreSQLBackup)
+}
+
+// RestoreMySQL brings a MySQL database back from its copy MySQLBackup.
+func RestoreMySQL(ctx context.Context) *exec.Cmd {
+	return exec.CommandContext(ctx, "./program", "restore", MySQLBackup)
 }
 
 // RestoreOther asks for a copy that does not exist.

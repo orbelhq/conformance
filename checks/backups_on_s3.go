@@ -34,7 +34,9 @@ func onBackupBucket(
 	run func(context.Context, backedUpProject, s3Bucket) error,
 ) func(context.Context, Witness) error {
 	return onBucket("BACKUP_STORE", func(ctx context.Context, own project, bucket s3Bucket) error {
-		return own.withBackup(ctx, func(ctx context.Context, own backedUpProject) error { return run(ctx, own, bucket) })
+		return own.toBackUpOnSQLite().withBackup(ctx, func(ctx context.Context, own backedUpProject) error {
+			return run(ctx, own, bucket)
+		})
 	})
 }
 

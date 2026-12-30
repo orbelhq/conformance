@@ -42,6 +42,10 @@ func coreTables() []Check {
 			)},
 		{Says: "starts without the table of the idempotency keys when the project does not keep them",
 			Rules: []string{"K18", "H10"}, Step: 4, Run: onSQLiteProject(startsWithoutIdempotencyMigration)},
+		{Says: "refuses to start without the table of the files, and gives the command that writes it",
+			Rules: []string{"K18", "B6"}, Step: 10, Run: onFileWitness(
+				refusesWithoutMigrationOf("stored_files", startRefusal{says: []string{"orbel add files"}}),
+			)},
 		{Says: "refuses to start without a table of the sessions, and gives the command that writes it",
 			Rules: []string{"K18", "J17"}, Step: 6, Run: onAccountWitness(refusesWithoutSessionTables)},
 	}

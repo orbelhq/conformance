@@ -45,12 +45,8 @@ func onProjectWithDatabase(
 	configuration databases.Configuration,
 	run func(context.Context, project) error,
 ) func(context.Context, Witness) error {
-	return onDatabase(configuration, func(ctx context.Context, witness Witness, database *databases.Database) error {
-		return onProjectCopy(ctx, witness, func(ctx context.Context, own project) error {
-			own.settings["DATABASE_URL"] = database.Address()
-
-			return run(ctx, own)
-		})
+	return onProjectAndDatabase(configuration, func(ctx context.Context, own project, _ *databases.Database) error {
+		return run(ctx, own)
 	})
 }
 
@@ -58,16 +54,21 @@ func onProjectWithDatabase(
 func onPostgreSQLProject(
 	run func(context.Context, project, *databases.Database) error,
 ) func(context.Context, Witness) error {
-	return onDatabase(
-		databases.PostgreSQL(postgreSQL),
-		func(ctx context.Context, witness Witness, database *databases.Database) error {
-			return onProjectCopy(ctx, witness, func(ctx context.Context, own project) error {
-				own.settings["DATABASE_URL"] = database.Address()
+	return onProjectAndDatabase(databases.PostgreSQL(postgreSQL), run)
+}
 
-				return run(ctx, own, database)
-			})
-		},
-	)
+// onProjectAndDatabase gives a check its own project, and the database that it uses.
+func onProjectAndDatabase(
+	configuration databases.Configuration,
+	run func(context.Context, project, *databases.Database) error,
+) func(context.Context, Witness) error {
+	return onDatabase(configuration, func(ctx context.Context, witness Witness, database *databases.Database) error {
+		return onProjectCopy(ctx, witness, func(ctx context.Context, own project) error {
+			own.settings["DATABASE_URL"] = database.Address()
+
+			return run(ctx, own, database)
+		})
+	})
 }
 
 // projectServer is a running server of a project.
@@ -100,15 +101,21 @@ func onProjectServer(run func(context.Context, api.Client) error) func(context.C
 
 // onEachDatabase makes three checks of one: with a project on SQLite, on PostgreSQL and on MySQL.
 func onEachDatabase(check Check, run func(context.Context, project) error) []Check {
-	onSQLite, onPostgreSQL, onMySQL := check, check, check
-	onSQLite.Says += ", on SQLite"
-	onSQLite.Run = onSQLiteProject(run)
-	onPostgreSQL.Says += ", on PostgreSQL"
-	onPostgreSQL.Run = onProjectWithDatabase(databases.PostgreSQL(postgreSQL), run)
-	onMySQL.Says += ", on MySQL"
-	onMySQL.Run = onProjectWithDatabase(databases.MySQL(mySQL), run)
+	return check.onDatabases(
+		onSQLiteProject(run),
+		onProjectWithDatabase(databases.PostgreSQL(postgreSQL), run),
+		onProjectWithDatabase(databases.MySQL(mySQL), run),
+	)
+}
 
-	return []Check{onSQLite, onPostgreSQL, onMySQL}
+// onDatabases makes three checks of one, and names the database of each.
+func (c Check) onDatabases(onSQLite, onPostgreSQL, onMySQL func(context.Context, Witness) error) []Check {
+	first, second, third := c, c, c
+	first.Says, first.Run = c.Says+", on SQLite", onSQLite
+	second.Says, second.Run = c.Says+", on PostgreSQL", onPostgreSQL
+	third.Says, third.Run = c.Says+", on MySQL", onMySQL
+
+	return []Check{first, second, third}
 }
 
 func onProjectCopy(ctx context.Context, witness Witness, run func(context.Context, project) error) error {

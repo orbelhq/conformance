@@ -103,7 +103,7 @@ func warnsAboutTheName(ctx context.Context, server accountServer) error {
 
 	for _, line := range lines {
 		text := fmt.Sprint(line)
-		if line["event.name"] == "settings.unknown" && line["level"] == "warn" && strings.Contains(text, "SESION_STORE") &&
+		if line.Is("settings.unknown", "warn") && strings.Contains(text, "SESION_STORE") &&
 			strings.Contains(text, "SESSION_STORE") {
 			return nil
 		}

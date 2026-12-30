@@ -5,6 +5,12 @@ import (
 	"os/exec"
 )
 
+// These are names of copies, as in the rules: the date and the time of the copy.
+const (
+	SQLiteBackup  = "app-20270105-090000.db"
+	UnknownBackup = "app-20200101-000000.db"
+)
+
 // Command prepares the program for one of the things that it can be asked to do.
 type Command func(context.Context) *exec.Cmd
 
@@ -25,12 +31,22 @@ func Migrate(ctx context.Context) *exec.Cmd {
 
 // Backup copies the database into the folder `backups` of the project.
 func Backup(ctx context.Context) *exec.Cmd {
-	return exec.CommandContext(ctx, "./program", "backup", "backups")
+	return exec.CommandContext(ctx, "./program", "backup")
 }
 
-// Restore brings the database back from the file `backups/copy`.
-func Restore(ctx context.Context) *exec.Cmd {
-	return exec.CommandContext(ctx, "./program", "restore", "backups/copy")
+// ShowBackups lists the copies that can be restored.
+func ShowBackups(ctx context.Context) *exec.Cmd {
+	return exec.CommandContext(ctx, "./program", "restore")
+}
+
+// RestoreSQLite brings a SQLite database back from its copy SQLiteBackup.
+func RestoreSQLite(ctx context.Context) *exec.Cmd {
+	return exec.CommandContext(ctx, "./program", "restore", SQLiteBackup)
+}
+
+// RestoreUnknown asks for a copy that does not exist.
+func RestoreUnknown(ctx context.Context) *exec.Cmd {
+	return exec.CommandContext(ctx, "./program", "restore", UnknownBackup)
 }
 
 // ShowFeatures lists the addresses that a feature opens.

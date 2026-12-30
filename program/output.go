@@ -24,6 +24,11 @@ type Output struct {
 // Line is one line of the logs, read as JSON.
 type Line map[string]any
 
+// Is tells whether this line says this event, at this level.
+func (l Line) Is(event, level string) bool {
+	return l["event.name"] == event && l["level"] == level
+}
+
 // Write receives the standard output of the program.
 func (o *Output) Write(piece []byte) (int, error) {
 	o.mutex.Lock()

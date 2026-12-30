@@ -51,6 +51,7 @@ func isServiceUnavailable(answer api.Answer) error {
 	return answer.CheckHeader("Retry-After", "30")
 }
 
+// repeatsUsefulCalls first gets an answer: some clients repeat by themselves a call on a connection that they keep.
 func repeatsUsefulCalls(ctx context.Context, server callingServer) error {
 	calls := map[int]int{
 		http.StatusTooManyRequests: 3, http.StatusBadGateway: 3, http.StatusServiceUnavailable: 3,
@@ -63,11 +64,13 @@ func repeatsUsefulCalls(ctx context.Context, server callingServer) error {
 	var failures []error
 
 	for status, expected := range calls {
-		service := server.services[number].willAnswerStatuses(status)
+		service := server.services[number].willAnswerStatuses(http.StatusOK, status)
 		number++
 
-		answer := server.ask(ctx, service, serviceCall{method: http.MethodGet})
-		if err := errors.Join(answer.Failure(), service.receivedExactly(expected)); err != nil {
+		first := server.ask(ctx, service, serviceCall{method: http.MethodGet}).Is(http.StatusOK)
+		second := server.ask(ctx, service, serviceCall{method: http.MethodGet}).Failure()
+
+		if err := errors.Join(first, second, service.receivedExactly(1+expected)); err != nil {
 			failures = append(failures, fmt.Errorf("the service answered %d: %w", status, err))
 		}
 	}

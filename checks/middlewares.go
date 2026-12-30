@@ -71,7 +71,7 @@ func (s checkpointServer) wroteTheFailureOnce(ctx context.Context, answer api.An
 }
 
 func isMiddlewareFailure(line program.Line) bool {
-	return line["event.name"] == "exception" && line["level"] == "error" &&
+	return line.Is("exception", "error") &&
 		strings.Contains(fmt.Sprint(line["exception.message"]), "The middleware is broken.")
 }
 

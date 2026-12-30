@@ -114,7 +114,7 @@ func logsLevelInfo(server *program.Server, event string) error {
 	}
 
 	if !slices.ContainsFunc(lines, func(line program.Line) bool {
-		return line["event.name"] == event && line["level"] == "info"
+		return line.Is(event, "info")
 	}) {
 		return fmt.Errorf("no line %s at the level info", event)
 	}

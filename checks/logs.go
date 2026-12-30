@@ -109,7 +109,7 @@ func writesLibraryMessages(ctx context.Context, witness Witness) error {
 	}
 
 	for _, line := range lines {
-		if line["event.name"] == "library.message" && line["level"] == "warn" && line["message"] == "Library message" {
+		if line.Is("library.message", "warn") && line["message"] == "Library message" {
 			return nil
 		}
 	}

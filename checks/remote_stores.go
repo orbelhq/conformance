@@ -89,7 +89,7 @@ func logsAWarning(ctx context.Context, server *program.Server, event string) err
 		return err
 	}
 
-	isThere := func(line program.Line) bool { return line["event.name"] == event && line["level"] == "warn" }
+	isThere := func(line program.Line) bool { return line.Is(event, "warn") }
 	if !slices.ContainsFunc(lines, isThere) {
 		return fmt.Errorf("no line of the logs says %s at the level warn", event)
 	}

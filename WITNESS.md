@@ -25,8 +25,12 @@ and those named below.
   `accounts` also holds the one of the idempotency keys.
 - Its migrations are in the folder `migrations`. A check copies the witness and changes this folder: `program` must work
   from any place.
-- The other commands end by themselves: `./program migrate`, `./program backup backups`, `./program restore backups/copy`,
-  `./program feature`, `./program feature preview on` and `./program run WriteNote text=hello`. They have the same settings as `serve`.
+- The other commands end by themselves: `./program migrate`, `./program backup`, `./program restore`, alone or with the
+  name of a copy, `./program feature`, `./program feature preview on` and `./program run WriteNote text=hello`. They have
+  the same settings as `serve`. `backup` writes one file in the folder `backups`, which the checks read. They give the
+  name `app-20270105-090000.db` to a copy, then run `./program restore app-20270105-090000.db`. `backup.done` and
+  `backup.failed` are lines of the logs, and the commands may also write for a person.
+- Where the witness runs, `pg_dump` 18 and `mysqldump` 8.4, the one of MySQL, are installed.
 - `./program worker` does the background work, until it is stopped. Only the witnesses `webhooks` and
   `files` need it.
 - Some checks give more settings: `DATABASE_REPLICA_URL`, `DATABASE_CONNECTIONS`, `CACHE_STORE`, `RATE_LIMIT_STORE`,
@@ -52,8 +56,8 @@ and those named below.
 - The folders `accounts`, `request-order`, `cache`, `webhooks`, `api-keys` and `files` are other witnesses, with their own
   `program` and their own `migrations`. They are described at the end.
   The first witness has no users.
-- Several servers run at the same time from the same directory: `program` writes nothing in it. Only the
-  witness `files` does, in `data/files`: each of its servers has its own copy of the directory.
+- Several servers run at the same time from the same directory: `program` writes nothing in it. Only two
+  things do, and the checks give them their own copy of the directory: the witness `files`, in `data/files`, and `backup`.
 
 ## Its addresses
 

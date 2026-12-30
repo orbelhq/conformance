@@ -75,22 +75,23 @@ func waitForLines(ctx context.Context, server *program.Server, expected eventLin
 }
 
 func checkLines(server *program.Server, expected eventLines) error {
-	lines, err := server.Output.Lines()
-	if err != nil {
-		return err
+	count, err := countLines(server, expected.event, expected.level)
+	if err == nil && count != expected.count {
+		err = fmt.Errorf("%d lines %s at the level %s, expected %d", count, expected.event, expected.level, expected.count)
 	}
 
+	return err
+}
+
+func countLines(server *program.Server, event, level string) (int, error) {
+	lines, err := server.Output.Lines()
 	count := 0
 
 	for _, line := range lines {
-		if line.Is(expected.event, expected.level) {
+		if line.Is(event, level) {
 			count++
 		}
 	}
 
-	if count != expected.count {
-		return fmt.Errorf("%d lines %s at the level %s, expected %d", count, expected.event, expected.level, expected.count)
-	}
-
-	return nil
+	return count, err
 }

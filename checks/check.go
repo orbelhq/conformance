@@ -68,7 +68,7 @@ func All() []Check {
 		scheduledTasks(), scheduledTimes(), scheduleLimits(),
 		metricPorts(), metricsAtStart(), processMetrics(), requestMetrics(), memoryLimit(),
 		jobLogs(), jobMetrics(), connectionMetrics(), logMetrics(),
-		failureReports(), traces(), tracedCalls(), observationServices(), steadyMemory(),
+		failureReports(), backgroundReports(), traces(), tracedCalls(), observationServices(), steadyMemory(),
 		callsToServices(), callLimits(), retryWaits(), pausedCalls(), backgroundCalls(), jobTries(),
 		notifications(), messageCompanies(), messageChannels(), deprecations(), projectExtensions(), recordedEvents(),
 		emails(), emailPrivacy(), packages(), approvals(),

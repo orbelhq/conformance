@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"maps"
 	"net/http"
-	"net/http/httptest"
 	"strings"
 	"time"
 
@@ -30,27 +29,22 @@ func failureReports() []Check {
 type reportingServer struct {
 	process *program.Server
 	client  api.Client
-	service *sentry.Receiver
+	service *failureService
 }
 
 func onReportingServer(
 	more program.Settings, run func(context.Context, reportingServer) error,
 ) func(context.Context, Witness) error {
 	return func(ctx context.Context, witness Witness) error {
-		var receiver sentry.Receiver
+		service := startFailureService()
+		defer service.server.Close()
 
-		service := httptest.NewServer(&receiver)
-		defer service.Close()
-
-		host := service.Listener.Addr().String()
-
-		settings := program.Settings{
-			"SENTRY_DSN": sentry.DSN(host), "ALLOWED_PRIVATE_HOSTS": host, "TRUSTED_PROXIES": "127.0.0.1",
-		}
+		settings := service.settings()
+		settings["TRUSTED_PROXIES"] = "127.0.0.1"
 		maps.Copy(settings, more)
 
 		return onNewSQLiteServer(settings, func(ctx context.Context, process *program.Server) error {
-			return run(ctx, reportingServer{process, api.Client{Address: process.Address}, &receiver})
+			return run(ctx, reportingServer{process, api.Client{Address: process.Address}, service})
 		})(ctx, witness)
 	}
 }
@@ -71,7 +65,7 @@ func sendsOnlyUnexpectedFailures(ctx context.Context, server reportingServer) er
 
 	time.Sleep(quietTime)
 
-	if sent, readErr := server.countFailures(""); readErr != nil || sent > 0 {
+	if sent, readErr := server.service.count(""); readErr != nil || sent > 0 {
 		return errors.Join(err, readErr, fmt.Errorf("%d refusals were sent as failures", sent))
 	}
 
@@ -84,21 +78,9 @@ func sendsOnlyUnexpectedFailures(ctx context.Context, server reportingServer) er
 	)
 }
 
-// countFailures counts those that arrived and hold this message.
-func (s reportingServer) countFailures(message string) (int, error) {
-	reports, err := s.service.Reports()
-	count := 0
-
-	for _, report := range reports {
-		count += report.Count(message)
-	}
-
-	return count, err
-}
-
 func (s reportingServer) waitForFailures(ctx context.Context, expected int, message string) error {
 	return askUntilRight(ctx, func() error {
-		count, err := s.countFailures(message)
+		count, err := s.service.count(message)
 		if err == nil && count < expected {
 			err = fmt.Errorf("%d failures that hold %q were sent, expected %d", count, message, expected)
 		}
@@ -186,7 +168,7 @@ func sendsItsLastFailure(ctx context.Context, server reportingServer) error {
 		stopsAtOnce(ctx, server.process),
 	)
 
-	count, countErr := server.countFailures(outerFailure)
+	count, countErr := server.service.count(outerFailure)
 	if err == nil && count == 0 {
 		err = errors.New("the program ended, and its last failure was not sent")
 	}

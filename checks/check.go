@@ -52,7 +52,7 @@ func All() []Check {
 		transactions(),
 		databaseStarts(), databaseAccounts(), coreTables(), migrations(), pendingMigrations(), backups(),
 		isolation(), shortTransactions(), connections(), replicas(), replicaOutages(), connectionPooler(),
-		features(), slowQueries(), migrationLocks(), uniqueKeys(), dependencyInjection(),
+		features(), openFeatures(), slowQueries(), migrationLocks(), uniqueKeys(), dependencyInjection(),
 		rateLimits(), proxies(), origins(), outgoingCalls(),
 		accountStarts(), sessionTokens(), sessionsDuringPasswordChange(), sessionLists(),
 		passwords(), signInLimits(), guards(), encryption(), terminalActions(), securityEvents(),

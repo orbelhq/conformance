@@ -187,6 +187,10 @@ Receives `text`, writes one line at the level `info`, and answers 204. The event
 Both are behind the feature `preview`, and answer `{ "version": "new" }`. The second one names another action for the
 time when the feature is closed, which answers `{ "version": "old" }`.
 
+`ages/features.sql` holds SQL for PostgreSQL, written for the table `feature_flags` of the core. It moves one day back the
+moment since when each feature is open to everybody. A check runs it several times, and its effects add up.
+When 30 days have passed, the text of `./program feature` contains `remove`, with or without a capital, and at no other time.
+
 ### Three routes with a limit
 
 They answer 204 and do nothing. The first two receive `contact`, a required text.

@@ -59,8 +59,8 @@ and those named below.
 - One check gives `METRICS_HOST`, to `serve` and to `worker`. Another one gives neither `METRICS_PORT` nor
   `METRICS_WORKER_PORT`: the core then takes 9464 and 9465, which must be free.
 - Some checks give more settings: `DATABASE_REPLICA_URL`, `DATABASE_CONNECTIONS`, `CACHE_STORE`, `RATE_LIMIT_STORE`,
-  `LOCK_STORE`, `IDEMPOTENCY_STORE`, `REDIS_URL`, `MEMCACHED_URL`, `ALLOWED_PRIVATE_HOSTS`, `LOG_HIDDEN_FIELDS` and
-  `ALLOWED_ORIGINS`. `program` gives them to the core as they are, and adds none.
+  `LOCK_STORE`, `IDEMPOTENCY_STORE`, `REDIS_URL`, `MEMCACHED_URL`, `ALLOWED_PRIVATE_HOSTS`, `LOG_HIDDEN_FIELDS`,
+  `ALLOWED_ORIGINS` and `MEMORY_LIMIT`, right or wrong. `program` gives them to the core as they are, and adds none.
 - One check gives `OPENAPI=public`, and reads the documentation at `/openapi.json`.
 - The folder `later` holds the migration `20990101_000000_limit_open_parcels.sql`, which `program` does not read. A check
   moves it to `migrations`. It creates the unique key `sender_already_waits`, computed with `CASE`: a sender has one open
@@ -170,6 +170,11 @@ Answers with a view that JSON cannot write, such as a text that is not UTF-8 or 
 Wait for this number of seconds, then answer `{ "seconds": 5 }`. The second address has a maximum time of 40 seconds,
 written on its route.
 
+### `POST /v1/pauses`
+
+Receives `seconds`, a whole number from 0 to 10, required. Waits for this number of seconds, outside of a transaction,
+then answers 204. The checks send large bodies there: they add spaces after the JSON.
+
 ### `POST /v1/note-counts`
 
 Receives `title`, a required text without a written limit, and `text`, optional, of 6,000,000 characters at most. Its
@@ -215,6 +220,13 @@ They answer 204 and do nothing. The first two receive `contact`, a required text
 | `POST /v1/invitations` | `3 per hour`, per `contact` |
 | `POST /v1/guesses` | `3 per hour`, per `contact` and `ip` |
 | `POST /v1/exports` | `3 per hour`, per caller. It has no body |
+
+## The keys and the limits that grow old
+
+Two files hold SQL for PostgreSQL, written for the tables of the core. `ages/idempotency-keys.sql` moves 23 hours back
+every moment that the core compares with the 24 hours of an idempotency key, for all the rows. `ages/rate-limits.sql` does
+the same for the 24 hours that follow the end of a limit. A check runs each file twice while a server runs, and its
+effects add up.
 
 ## The parcels
 
@@ -283,6 +295,9 @@ version that was read, in `If-Match`.
 
 Receives `grams`, from 1 to 100,000, and `seconds`, from 0 to 20 and 0 when it is absent. The action reads the parcel,
 waits for this number of seconds, adds the grams to those of the parcel, and saves it. It answers 200.
+
+A weighing changes the row of the parcel in the table `parcels`. Two checks add a trigger to this table, in PostgreSQL. It
+makes the `COMMIT` wait for 3 seconds, and the check cuts the connection meanwhile.
 
 ### `POST /v1/parcels/{parcelId}/repack`
 
@@ -510,6 +525,10 @@ that is received answers 204.
 | `POST /v1/webhooks/cards` | `CARD_WEBHOOK_SECRET` | Standard Webhooks |
 | `POST /v1/webhooks/wallets` | `WALLET_WEBHOOK_SECRET` | Standard Webhooks |
 | `POST /v1/webhooks/bank` | `BANK_WEBHOOK_SECRET` | `BankSignature`, a class of the project, as in the page « Briques communes »: the header `Bank-Timestamp` holds the time in seconds, and `Bank-Signature` the HMAC-SHA256, in hexadecimal, of this time, a dot, and the body. The secret is the key as it is written. The body holds `id`, the number of the message, then `type` and `data` |
+
+`ages/received-webhooks.sql`, in the folder of this witness, holds SQL for PostgreSQL. It moves 29 days back every moment
+that the core compares with the 30 days of a received webhook, for all the rows. A check runs it twice, while the server runs or once
+it is stopped, and its effects add up.
 
 A `Subscriber` is an aggregate with `url`, where it receives the webhooks of the project, `isActive`, true at the start,
 and the number of its secret, 1 at the start. Its `id` is an identifier of the core. When the core records `WebhookGone`

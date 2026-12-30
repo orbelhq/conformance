@@ -38,6 +38,23 @@ func silentDatabases() []Check {
 func startsBeforeItsDatabase(
 	ctx context.Context, witness Witness, database *databases.Database, silence func(*databases.TCPProxy),
 ) error {
+	return withDatabaseProxy(ctx, database, func(proxy *databases.TCPProxy, settings program.Settings) error {
+		if err := (project{witness.Program, settings}).succeeds(ctx, program.Migrate); err != nil {
+			return err
+		}
+
+		silence(proxy)
+
+		return onServerWithoutMigrating(settings, func(ctx context.Context, server *program.Server) error {
+			return becomesReady(ctx, api.Client{Address: server.Address}, proxy)
+		})(ctx, witness)
+	})
+}
+
+// withDatabaseProxy gives a proxy that can cut this database, and the settings of a server that goes through it.
+func withDatabaseProxy(
+	ctx context.Context, database *databases.Database, run func(*databases.TCPProxy, program.Settings) error,
+) error {
 	address, err := url.Parse(database.Address())
 	if err != nil {
 		return err
@@ -49,18 +66,8 @@ func startsBeforeItsDatabase(
 	}
 
 	address.Host = proxy.HostAndPort()
-	settings := program.Settings{"DATABASE_URL": address.String()}
 
-	err = (project{witness.Program, settings}).succeeds(ctx, program.Migrate)
-	if err == nil {
-		silence(proxy)
-
-		err = onServerWithoutMigrating(settings, func(ctx context.Context, server *program.Server) error {
-			return becomesReady(ctx, api.Client{Address: server.Address}, proxy)
-		})(ctx, witness)
-	}
-
-	return errors.Join(err, proxy.Close())
+	return errors.Join(run(proxy, program.Settings{"DATABASE_URL": address.String()}), proxy.Close())
 }
 
 func becomesReady(ctx context.Context, client api.Client, proxy *databases.TCPProxy) error {

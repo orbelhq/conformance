@@ -48,7 +48,7 @@ type newAPIKey struct {
 }
 
 func apiKeySettings() program.Settings {
-	return program.Settings{"API_KEY_PREFIX": "acme"}
+	return program.Settings{"API_KEY_PREFIX": "acme", "ENCRYPTION_KEY": encryptionKey("k")}
 }
 
 func onAPIKeyWitness(run func(context.Context, Witness) error) func(context.Context, Witness) error {

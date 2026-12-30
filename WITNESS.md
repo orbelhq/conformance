@@ -426,8 +426,10 @@ for a subscriber, the project listens, and the subscriber is no longer active. T
 ## The witness that accepts API keys
 
 Its folder is `api-keys`. The core keeps the sessions and the API keys, and this project keeps its users, in a domain
-`Users`. Its folder `migrations` also holds the files that `orbel add auth` and `orbel add api-keys` write,
-`…_create_api_keys.sql` included. The checks give `API_KEY_PREFIX`, except the one that expects a refusal without it.
+`Users`, and its transfers, in a domain `Transfers`. Its folder `migrations` also holds the files that `orbel add auth`,
+`orbel add api-keys` and `orbel add idempotency` write: `…_create_api_keys.sql`, `…_create_signature_nonces.sql` and
+`…_create_idempotency_keys.sql` included. The checks give `API_KEY_PREFIX` and `ENCRYPTION_KEY`, except those that
+expect a refusal without them.
 
 - A user has a `role`: `seller` or `manager`. The guard `ManagerOnly` reads it at each request, and lets the role
   `manager` in.
@@ -451,5 +453,9 @@ Its folder is `api-keys`. The core keeps the sessions and the API keys, and this
 | `GET /v1/profiles/current` | A signed in user, or an API key | Answers with the `id` of the caller |
 | `GET /v1/private-profiles/current` | A signed in user | The same action |
 | `POST /v1/manager-greetings` | The guard `ManagerOnly`, with a session or an API key | Answers 204 |
+| `POST /v1/transfers` | A signed in user, or a signed request | Receives `amount`, an integer, required. Stores a transfer of the caller, then answers 201 with its `id` and `amount`. An amount under 1 is refused with the conflict `empty_transfer`, inside the transaction |
+| `GET /v1/transfers` | A signed in user, or a signed request | A page of the transfers of the caller, with the same fields |
+| `GET /v1/transfers/{transferId}` | A signed in user, or a signed request | One transfer of the caller |
 
-The four addresses of `/v1/api-keys` come from the core, because two routes accept an API key.
+The four addresses of `/v1/api-keys` come from the core, because some routes accept a program. The routes of the
+transfers say `accepts(SignedRequests)`, and the two that accept an API key say `accepts(ApiKeys)`.

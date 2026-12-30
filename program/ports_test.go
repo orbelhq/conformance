@@ -2,6 +2,7 @@ package program
 
 import (
 	"net"
+	"strconv"
 	"testing"
 )
 
@@ -28,24 +29,11 @@ func TestGivesEachPortOnce(t *testing.T) {
 func TestSkipsAPortThatIsTaken(t *testing.T) {
 	t.Parallel()
 
-	first, err := newFreePorts()
-	if err != nil {
-		t.Fatal(err)
-	}
+	listener, place := holdPort(t)
+	taken := strconv.Itoa(firstPort + place)
+	ports := freePorts{start: place}
 
-	taken, err := first.take(t.Context())
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	listener, err := new(net.ListenConfig).Listen(t.Context(), "tcp", "127.0.0.1:"+taken)
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	second := freePorts{start: first.start}
-
-	port, err := second.take(t.Context())
+	port, err := ports.take(t.Context())
 	if err != nil || port == taken {
 		t.Errorf("the port is %q with the error %v, expected another one than %s", port, err, taken)
 	}
@@ -53,6 +41,25 @@ func TestSkipsAPortThatIsTaken(t *testing.T) {
 	if err := listener.Close(); err != nil {
 		t.Fatal(err)
 	}
+}
+
+// holdPort listens on a port of the range, and gives its place there. The port is never released before the end of the
+// test: another program could take it in between.
+func holdPort(t *testing.T) (net.Listener, int) {
+	t.Helper()
+
+	for place := range portCount {
+		address := "127.0.0.1:" + strconv.Itoa(firstPort+place)
+
+		listener, err := new(net.ListenConfig).Listen(t.Context(), "tcp", address)
+		if err == nil {
+			return listener, place
+		}
+	}
+
+	t.Fatal("no port of the range is free")
+
+	return nil, 0
 }
 
 func TestSaysThatNoPortIsLeft(t *testing.T) {

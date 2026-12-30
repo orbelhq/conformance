@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"time"
 
 	"github.com/orbelhq/conformance/api"
 	"github.com/orbelhq/conformance/databases"
@@ -22,6 +23,8 @@ type Check struct {
 	Step int
 	// OfContainer is true when only a core with a container must do it: PHP and Kotlin.
 	OfContainer bool
+	// Limit is how long a check that waits for the clock may last. The others leave it out.
+	Limit time.Duration
 	// Run gives nil when the core does it.
 	Run func(context.Context, Witness) error
 }
@@ -61,7 +64,7 @@ func All() []Check {
 		signedRequests(), refusedSignatures(), signatureReplays(), signingKeys(),
 		uploads(), refusedUploads(), simultaneousUploads(), downloads(), publicFiles(), erasedFiles(), lostFiles(),
 		filesOnS3(), s3Outages(), fileStoreSettings(), backupsOnS3(), backupAges(), dailyBackups(),
-		listeners(), failedJobs(), interruptedJobs(),
+		listeners(), failedJobs(), interruptedJobs(), scheduledTasks(), scheduledTimes(),
 	)
 }
 

@@ -41,7 +41,7 @@ func run(ctx context.Context, witness program.Program, chosen []checks.Check) ([
 			places <- struct{}{}
 			defer func() { <-places }()
 
-			limited, cancel := context.WithTimeout(ctx, checkLimit)
+			limited, cancel := context.WithTimeout(ctx, max(check.Limit, checkLimit))
 			defer cancel()
 
 			results[number] = result{check: check, err: check.Run(limited, shared)}

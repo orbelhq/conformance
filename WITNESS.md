@@ -30,6 +30,12 @@ and those named below.
   the same settings as `serve`. `backup` writes one file in the folder `backups`, which the checks read. They give the
   name `app-20270105-090000.db` to a copy, then run `./program restore app-20270105-090000.db`. `backup.done` and
   `backup.failed` are lines of the logs, and the commands may also write for a person.
+- `./program backup --daily` runs until it is stopped. The checks add files such as `app-20261229-030000.db` to the
+  folder `backups`: their name and their date on the disk say the same moment, in UTC. They are not databases.
+- Some checks give `BACKUP_DAYS`, or `BACKUP_STORE=s3` with the settings of S3 described with the witness `files`, to
+  `serve`, `backup` and `restore`. The object of the bucket is the copy as it is, not compressed, and the last part of
+  its key is the name of the copy. The checks rename it, damage it, or cut S3 during `backup`. They also delete the
+  database and the folder `backups` before `restore`.
 - Where the witness runs, `pg_dump` 18 and `mysqldump` 8.4, the one of MySQL, are installed.
 - `./program worker` does the background work, until it is stopped. Only the witnesses `webhooks` and
   `files` need it.

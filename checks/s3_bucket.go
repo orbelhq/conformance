@@ -24,7 +24,16 @@ type s3Bucket struct {
 
 // onS3 gives a check its own project, which keeps its files in a bucket.
 func onS3(run func(context.Context, documentProject, s3Bucket) error) func(context.Context, Witness) error {
-	return onFileWitness(onDatabase(
+	return onFileWitness(onBucket("FILE_STORE", func(ctx context.Context, own project, bucket s3Bucket) error {
+		return run(ctx, documentProject{own, bucket.storage()}, bucket)
+	}))
+}
+
+// onBucket gives a check its own project, and a bucket that this setting chooses.
+func onBucket(
+	setting string, run func(context.Context, project, s3Bucket) error,
+) func(context.Context, Witness) error {
+	return onDatabase(
 		databases.S3(),
 		func(ctx context.Context, witness Witness, service *databases.Database) error {
 			if _, err := service.Run(ctx, "mkdir /srv/"+bucketName); err != nil {
@@ -36,26 +45,21 @@ func onS3(run func(context.Context, documentProject, s3Bucket) error) func(conte
 				return err
 			}
 
-			bucket := s3Bucket{service, proxy}
 			err = onSQLiteProject(func(ctx context.Context, own project) error {
-				maps.Copy(own.settings, bucket.settings())
+				maps.Copy(own.settings, s3Settings(proxy.HostAndPort(), service.Password()))
+				own.settings[setting] = "s3"
 
-				return run(ctx, documentProject{own, bucket.storage()}, bucket)
+				return run(ctx, own, s3Bucket{service, proxy})
 			})(ctx, witness)
 
 			return errors.Join(err, proxy.Close())
 		},
-	))
+	)
 }
 
-func (b s3Bucket) settings() program.Settings {
-	return s3Settings(b.proxy.HostAndPort(), b.service.Password())
-}
-
-// s3Settings choose S3 for the files, and give the five settings that it needs.
+// s3Settings are the five settings that S3 needs. Alone, they choose nothing.
 func s3Settings(hostAndPort, secret string) program.Settings {
 	return program.Settings{
-		"FILE_STORE":           "s3",
 		"S3_URL":               "http://" + hostAndPort,
 		"S3_REGION":            "auto",
 		"S3_BUCKET":            bucketName,

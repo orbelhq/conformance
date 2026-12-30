@@ -66,22 +66,22 @@ func (p Program) Launch(ctx context.Context, changes Settings) (*Server, error) 
 	return prepared.startOrClean(ctx, keptOutput(Serve))
 }
 
-// StartWorker starts the background work on the database as it is, and does not wait. It has no API: only its metrics
-// have an address.
-func (p Program) StartWorker(ctx context.Context, changes Settings) (*Server, error) {
+// StartCommand starts a command that runs until it is stopped, such as the worker, on the database as it is. It does
+// not wait. Only the metrics of the worker have an address.
+func (p Program) StartCommand(ctx context.Context, changes Settings, command Command) (*Server, error) {
 	prepared, err := p.prepare(ctx, changes)
 	if err != nil {
 		return nil, err
 	}
 
-	worker, err := prepared.startOrClean(ctx, keptOutput(Work))
+	started, err := prepared.startOrClean(ctx, keptOutput(command))
 	if err != nil {
 		return nil, err
 	}
 
-	worker.Address, worker.Metrics = "", "127.0.0.1:"+prepared.settings["METRICS_WORKER_PORT"]
+	started.Address, started.Metrics = "", "127.0.0.1:"+prepared.settings["METRICS_WORKER_PORT"]
 
-	return worker, nil
+	return started, nil
 }
 
 // Run runs another command of the program, such as `migrate`, until it ends.

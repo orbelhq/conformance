@@ -722,3 +722,23 @@ calls the address of this setting with `POST` and the JSON `{ "to": "…", "text
 | `+226`, `+2257` | `AlphaSms`, `BetaSms`, `GammaSms` | `weights` 3, 2 and 1 |
 | `+227` | `AlphaSms`, `BetaSms`, `GammaSms` | `sticky` |
 | None | `AlphaSms`, `BetaSms`, `GammaSms` | Each has its turn |
+
+The folder `notifications/faults` holds other projects, each with its own `program` and its own `migrations`. Each one
+also works when it is copied alone. It is the project `notifications`, with the same line for `toWhatsapp` and other
+lines for the SMS:
+
+| Folder | Lines for the SMS |
+| --- | --- |
+| `no-company` | None |
+| `two-lines` | One with `AlphaSms`, one with `BetaSms`, both without `forPrefix` |
+| `too-many-weights` | `AlphaSms` and `BetaSms`, with the `weights` 3, 2 and 1 |
+| `too-few-weights` | `AlphaSms` and `BetaSms`, with one weight, 3 |
+| `failover-and-weights` | `AlphaSms` and `BetaSms`, with `failover`, then the `weights` 1 and 1 |
+| `failover-and-sticky` | `AlphaSms` and `BetaSms`, with `failover`, then `sticky` |
+| `sticky-and-weights` | `AlphaSms` and `BetaSms`, with `sticky`, then the `weights` 1 and 1 |
+| `prefix-on-last-line` | `AlphaSms`, only for `+225` |
+| `wrong-company` | `MetaWhatsapp`, which does not carry SMS |
+
+`no-company` must refuse to start in production. With `ENVIRONMENT=local` it starts, and its worker shows the text of
+each SMS in its terminal. The others must always refuse to start. When the compiler of the language refuses one of
+them, `program` ends with this refusal.

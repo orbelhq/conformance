@@ -19,9 +19,9 @@ import (
 func observationServices() []Check {
 	return []Check{
 		{Says: "sends its last failure to SENTRY_DSN before it ends",
-			Rules: []string{"P11", "O23"}, Step: 9, Run: onReportingServer(withoutNotice(), sendsItsLastFailure)},
+			Rules: []string{"P11", "O23"}, Step: 9, Run: onReportingServer(onDeveloperMachine(), sendsItsLastFailure)},
 		{Says: "sends its last trace before it ends",
-			Rules: []string{"P11", "O22"}, Step: 9, Run: onTracedServer(withoutNotice(), sendsItsLastTrace)},
+			Rules: []string{"P11", "O22"}, Step: 9, Run: onTracedServer(onDeveloperMachine(), sendsItsLastTrace)},
 		{Says: "answers as fast, and stops as well, when SENTRY_DSN and OTEL_EXPORTER_OTLP_ENDPOINT are silent",
 			Rules: []string{"O25", "P11"}, Step: 9, Run: ignoresASilentService},
 		{Says: "answers as fast when SENTRY_DSN and OTEL_EXPORTER_OTLP_ENDPOINT refuse, or cut the connection",
@@ -29,8 +29,8 @@ func observationServices() []Check {
 	}
 }
 
-// withoutNotice is the machine of a developer: the core ends without waiting 5 seconds first.
-func withoutNotice() program.Settings {
+// onDeveloperMachine makes the core end without waiting 5 seconds first, and show the messages that nobody carries.
+func onDeveloperMachine() program.Settings {
 	return program.Settings{"ENVIRONMENT": "local"}
 }
 

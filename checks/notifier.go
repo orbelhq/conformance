@@ -35,17 +35,23 @@ func startNotifier(
 		services, hosts := startCalledServices(4)
 		defer closeAll(services)
 
-		all := privateHosts(hosts...)
+		all := companySettings(hosts)
 		maps.Copy(all, settings)
-
-		for number, name := range []string{"ALPHA_SMS_URL", "BETA_SMS_URL", "GAMMA_SMS_URL", "META_WHATSAPP_URL"} {
-			all[name] = services[number].URL
-		}
 
 		return own.withServer(ctx, all, func(ctx context.Context, server projectServer) error {
 			return run(ctx, notifier{server, services[:3], services[3]})
 		})
 	}
+}
+
+// companySettings gives an address to each company, in the order in which the witness names them.
+func companySettings(hosts []string) program.Settings {
+	settings := privateHosts(hosts...)
+	for number, name := range []string{"ALPHA_SMS_URL", "BETA_SMS_URL", "GAMMA_SMS_URL", "META_WHATSAPP_URL"} {
+		settings[name] = "http://" + hosts[number]
+	}
+
+	return settings
 }
 
 // phoneNumber gives another number for each person of a country.

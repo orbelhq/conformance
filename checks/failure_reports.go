@@ -20,15 +20,9 @@ const callerAddress = "203.0.113.9"
 func failureReports() []Check {
 	return []Check{
 		{Says: "sends to SENTRY_DSN the failures that nobody expected, and no refusal",
-			Rules: []string{"O23"}, Step: 9, Run: onReportingServer(sendsOnlyUnexpectedFailures)},
+			Rules: []string{"O23"}, Step: 9, Run: onReportingServer(nil, sendsOnlyUnexpectedFailures)},
 		{Says: "sends to SENTRY_DSN nothing of what a caller sent, and not where the caller is",
-			Rules: []string{"O24"}, Step: 9, Run: onReportingServer(sendsNothingOfTheCaller)},
-		{Says: "sends its last failure to SENTRY_DSN before it ends",
-			Rules: []string{"P11", "O23"}, Step: 9, Run: onReportingServer(sendsItsLastFailure)},
-		{Says: "answers as fast, and stops as well, when the service of SENTRY_DSN is silent",
-			Rules: []string{"O25", "P11"}, Step: 9, Run: ignoresASilentFailureService},
-		{Says: "answers as fast when the service of SENTRY_DSN refuses, or cuts the connection",
-			Rules: []string{"O25"}, Step: 9, Run: ignoresABrokenFailureService},
+			Rules: []string{"O24"}, Step: 9, Run: onReportingServer(nil, sendsNothingOfTheCaller)},
 	}
 }
 
@@ -39,31 +33,25 @@ type reportingServer struct {
 	service *sentry.Receiver
 }
 
-func onReportingServer(run func(context.Context, reportingServer) error) func(context.Context, Witness) error {
-	return func(ctx context.Context, witness Witness) error {
-		var service sentry.Receiver
-
-		check := onServerReportingTo(&service, func(ctx context.Context, process *program.Server) error {
-			return run(ctx, reportingServer{process, api.Client{Address: process.Address}, &service})
-		})
-
-		return check(ctx, witness)
-	}
-}
-
-// onServerReportingTo starts a service that answers as it is told, and a server that sends its failures there.
-func onServerReportingTo(
-	answers http.Handler, run func(context.Context, *program.Server) error,
+func onReportingServer(
+	more program.Settings, run func(context.Context, reportingServer) error,
 ) func(context.Context, Witness) error {
 	return func(ctx context.Context, witness Witness) error {
-		service := httptest.NewServer(answers)
+		var receiver sentry.Receiver
+
+		service := httptest.NewServer(&receiver)
 		defer service.Close()
 
 		host := service.Listener.Addr().String()
 
-		return onNewSQLiteServer(program.Settings{
+		settings := program.Settings{
 			"SENTRY_DSN": sentry.DSN(host), "ALLOWED_PRIVATE_HOSTS": host, "TRUSTED_PROXIES": "127.0.0.1",
-		}, run)(ctx, witness)
+		}
+		maps.Copy(settings, more)
+
+		return onNewSQLiteServer(settings, func(ctx context.Context, process *program.Server) error {
+			return run(ctx, reportingServer{process, api.Client{Address: process.Address}, &receiver})
+		})(ctx, witness)
 	}
 }
 
@@ -119,13 +107,21 @@ func (s reportingServer) waitForFailures(ctx context.Context, expected int, mess
 	})
 }
 
-// sendsNothingOfTheCaller sends the same secrets as the check of the logs, in more headers. One of the requests fails.
-func sendsNothingOfTheCaller(ctx context.Context, server reportingServer) error {
-	for _, request := range requestsWithSecrets() {
+// requestsWithPrivateHeaders are the same requests as in the check of the logs, with more headers.
+func requestsWithPrivateHeaders() []api.Request {
+	requests := requestsWithSecrets()
+	for _, request := range requests {
 		maps.Copy(request.Headers, map[string]string{
 			"X-Forwarded-For": callerAddress, "User-Agent": "browser-zebra", "X-Color": "stripes-zebra",
 		})
+	}
 
+	return requests
+}
+
+// sendsNothingOfTheCaller sends requests of which one fails.
+func sendsNothingOfTheCaller(ctx context.Context, server reportingServer) error {
+	for _, request := range requestsWithPrivateHeaders() {
 		if err := server.client.Send(ctx, request).Failure(); err != nil {
 			return err
 		}
@@ -145,11 +141,20 @@ func sendsNothingOfTheCaller(ctx context.Context, server reportingServer) error 
 	return err
 }
 
-func holdsNothingOfTheCaller(report sentry.Report) error {
+// hasNothingPrivate looks for the secrets that the requests hold, and for the address of their caller.
+func hasNothingPrivate(sent string) error {
 	for _, private := range []string{"zebra", callerAddress} {
-		if before, _, isThere := strings.Cut(report.Text, private); isThere {
-			return fmt.Errorf("a report holds %q, after %q", private, before[max(0, len(before)-200):])
+		if before, _, isThere := strings.Cut(sent, private); isThere {
+			return fmt.Errorf("%q was sent, after %q", private, before[max(0, len(before)-200):])
 		}
+	}
+
+	return nil
+}
+
+func holdsNothingOfTheCaller(report sentry.Report) error {
+	if err := hasNothingPrivate(report.Text); err != nil {
+		return err
 	}
 
 	for _, failure := range report.Failures {
@@ -161,13 +166,14 @@ func holdsNothingOfTheCaller(report sentry.Report) error {
 	return nil
 }
 
+// sendsItsLastFailure works on a server that ends at once: during the 5 seconds of notice, a core that empties nothing
+// could send its failures by chance.
 func sendsItsLastFailure(ctx context.Context, server reportingServer) error {
 	last := server.fail(ctx)
 
 	err := errors.Join(
 		last.Refuses(http.StatusInternalServerError),
-		server.process.AskToStop(),
-		endsBackgroundWork(ctx, server.process, last),
+		stopsAtOnce(ctx, server.process),
 	)
 
 	count, countErr := server.countFailures(outerFailure)

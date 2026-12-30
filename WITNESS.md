@@ -47,6 +47,12 @@ and those named below.
   tries again everything that is set aside.
 - Some checks give `SENTRY_DSN`, with `ALLOWED_PRIVATE_HOSTS` that names its host. The service that answers there reads
   the envelopes of Sentry, at `/api/42/envelope/`, not compressed or with `gzip` or `deflate`.
+- Some checks give `OTEL_EXPORTER_OTLP_ENDPOINT`, the address of a service that reads the traces at `/v1/traces`, in
+  protobuf or in JSON, with or without `gzip`. One check listens on the ports 4317 and 4318, which must be free, and gives
+  no setting.
+- In a trace, the checks find a span with the names of OpenTelemetry. The request has the kind `SERVER`, and the
+  `span_id` of its line `http.request`. An SQL access has the kind `CLIENT` and `db.system.name`, an outgoing call the kind
+  `CLIENT` and `http.request.method`. A step has its name from the page « Le cycle de vie », alone or after a dot.
 - One check gives `METRICS_HOST`, to `serve` and to `worker`. Another one gives neither `METRICS_PORT` nor
   `METRICS_WORKER_PORT`: the core then takes 9464 and 9465, which must be free.
 - Some checks give more settings: `DATABASE_REPLICA_URL`, `DATABASE_CONNECTIONS`, `CACHE_STORE`, `RATE_LIMIT_STORE`,

@@ -40,7 +40,7 @@ and those named below.
 - Where the witness runs, the tools of PostgreSQL 18, `pg_dump`, `pg_restore` and `psql`, and those of MySQL 8.4,
   `mysqldump` and `mysql`, are installed.
 - `./program worker` does the background work, until it is stopped. Only the witnesses `webhooks`, `files` and
-  `jobs` need it. Two of them may run at the same time.
+  `jobs` and `schedules` need it. Two of them may run at the same time.
 - `./program jobs` lists what waits and what is set aside, with the name of each action. `./program jobs retry --all`
   tries again everything that is set aside.
 - Some checks give more settings: `DATABASE_REPLICA_URL`, `DATABASE_CONNECTIONS`, `CACHE_STORE`, `RATE_LIMIT_STORE`,
@@ -67,7 +67,7 @@ and those named below.
   the time when it is closed. This action receives another input, or gives another answer.
 - In `faults/scattered-middlewares`, two domains, `Doors` and `Windows`, each write a global middleware in
   their own file of routes. The refusal names both files.
-- The folders `accounts`, `request-order`, `cache`, `webhooks`, `api-keys`, `files` and `jobs` are other witnesses, with their own
+- The folders `accounts`, `request-order`, `cache`, `webhooks`, `api-keys`, `files`, `jobs` and `schedules` are other witnesses, with their own
   `program` and their own `migrations`. They are described at the end.
   The first witness has no users.
 - Several servers run at the same time from the same directory: `program` writes nothing in it. Only two
@@ -563,3 +563,25 @@ The texts of an order keep the order of their printing.
 | `deadly` | Writes the event `printer.broken` in the logs, at the level `error`, then kills its own process, as a lack of memory would do. The line is out before the end |
 
 These waits stop when the core interrupts the job. Any other text asks for nothing.
+
+## The witness that acts at fixed times
+
+The folder `schedules` holds two domains, `Meters` and `Invoices`. Its folder `migrations` also holds the file that
+`orbel add jobs` writes. Every route is public.
+
+| Address | What it does |
+| --- | --- |
+| `POST /v1/meter-states` | Receives `state`: `ready`, `slow` or `broken`. Changes the state of the meter `main`, which is ready at the start. The two others have no state. Answers 204 |
+| `GET /v1/readings` | A page of the readings, the last created first. Each has `meter`, `scheduledFor`, the time of the schedule that asked for it, and `callerId`, the identifier of the caller |
+| `POST /v1/invoices` | Receives `isBlocked`, false when it is absent. Creates an invoice that has no reminder, and answers 201 with its `id` and its `reminderCount` |
+| `GET /v1/invoices/{invoiceId}` | Answers 200 with the same fields |
+| `POST /v1/invoices/{invoiceId}/unblock` | The invoice is not blocked any more. Answers 204 |
+
+| Action | When | What it does |
+| --- | --- | --- |
+| `ReadMeter` | Every minute, with a limit of 2 minutes | Reads the state of the meter, then adds a reading of the meter `main`. When the meter is slow, it first writes the event `meter.busy` in the logs, at the level `info`, then waits 90 seconds. The line is out before the wait. When the meter is broken, it writes the event `meter.broken`, at the level `error`, and fails with an error that is not a refusal |
+| `RecordEvenHour` | Each minute of the hours 0, 2, 4 to 22, in the time zone `Asia/Tokyo` | Adds a reading of the meter `even-hours` |
+| `RecordOddHour` | Each minute of the hours 1, 3, 5 to 23, in the time zone `Asia/Tokyo` | Adds a reading of the meter `odd-hours` |
+| `RemindInvoice` | Every minute, once for each invoice that has no reminder yet | Adds one to `reminderCount`. Fails with an error that is not a refusal, when the invoice is blocked |
+
+A reading is an aggregate that is never changed. The three actions that add one receive `scheduledFor`.

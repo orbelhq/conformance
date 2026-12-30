@@ -56,7 +56,7 @@ func All() []Check {
 		rateLimits(), proxies(), origins(), outgoingCalls(),
 		accountStarts(), sessionTokens(), sessionsDuringPasswordChange(), sessionLists(),
 		passwords(), signInLimits(), guards(), encryption(), terminalActions(), securityEvents(),
-		requestOrder(), middlewares(), stepDurations(), silentDatabases(),
+		requestOrder(), middlewares(), stepDurations(), busyServers(), silentDatabases(),
 		storeSettings(), cacheActivation(), caches(), keptViews(), cacheOutages(), comfortLocks(), fullRedis(),
 		sharedStores(), redisSessions(), sessionStoreChanges(), redisLimits(), redisIdempotency(),
 		receivedWebhooks(), sentWebhooks(), webhookTries(), webhookSignatures(),
@@ -69,9 +69,9 @@ func All() []Check {
 		metricPorts(), metricsAtStart(), processMetrics(), requestMetrics(), memoryLimit(),
 		jobLogs(), jobMetrics(), connectionMetrics(), logMetrics(),
 		failureReports(), backgroundReports(), traces(), tracedCalls(), observationServices(), steadyMemory(),
-		callsToServices(), callLimits(), retryWaits(), pausedCalls(), backgroundCalls(), jobTries(),
-		notifications(), messageCompanies(), messageChannels(), deprecations(), projectExtensions(), recordedEvents(),
-		emails(), emailPrivacy(), packages(), approvals(),
+		callsToServices(), callLimits(), retryWaits(), pausedCalls(), serviceNames(), backgroundCalls(),
+		jobTries(), notifications(), messageCompanies(), messageChannels(), deprecations(), projectExtensions(),
+		recordedEvents(), emails(), emailPrivacy(), packages(), approvals(),
 		authPackage(),
 	)
 }

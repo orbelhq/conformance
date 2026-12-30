@@ -64,8 +64,8 @@ func readParcel(ctx context.Context, client api.Client, address string) (parcelV
 }
 
 // atOnce asks the same thing several times at the same moment.
-func atOnce(times int, ask func() api.Answer) []api.Answer {
-	answers := make([]api.Answer, times)
+func atOnce[Answer any](times int, ask func() Answer) []Answer {
+	answers := make([]Answer, times)
 
 	var all sync.WaitGroup
 

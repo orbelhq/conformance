@@ -18,6 +18,8 @@ func workerHealth() []Check {
 			Rules: []string{"F22"}, Step: 8, Run: onPostgreSQLNotes(answersWhileItWorks)},
 		{Says: "says how long the oldest job of the background work waits, and since when one order is blocked",
 			Rules: []string{"F22", "F24", "O18"}, Step: 8, Run: onNoteWitness(measuresTheOldestJob)},
+		{Says: "does not say that an order is blocked while its first job works",
+			Rules: []string{"F24", "O18"}, Step: 8, Run: onPostgreSQLNotes(countsOnlyFailedJobsAsBlocking)},
 	}
 }
 
@@ -95,6 +97,20 @@ func measuresTheOldestJob(ctx context.Context, server noteServer) error {
 			askUntilRight(ctx, func() error { return oldestJobWaits(ctx, worker, 0, 0) }),
 			waitUntilMetricIs(ctx, worker.Metrics, 0, "events_blocked_seconds"),
 		)
+	})
+}
+
+func countsOnlyFailedJobsAsBlocking(ctx context.Context, server noteServer) error {
+	if _, err := server.placeOrder(ctx, slowNote, "next"); err != nil {
+		return err
+	}
+
+	return server.whilePrinterWorks(ctx, func(worker *program.Server) error {
+		time.Sleep(quietTime)
+
+		page, err := metrics.Read(ctx, worker.Metrics)
+
+		return errors.Join(err, page.Is(0, "events_blocked_seconds", nil))
 	})
 }
 

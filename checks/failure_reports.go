@@ -21,7 +21,7 @@ func failureReports() []Check {
 	return []Check{
 		{Says: "sends to SENTRY_DSN the failures that nobody expected, and no refusal",
 			Rules: []string{"O23"}, Step: 9, Run: onReportingServer(nil, sendsOnlyUnexpectedFailures)},
-		{Says: "sends to SENTRY_DSN nothing of what a caller sent, and not where the caller is",
+		{Says: "sends to SENTRY_DSN nothing of its callers, and nothing that a library adds by itself",
 			Rules: []string{"O24"}, Step: 9, Run: onReportingServer(nil, sendsNothingOfTheCaller)},
 	}
 }
@@ -119,17 +119,23 @@ func requestsWithPrivateHeaders() []api.Request {
 	return requests
 }
 
-// sendsNothingOfTheCaller sends requests of which one fails.
+// sendsNothingOfTheCaller sends requests of which one fails, then stops the server: some libraries wait for this moment
+// to send the rest.
 func sendsNothingOfTheCaller(ctx context.Context, server reportingServer) error {
+	var last api.Answer
+
 	for _, request := range requestsWithPrivateHeaders() {
-		if err := server.client.Send(ctx, request).Failure(); err != nil {
-			return err
+		last = server.client.Send(ctx, request)
+		if last.Failure() != nil {
+			return last.Failure()
 		}
 	}
 
-	err := server.waitForFailures(ctx, 1, outerFailure)
-
-	time.Sleep(quietTime)
+	err := errors.Join(
+		server.waitForFailures(ctx, 1, outerFailure),
+		server.process.AskToStop(),
+		endsBackgroundWork(ctx, server.process, last),
+	)
 
 	reports, readErr := server.service.Reports()
 	err = errors.Join(err, readErr)
@@ -157,9 +163,13 @@ func holdsNothingOfTheCaller(report sentry.Report) error {
 		return err
 	}
 
+	if report.HoldsSession() {
+		return errors.New("a report holds the sessions that the libraries of Sentry add by themselves")
+	}
+
 	for _, failure := range report.Failures {
-		if fields := failure.PrivateFields(); len(fields) > 0 {
-			return fmt.Errorf("a failure tells about its caller, in %q", fields)
+		if fields := failure.ForbiddenFields(); len(fields) > 0 {
+			return fmt.Errorf("a failure holds %q", fields)
 		}
 	}
 

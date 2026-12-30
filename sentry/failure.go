@@ -18,7 +18,9 @@ type Failure struct {
 		Body    json.RawMessage   `json:"data"`
 		Server  map[string]string `json:"env"`
 	} `json:"request"`
-	Library library `json:"sdk"`
+	Library library         `json:"sdk"`
+	Server  string          `json:"server_name"`
+	Modules json.RawMessage `json:"modules"`
 }
 
 // library is the program that wrote the event. It can ask the service to add the address of the caller.
@@ -57,8 +59,9 @@ func (f Failure) Mentions(message string) bool {
 	return false
 }
 
-// PrivateFields names the fields that describe the caller and what it sent, when they hold something.
-func (f Failure) PrivateFields() []string {
+// ForbiddenFields names the fields that hold something about the caller, or that the libraries of Sentry add by
+// themselves.
+func (f Failure) ForbiddenFields() []string {
 	var found []string
 
 	for name, isThere := range map[string]bool{
@@ -67,6 +70,8 @@ func (f Failure) PrivateFields() []string {
 		"request.cookies":         holdsSomething(f.Request.Cookies),
 		"request.data":            holdsSomething(f.Request.Body),
 		"request.env.REMOTE_ADDR": f.Request.Server["REMOTE_ADDR"] != "",
+		"server_name":             f.Server != "",
+		"modules":                 holdsSomething(f.Modules),
 		"sdk.settings.infer_ip":   f.Library.Settings.InferAddress == "auto",
 	} {
 		if isThere {

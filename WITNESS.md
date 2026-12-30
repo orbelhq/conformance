@@ -52,7 +52,8 @@ and those named below.
   no setting.
 - In a trace, the checks find a span with the names of OpenTelemetry. The request has the kind `SERVER`, and the
   `span_id` of its line `http.request`. An SQL access has the kind `CLIENT` and `db.system.name`, an outgoing call the kind
-  `CLIENT` and `http.request.method`. A step has its name from the page « Le cycle de vie », alone or after a dot.
+  `CLIENT` and `http.request.method`. The name of the span of a step is the one of the page « Le cycle de vie »,
+  such as `action`.
 - One check gives `METRICS_HOST`, to `serve` and to `worker`. Another one gives neither `METRICS_PORT` nor
   `METRICS_WORKER_PORT`: the core then takes 9464 and 9465, which must be free.
 - Some checks give more settings: `DATABASE_REPLICA_URL`, `DATABASE_CONNECTIONS`, `CACHE_STORE`, `RATE_LIMIT_STORE`,

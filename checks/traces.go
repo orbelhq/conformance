@@ -62,24 +62,19 @@ func tracesEachStep(ctx context.Context, witness Witness) error {
 
 func showsEachStep(sent trace) error {
 	for _, step := range stepNames() {
-		isStep := func(span otlp.Span) bool { return isNamedAfter(span, step) }
+		isStep := func(span otlp.Span) bool { return span.Name == step }
 		if sent.count(isStep) == 0 {
 			return fmt.Errorf("no span is the step %s", step)
 		}
 	}
 
 	if sent.count(func(span otlp.Span) bool {
-		return isNamedAfter(span, "action") && span.End >= span.Start+uint64(slowPart)
+		return span.Name == "action" && span.End >= span.Start+uint64(slowPart)
 	}) != 1 {
 		return fmt.Errorf("no span of the action lasts %s", slowPart)
 	}
 
 	return nil
-}
-
-// isNamedAfter accepts a prefix before the name of the step: the rules do not say the whole name of the span.
-func isNamedAfter(span otlp.Span, step string) bool {
-	return span.Name == step || strings.HasSuffix(span.Name, "."+step)
 }
 
 // tracesNoValue also gives a value to the database, with the last request.

@@ -109,7 +109,22 @@ func TestReadsAListOfExceptions(t *testing.T) {
 	}
 }
 
-func TestNamesThePrivateFields(t *testing.T) {
+func TestFindsASession(t *testing.T) {
+	t.Parallel()
+
+	for sent, expected := range map[string]bool{envelope: true, eventWith(""): false} {
+		var receiver sentry.Receiver
+
+		receiver.ServeHTTP(httptest.NewRecorder(), newReport(t, strings.NewReader(sent)))
+
+		reports, err := receiver.Reports()
+		if err != nil || len(reports) != 1 || reports[0].HoldsSession() != expected {
+			t.Errorf("the reports are %v: %v", reports, err)
+		}
+	}
+}
+
+func TestNamesTheForbiddenFields(t *testing.T) {
 	t.Parallel()
 
 	for fields, expected := range map[string][]string{
@@ -118,10 +133,12 @@ func TestNamesThePrivateFields(t *testing.T) {
 		`"request":{"headers":[],"cookies":"a=b"}`:          {"request.cookies"},
 		`"request":{"url":"/v1/a","data":{"a":1}}`:          {"request.data"},
 		`"request":{"env":{"REMOTE_ADDR":"127.0.0.1"}}`:     {"request.env.REMOTE_ADDR"},
+		`"server_name":"shop-1"`:                            {"server_name"},
+		`"modules":{"orbel/framework":"4.0.0"}`:             {"modules"},
 		`"sdk":{"settings":{"infer_ip": "auto"}}`:           {"sdk.settings.infer_ip"},
 		`"sdk":{"settings":{"infer_ip":"never"}}`:           nil,
 	} {
-		found := receive(t, newReport(t, strings.NewReader(eventWith(fields)))).PrivateFields()
+		found := receive(t, newReport(t, strings.NewReader(eventWith(fields)))).ForbiddenFields()
 		if !slices.Equal(found, expected) {
 			t.Errorf("%s: the private fields are %q, expected %q", fields, found, expected)
 		}

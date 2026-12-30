@@ -13,11 +13,14 @@ type itemHeader struct {
 	Length *int   `json:"length"`
 }
 
-// parseEnvelope gives the failures of an envelope. The items of another type, such as the sessions, are left out.
-func parseEnvelope(envelope []byte) ([]Failure, error) {
+// parseEnvelope gives the failures of an envelope, and the types of its other items, such as `session`.
+func parseEnvelope(envelope []byte) ([]Failure, []string, error) {
 	_, rest, _ := bytes.Cut(envelope, []byte("\n"))
 
-	var failures []Failure
+	var (
+		failures []Failure
+		others   []string
+	)
 
 	for len(bytes.TrimSpace(rest)) > 0 {
 		var (
@@ -28,27 +31,29 @@ func parseEnvelope(envelope []byte) ([]Failure, error) {
 
 		first, more, _ := bytes.Cut(rest, []byte("\n"))
 		if err = json.Unmarshal(first, &header); err != nil {
-			return nil, fmt.Errorf("the header of an item: %w", err)
+			return nil, nil, fmt.Errorf("the header of an item: %w", err)
 		}
 
 		payload, rest, err = header.splitPayload(more)
 		if err != nil {
-			return nil, err
+			return nil, nil, err
 		}
 
 		if header.Type != "event" {
+			others = append(others, header.Type)
+
 			continue
 		}
 
 		var failure Failure
 		if err := json.Unmarshal(payload, &failure); err != nil {
-			return nil, fmt.Errorf("an event: %w", err)
+			return nil, nil, fmt.Errorf("an event: %w", err)
 		}
 
 		failures = append(failures, failure)
 	}
 
-	return failures, nil
+	return failures, others, nil
 }
 
 // splitPayload gives the payload of an item, and what follows it. Without a length, the payload ends with its line.

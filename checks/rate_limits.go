@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net/http"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -73,7 +74,10 @@ func acceptsRequestsPerMinute(ctx context.Context, client api.Client) error {
 		return fmt.Errorf("%d requests were accepted, expected %d", accepted, perMinute)
 	}
 
-	return saysWhenToComeBack(client.Get(ctx, countries+"FR"))
+	// Another request could fall in the next minute, and be accepted.
+	refused := slices.IndexFunc(answers, func(one api.Answer) bool { return one.Status == http.StatusTooManyRequests })
+
+	return saysWhenToComeBack(answers[refused])
 }
 
 func saysWhenToComeBack(refused api.Answer) error {

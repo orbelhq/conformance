@@ -41,7 +41,7 @@ and those named below.
   `mysqldump` and `mysql`, are installed.
 - `./program worker` does the background work, until it is stopped. On the port `METRICS_WORKER_PORT`, the core
   answers at `/health/live`, `/health/ready` and `/metrics`. Only the witnesses `webhooks`, `files`,
-  `jobs`, `schedules`, `background-calls` and `notifications` need it. Two of them may run at the same time.
+  `jobs`, `schedules`, `background-calls`, `notifications` and `emails` need it. Two of them may run at the same time.
 - `./program serve --with-worker` does what `serve` does, and the background work too.
 - `./program jobs` lists what waits and what is set aside, with the name of each action or notification.
   `./program jobs retry --all`
@@ -94,7 +94,7 @@ and those named below.
   migrations of `orbel new`.
 - The folder `unused-package` is the project `empty` with the package `auth` installed. It has no line of this package.
 - The folders `accounts`, `request-order`, `cache`, `webhooks`, `api-keys`, `files`, `jobs`, `schedules`, `services`,
-  `background-calls` and `notifications` are other witnesses, with their own
+  `background-calls`, `notifications` and `emails` are other witnesses, with their own
   `program` and their own `migrations`. They are described at the end.
   The first witness has no users.
 - Several servers run at the same time from the same directory: `program` writes nothing in it. Only two
@@ -785,3 +785,23 @@ lines for the SMS:
 `no-company` must refuse to start in production. With `ENVIRONMENT=local` it starts, and its worker shows the text of
 each SMS in its terminal. The others must always refuse to start. When the compiler of the language refuses one of
 them, `program` ends with this refusal.
+
+## The witness `emails`
+
+A project that writes to its guests by e-mail, with the SMTP of the core and no class for a company. Its folder
+`migrations` also holds the file that `orbel add jobs` writes.
+
+`POST /v1/invitations` is public. It receives `email`, `subject` and `text`, three texts of up to 1,000 characters that the
+project takes as they are, line breaks included. It keeps a new `Invitation`, which records the event `InvitationCreated`
+with only its identifier, and answers 201 with its `id`. `InvitationNotification` listens to this event. Its only channel
+is `toEmail`: it reads the invitation with the `Queries`, and gives these three texts to the `EmailMessage`.
+
+`EMAIL_URL` is `smtps://shop:s3cret-of-the-mail@127.0.0.1:41025`, with another port each time, and `EMAIL_FROM` is
+`shop@example.com`. `ALLOWED_PRIVATE_HOSTS` names this server. `SSL_CERT_FILE` names a file in the PEM format: the
+certificate of the only authority to trust. `program` makes the language trust it with the usual setting of this language,
+and gives nothing about it to the core. In one check, the server shows a certificate of another authority, then one for
+another name.
+
+These checks give no `SSL_CERT_FILE`: one with a server that cannot encrypt, whose address begins with `smtp://`, one
+without `EMAIL_URL` or without `EMAIL_FROM`, which the start refuses, and one with `ENVIRONMENT=local` and neither of them,
+where the worker shows the text of the e-mail in its terminal.

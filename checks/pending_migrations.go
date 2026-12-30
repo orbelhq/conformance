@@ -30,7 +30,7 @@ func waitsForItsTables(ctx context.Context, witness Witness, database *databases
 			return err
 		}
 
-		created, err := database.Run(ctx, "SELECT tablename FROM pg_tables WHERE schemaname = 'public'")
+		created, err := listTables(ctx, database)
 		if err == nil && created != "" {
 			err = fmt.Errorf("the start created tables: %s", created)
 		}

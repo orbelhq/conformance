@@ -93,6 +93,13 @@ and those named below.
 - The folder `empty` is a project as `orbel new` gives it, with its own `program`: it has no domain, no address, and only the
   migrations of `orbel new`.
 - The folder `unused-package` is the project `empty` with the package `auth` installed. It has no line of this package.
+- From step 13, `migrate` refuses in production a code that nobody approved. Each witness whose tables the checks create
+  then holds the file `approved.json` that `orbel approve` writes, except where the next lines say otherwise. Some checks add
+  a migration to a copy: the code stays the approved one.
+- The three folders of `approvals` are the project `empty` with one domain and one action. `approved-code` holds its right
+  `approved.json`. In `changed-code`, one line of the action changed after `orbel approve`, and a compiled program was built
+  again. In `never-approved`, there is no `approved.json`. Each has its own `program` and its own `migrations`, and works when
+  it is copied alone.
 - The folders `accounts`, `request-order`, `cache`, `webhooks`, `api-keys`, `files`, `jobs`, `schedules`, `services`,
   `background-calls`, `notifications` and `emails` are other witnesses, with their own
   `program` and their own `migrations`. They are described at the end.

@@ -41,7 +41,8 @@ and those named below.
   `mysqldump` and `mysql`, are installed.
 - `./program worker` does the background work, until it is stopped. On the port `METRICS_WORKER_PORT`, the core
   answers at `/health/live`, `/health/ready` and `/metrics`. Only the witnesses `webhooks`, `files`,
-  `jobs`, `schedules`, `background-calls`, `notifications`, `emails` and `auth` need it. Two of them may run at the same time.
+  `jobs`, `schedules`, `background-calls`, `notifications`, `emails`, `auth` and `project-settings` need it. Two of them may
+  run at the same time.
 - `./program serve --with-worker` does what `serve` does, and the background work too.
 - `./program jobs` lists what waits and what is set aside, with the name of each action or notification.
   `./program jobs retry --all`
@@ -102,7 +103,7 @@ and those named below.
   again. In `never-approved`, there is no `approved.json`. Each has its own `program` and its own `migrations`, and works when
   it is copied alone.
 - The folders `accounts`, `request-order`, `cache`, `webhooks`, `api-keys`, `files`, `jobs`, `schedules`, `services`,
-  `background-calls`, `notifications`, `emails` and `auth` are other witnesses, with their own
+  `background-calls`, `notifications`, `emails`, `auth` and `project-settings` are other witnesses, with their own
   `program` and their own `migrations`. They are described at the end.
   The first witness has no users.
 - Several servers run at the same time from the same directory: `program` writes nothing in it. Only two
@@ -110,8 +111,8 @@ and those named below.
 
 ## Its addresses
 
-These are the addresses of the first witness. Everybody can call them: each route is public. Only the parcels and the
-invoices are stored.
+These are the addresses of the first witness. Everybody can call them: each route is public. Only the parcels, the
+invoices and the measurements are stored.
 
 ### `POST /v1/visits`
 
@@ -353,6 +354,17 @@ says something else:
 | `POST /v1/invoices/{invoiceId}/installments/{installmentId}/pay` | Its action receives `installmentId` in its input, filled from the address (E2), beside `seconds`, from 0 to 10 and 0 when it is absent. Reads the invoice, waits for this number of seconds, pays this installment at the time of the request, then saves the invoice. An installment that this invoice does not have is `installment_not_found`. The invoice is paid once all of them are. A second payment is the conflict `installment_already_paid` |
 | `POST /v1/invoices/{invoiceId}/reschedule` | Receives `amount`, required, from 1 to 1000000. The first installment is removed, the others come in the opposite order, and a new one with this amount ends the list |
 | `POST /v1/invoices/{invoiceId}/installments/{installmentId}/reminders` | Stores a reminder, another aggregate, that points to this installment. Answers 204 |
+
+## The measurements
+
+A measurement is an aggregate with an `id` and `kilograms`, a `Decimal` of the core. The project creates its table with the
+type of column that the core asks for, and adds no rule to the number. The core refuses a number that
+is too long when the project stores it.
+
+| Address | What it does |
+| --- | --- |
+| `POST /v1/measurements` | Receives `kilograms`, required, stores the measurement, and answers 201 with its two fields |
+| `GET /v1/measurements/{measurementId}` | Reads it in the database, and answers 200 with the same fields |
 
 ## The witness that has users
 
@@ -652,7 +664,7 @@ The folder `schedules` holds two domains, `Meters` and `Invoices`. Its folder `m
 | --- | --- |
 | `POST /v1/meter-states` | Receives `state`: `ready`, `slow` or `broken`. Changes the state of the meter `main`, which is ready at the start. The two others have no state. Answers 204 |
 | `GET /v1/readings` | A page of the readings, the last created first. Each has `meter`, `scheduledFor`, the time of the schedule that asked for it, and `callerId`, the identifier of the caller |
-| `POST /v1/invoices` | Receives `isBlocked`, false when it is absent. Creates an invoice that has no reminder, and answers 201 with its `id` and its `reminderCount` |
+| `POST /v1/invoices` | Receives `isBlocked` and `isCancelled`, each false when it is absent. Creates an invoice that has no reminder, and answers 201 with its `id` and its `reminderCount` |
 | `GET /v1/invoices/{invoiceId}` | Answers 200 with the same fields |
 | `POST /v1/invoices/{invoiceId}/unblock` | The invoice is not blocked any more. Answers 204 |
 
@@ -661,9 +673,31 @@ The folder `schedules` holds two domains, `Meters` and `Invoices`. Its folder `m
 | `ReadMeter` | Every minute, with a limit of 2 minutes | Reads the state of the meter, then adds a reading of the meter `main`. When the meter is slow, it first writes the event `meter.busy` in the logs, at the level `info`, then waits 90 seconds. The line is out before the wait. When the meter is broken, it writes the event `meter.broken`, at the level `error`, and fails with an error that is not a refusal |
 | `RecordEvenHour` | Each minute of the hours 0, 2, 4 to 22, in the time zone `Asia/Tokyo` | Adds a reading of the meter `even-hours` |
 | `RecordOddHour` | Each minute of the hours 1, 3, 5 to 23, in the time zone `Asia/Tokyo` | Adds a reading of the meter `odd-hours` |
-| `RemindInvoice` | Every minute, once for each invoice that has no reminder yet | Adds one to `reminderCount`. Fails with an error that is not a refusal, when the invoice is blocked |
+| `RemindInvoice` | Every minute, once for each invoice that has no reminder yet | Adds one to `reminderCount`. Refuses a cancelled invoice with the conflict `invoice_cancelled`. Fails with an error that is not a refusal, when the invoice is blocked |
 
 A reading is an aggregate that is never changed. The three actions that add one receive `scheduledFor`.
+
+The query that `RemindInvoice` names gives every invoice that has no reminder, cancelled or not, in the order of
+their `id`. The project puts no limit on it. The file `many-invoices.sql`, for PostgreSQL, creates 100,010 invoices that
+have no reminder. Their `id` are `00000000-0000-7000-8000-000000000001`, then `…002`, and so on. All are cancelled, except
+the first one.
+
+In `schedules/faults/two-schedules`, a copy of this witness, a second line gives `ReadMeter` another schedule, every 2 minutes.
+
+## The witness that has settings of its own
+
+The folder `project-settings` holds one domain, `Deliveries`, which has no table. Its `migrations` hold the files of
+`orbel new`, `orbel add jobs` and `orbel add feature-flags`, and from step 13 it has its `approved.json`. A class of its infrastructure reads three
+settings when it is built, with the words that the core gives for this, and catches nothing:
+
+| Setting | What it is |
+| --- | --- |
+| `DELIVERY_URL` | A text |
+| `DELIVERY_ATTEMPTS` | A whole number from 1 to 5 |
+| `DELIVERY_IS_TEST` | `true` or `false` |
+
+`GET /v1/delivery-settings` is public, and answers 200 with what this class read: `url`, `attempts`, a number, and
+`isTest`, true or false.
 
 ## The witness `services`
 

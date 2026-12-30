@@ -318,6 +318,17 @@ Each one breaks a rule on purpose. The core answers 500 to each of them, and sto
 | `GET /v1/parcels/{parcelId}/changing-reads` | A read that runs an `UPDATE` on the parcel, then answers with it |
 | `GET /v1/parcels/{parcelId}/changing-copies` | The same, on a route that reads the replica of the database |
 
+### `POST /v1/parcels/{parcelId}/memory-exhaustions`
+
+Closes the parcel, saves it, then takes memory until the process has none left. The action catches nothing. The core answers
+500, or the server stops without an answer. When it stopped, the check starts it again. The checks give
+`MEMORY_LIMIT=256MB`.
+
+- In PHP, in Node.js and in Kotlin, the action keeps more and more objects that the limit of the language counts. In
+  Node.js, it does not count a `Buffer`.
+- In Go and in Rust, no limit of the language stops the process. The action asks for 64 TB at once, and writes in them. Linux
+  refuses such a request, unless `vm.overcommit_memory` is 1.
+
 ### `GET /v1/parcels/{parcelId}/copies`
 
 The same as `GET /v1/parcels/{parcelId}`, on a route that reads the replica of the database, `DATABASE_REPLICA_URL`.

@@ -3,6 +3,7 @@ package checks
 import (
 	"context"
 	"errors"
+	"maps"
 	"net/http"
 	"slices"
 	"strings"
@@ -22,6 +23,9 @@ func origins() []Check {
 		{Says: "lets the websites of ALLOWED_ORIGINS call it, with a fixed list of headers, and no other one",
 			Rules: []string{"P15"}, Step: 6,
 			Run: onServer(program.Settings{"ALLOWED_ORIGINS": "https://team.example.com," + ourSite}, allowsItsSites)},
+		{Says: "lets a website send the header of a route, and read the ones that a middleware adds",
+			Rules: []string{"P15"}, Step: 6,
+			Run: onCheckpointServer(program.Settings{"ALLOWED_ORIGINS": ourSite}, allowsTheHeadersOfTheProject)},
 		{Says: "refuses to start with a website that is not well written",
 			Rules: []string{"P15", "L9"}, Step: 6, Run: refusesAWrongSite},
 	}
@@ -69,15 +73,9 @@ func allowsItsSites(ctx context.Context, server *program.Server) error {
 	question.Headers["Access-Control-Request-Headers"] = strings.Join(sortedInLowercase(allowedRequestHeaders()), ",")
 	before := client.Send(ctx, question)
 
-	if before.Failure() == nil && before.Status >= http.StatusMultipleChoices {
-		failures = append(failures, before.Wrong("the browser asks before it calls, and the status is %d", before.Status))
-	}
-
 	failures = append(
 		failures,
-		before.Failure(),
-		headerContains(before, allowedHeader, ourSite),
-		headerContains(before, "Access-Control-Allow-Methods", http.MethodGet),
+		letsTheSiteCall(before, http.MethodGet),
 		listsExactly(before, "Access-Control-Allow-Headers", allowedRequestHeaders()),
 		listsExactly(answer, "Access-Control-Expose-Headers", exposedHeaders()),
 		before.CheckHeader("Access-Control-Max-Age", "600"),
@@ -91,6 +89,42 @@ func allowsItsSites(ctx context.Context, server *program.Server) error {
 	}
 
 	return errors.Join(failures...)
+}
+
+func allowsTheHeadersOfTheProject(ctx context.Context, server checkpointServer) error {
+	question := from(ourSite, http.MethodOptions)
+	question.Path = checkpointsWithHeaders
+	question.Headers["Access-Control-Request-Method"] = http.MethodPost
+	question.Headers["Access-Control-Request-Headers"] = "x-door"
+
+	call := from(ourSite, http.MethodPost)
+	call.Path, call.Body = checkpointsWithHeaders, done
+	call.Headers["X-Door"] = "north"
+	maps.Copy(call.Headers, server.user.authorization())
+
+	before, answer := server.user.client.Send(ctx, question), server.user.client.Send(ctx, call)
+
+	return errors.Join(
+		letsTheSiteCall(before, http.MethodPost),
+		listsExactly(before, "Access-Control-Allow-Headers", append(allowedRequestHeaders(), "X-Door")),
+		answer.Is(http.StatusNoContent),
+		headerContains(answer, allowedHeader, ourSite),
+		listsExactly(answer, "Access-Control-Expose-Headers",
+			append(exposedHeaders(), "X-Added", outerHeader, "X-InnerMiddleware")),
+	)
+}
+
+// letsTheSiteCall reads the answer to the question that a browser asks before it calls.
+func letsTheSiteCall(before api.Answer, method string) error {
+	if before.Failure() == nil && before.Status >= http.StatusMultipleChoices {
+		return before.Wrong("the browser asks before it calls, and the status is %d", before.Status)
+	}
+
+	return errors.Join(
+		before.Failure(),
+		headerContains(before, allowedHeader, ourSite),
+		headerContains(before, "Access-Control-Allow-Methods", method),
+	)
 }
 
 // allowedRequestHeaders are those that a website may send.

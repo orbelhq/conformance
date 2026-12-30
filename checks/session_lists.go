@@ -22,7 +22,21 @@ func sessionLists() []Check {
 			Rules: []string{"J15"}, Step: 6, Run: onAccountServer(nil, withMember(endsOneSession))},
 		{Says: "names the method of a session after the action that opened it",
 			Rules: []string{"J15"}, Step: 6, Run: onCheckpointServer(nil, namesTheMethod)},
+		{Says: "opens no session in an action whose name is not the one of a sign in, and answers 500",
+			Rules: []string{"J15"}, Step: 6, Run: onCheckpointServer(nil, opensNoSessionUnderAnotherName)},
 	}
+}
+
+func opensNoSessionUnderAnotherName(ctx context.Context, server checkpointServer) error {
+	before, err := server.user.listSessions(ctx)
+	refusal := isInternalError(server.post(ctx, "/v1/entries", objectOf(field("userId", checkpointUser))))
+	after, afterErr := server.user.listSessions(ctx)
+
+	if err = errors.Join(err, refusal, afterErr); err == nil && len(after) != len(before) {
+		err = fmt.Errorf("the user has %d sessions after the failure, and %d before", len(after), len(before))
+	}
+
+	return err
 }
 
 // sessionView is one session, as its user sees it.

@@ -65,7 +65,7 @@ func announcesNoEnd(answer api.Answer) error {
 		}
 	}
 
-	if slices.ContainsFunc(answer.Links(), saysTheEnd) {
+	if slices.ContainsFunc(answer.Links(), tellsAnEnd) {
 		return answer.Wrong("Link tells the end of an address that does not end")
 	}
 
@@ -90,14 +90,14 @@ func (d deprecation) hasDeprecation(answer api.Answer) error {
 	seconds, isStructured := strings.CutPrefix(strings.Join(values, ", "), "@")
 
 	since, err := strconv.ParseInt(seconds, 10, 64)
-	if err != nil || !isStructured || strings.HasPrefix(seconds, "+") || dayOf(time.Unix(since, 0)) != d.since {
-		return answer.Wrong("Deprecation is %q, expected the seconds of %s after @", values, d.since)
+	if err != nil || !isStructured || strings.HasPrefix(seconds, "+") || !isStartOf(d.since, time.Unix(since, 0)) {
+		return answer.Wrong("Deprecation is %q, expected @ and the seconds at the start of %s, in UTC", values, d.since)
 	}
 
 	return nil
 }
 
-// hasSunset accepts the midnight that ends the day too: the rule does not say if this day is included.
+// hasSunset wants the midnight that begins the day, in UTC.
 func (d deprecation) hasSunset(answer api.Answer) error {
 	values := answer.Headers.Values("Sunset")
 	sunset := strings.Join(values, ", ")
@@ -108,29 +108,30 @@ func (d deprecation) hasSunset(answer api.Answer) error {
 		return answer.Wrong("Sunset is %q, expected a date as HTTP writes it", values)
 	}
 
-	if dayOf(until) != d.until && dayOf(until.Add(-time.Second)) != d.until {
-		return answer.Wrong("Sunset is %q, expected %s", values, d.until)
+	if !isStartOf(d.until, until) {
+		return answer.Wrong("Sunset is %q, expected the start of %s, in UTC", values, d.until)
 	}
 
 	return nil
 }
 
-func dayOf(moment time.Time) string {
-	return moment.UTC().Format(time.DateOnly)
+func isStartOf(day string, moment time.Time) bool {
+	return moment.UTC().Format(time.DateTime) == day+" 00:00:00"
 }
 
 func linksToGuide(answer api.Answer) error {
-	isGuide := func(link api.Link) bool { return link.Target == deprecationGuide && saysTheEnd(link) }
+	isGuide := func(link api.Link) bool {
+		return link.Target == deprecationGuide && slices.Equal(link.Relations, []string{"deprecation"})
+	}
 	if !slices.ContainsFunc(answer.Links(), isGuide) {
-		return answer.Wrong("Link is %q, expected %s with the relation deprecation or sunset",
+		return answer.Wrong("Link is %q, expected %s with only the relation deprecation",
 			answer.Headers.Values("Link"), deprecationGuide)
 	}
 
 	return nil
 }
 
-// saysTheEnd accepts the relations of both RFCs: the rule does not say which one.
-func saysTheEnd(link api.Link) bool {
+func tellsAnEnd(link api.Link) bool {
 	return slices.Contains(link.Relations, "deprecation") || slices.Contains(link.Relations, "sunset")
 }
 

@@ -20,8 +20,6 @@ func passwordResets() []Check {
 				Rules: []string{"J33"}, Step: 11, Run: onAuthServer(nil, choosesAFirstPassword)},
 			{Says: "refuses a weak password, by a code or in a session",
 				Rules: []string{"J4"}, Step: 11, Run: onAuthServer(nil, refusesAWeakNewPassword)},
-			{Says: "refuses an Idempotency-Key to sign in with a code, even when the project keeps the keys",
-				Rules: []string{"H10"}, Step: 11, Run: onAuthServer(keysInDatabase(), refusesTheKeyOfASignInWithACode)},
 		},
 		onEachDatabaseWithAuth(
 			Check{Says: "ends the sessions and the codes of a user who chooses a new password with a code",
@@ -123,22 +121,5 @@ func (s authServer) endsAll(ctx context.Context, choose func(user) error) error 
 		err, member.isSignedOut(ctx), otherSession.isSignedOut(ctx), member.cannotSignIn(ctx),
 		isWrongCode(s.signInWith(ctx, toSignIn)),
 		isWrongCode(again.confirmEmail(ctx, forNewEmail)),
-	)
-}
-
-// refusesTheKeyOfASignInWithACode creates a user with a key first: the project keeps the keys.
-func refusesTheKeyOfASignInWithACode(ctx context.Context, server authServer) error {
-	code, err := server.receiveCode(ctx, otps)
-	if err != nil {
-		return err
-	}
-
-	kept := withKey(newIdempotencyKey(), users, objectOf(field("email", invitedEmail)))
-	refused := withKey(newIdempotencyKey(), otpSessions, code.body())
-
-	return errors.Join(
-		server.client.Send(ctx, kept).Is(http.StatusCreated),
-		server.client.Send(ctx, refused).RefusesWith(http.StatusBadRequest, "idempotency_not_enabled"),
-		server.signInWith(ctx, code).Is(http.StatusCreated),
 	)
 }

@@ -27,8 +27,8 @@ func emailChanges() []Check {
 				Rules: []string{"J32"}, Step: 11, Run: onAuthServer(nil, tellsTheOldEmail)},
 			{Says: "refuses the code of a new email to somebody else, and to sign in",
 				Rules: []string{"J24", "J33"}, Step: 11, Run: onAuthServer(nil, tiesTheCodeOfAnEmailToItsUser)},
-			{Says: "refuses the email of another user",
-				Rules: []string{"J33"}, Step: 11, Run: onAuthServer(nil, refusesTheEmailOfAnother)},
+			{Says: "refuses the email of another user, and only when its code comes back",
+				Rules: []string{"J26", "J33"}, Step: 11, Run: onAuthServer(nil, refusesTheEmailOfAnother)},
 			{Says: "refuses an email that another user took before its code came back",
 				Rules: []string{"J33"}, Step: 11, Run: onAuthServer(nil, refusesAnEmailTakenMeanwhile)},
 		},
@@ -124,7 +124,7 @@ func tiesTheCodeOfAnEmailToItsUser(ctx context.Context, server authServer) error
 	)
 }
 
-// refusesTheEmailOfAnother accepts the refusal at the request, or with the right code: no rule says when it comes.
+// refusesTheEmailOfAnother says that the email is taken only to the person who reads its code.
 func refusesTheEmailOfAnother(ctx context.Context, server authServer) error {
 	createErr := server.createUser(ctx, field("email", teammateEmail), field("password", replacementPassword))
 	member, err := server.member().openSession(ctx)
@@ -133,23 +133,15 @@ func refusesTheEmailOfAnother(ctx context.Context, server authServer) error {
 		return err
 	}
 
-	var refusal api.Answer
-
 	code, err := server.receiveCodeAt(ctx, teammateEmail, func() api.Answer {
-		refusal = member.askForNewEmail(ctx, teammateEmail)
-
-		return refusal
+		return member.askForNewEmail(ctx, teammateEmail)
 	})
-	if refusal.Is(http.StatusAccepted) == nil {
-		if err != nil {
-			return err
-		}
-
-		refusal = member.confirmEmail(ctx, code)
+	if err != nil {
+		return err
 	}
 
 	return errors.Join(
-		refusal.RefusesWith(http.StatusConflict, "email_taken"),
+		member.confirmEmail(ctx, code).RefusesWith(http.StatusConflict, "email_taken"),
 		member.signIn(ctx).Is(http.StatusCreated),
 		server.userWithPassword(teammateEmail, replacementPassword).signIn(ctx).Is(http.StatusCreated),
 	)

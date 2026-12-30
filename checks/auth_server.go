@@ -7,6 +7,7 @@ import (
 	"maps"
 	"net/http"
 	"regexp"
+	"slices"
 	"time"
 
 	"github.com/orbelhq/conformance/api"
@@ -30,6 +31,14 @@ const (
 // authServer is a running server of the witness `auth`. It has one user, `memberEmail`.
 type authServer struct {
 	serverWithMail
+}
+
+// authPackage gives the checks of the package `auth`.
+func authPackage() []Check {
+	return slices.Concat(
+		authStarts(), emailCodes(), codeRequests(), codeSecrets(), passwordResets(), emailChanges(), recentSignIns(),
+		authIdempotencyKeys(),
+	)
 }
 
 func onAuthWitness(run func(context.Context, Witness) error) func(context.Context, Witness) error {

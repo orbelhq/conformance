@@ -69,8 +69,8 @@ func readConnections(ctx context.Context, address string) (shownConnections, err
 		return shownConnections{}, err
 	}
 
-	idle, idleErr := page.Value("orbel_db_connections", metrics.Labels{"state": "idle"})
-	used, usedErr := page.Value("orbel_db_connections", metrics.Labels{"state": "used"})
+	idle, idleErr := page.Value("db_client_connection_count", metrics.Labels{"db_client_connection_state": "idle"})
+	used, usedErr := page.Value("db_client_connection_count", metrics.Labels{"db_client_connection_state": "used"})
 
 	return shownConnections{idle, used}, errors.Join(idleErr, usedErr)
 }

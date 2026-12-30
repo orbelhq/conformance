@@ -4,11 +4,8 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"math"
 	"net/http"
-	"slices"
 	"strconv"
-	"strings"
 
 	"github.com/orbelhq/conformance/api"
 	"github.com/orbelhq/conformance/metrics"
@@ -107,38 +104,12 @@ func hasOnePauseOfOneSecond(page metrics.Page) error {
 		err = fmt.Errorf("a pause of one second is measured as %g s", seconds)
 	}
 
-	var limits []string
-
 	for _, bucket := range page.All(requestDuration+"_bucket", pauses) {
-		limits = append(limits, bucket.Labels["le"])
-
 		limit, wrong := strconv.ParseFloat(bucket.Labels["le"], 64)
 		if wrong != nil || (limit <= 0.75 && bucket.Value != 0) || (limit >= 2.5 && bucket.Value != 1) {
 			failures = append(failures, fmt.Errorf("a pause of one second gives the bucket %v", bucket))
 		}
 	}
 
-	return errors.Join(append(failures, err, hasRequestBuckets(limits))...)
-}
-
-// hasRequestBuckets wants the smallest one first: the format of Prometheus asks for it.
-func hasRequestBuckets(limits []string) error {
-	expected := []float64{0.005, 0.01, 0.025, 0.05, 0.075, 0.1, 0.25, 0.5, 0.75, 1, 2.5, 5, 7.5, 10, math.Inf(1)}
-
-	var found []float64
-
-	for _, text := range limits {
-		limit, err := strconv.ParseFloat(text, 64)
-		if err != nil {
-			return err
-		}
-
-		found = append(found, limit)
-	}
-
-	if !slices.Equal(found, expected) {
-		return fmt.Errorf("the buckets are %q, expected %v", strings.Join(limits, " "), expected)
-	}
-
-	return nil
+	return errors.Join(append(failures, err, hasRequestBuckets(page, requestDuration, pauses))...)
 }

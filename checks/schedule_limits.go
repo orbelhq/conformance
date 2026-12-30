@@ -94,8 +94,8 @@ func (s scheduleServer) hasJobsUpToTheLimit(ctx context.Context) error {
 		return err
 	}
 
-	waiting, waitingErr := page.Value("orbel_events_pending", nil)
-	setAside, setAsideErr := page.Value("orbel_events_dead", nil)
+	waiting, waitingErr := page.Value("events_pending", nil)
+	setAside, setAsideErr := page.Value("events_dead", nil)
 
 	err = errors.Join(waitingErr, setAsideErr)
 	if count := waiting + setAside; err == nil && (count < scheduledThingsLimit-1 || count >= manyInvoices-1) {

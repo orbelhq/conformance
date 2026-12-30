@@ -16,17 +16,18 @@ func labelsOfMetrics() map[string][]string {
 	ofRequest := []string{"http_request_method", "http_route", "http_response_status_code"}
 
 	return map[string][]string{
-		requestDuration + "_count":                   ofRequest,
-		requestDuration + "_sum":                     ofRequest,
-		requestDuration + "_bucket":                  append(ofRequest, "le"),
-		"orbel_step_duration_seconds_count":          {"http_route", "step"},
-		"orbel_step_duration_seconds_sum":            {"http_route", "step"},
-		"db_client_operation_duration_seconds_count": {"db_system_name", "db_operation_name"},
-		"orbel_db_connections":                       {"state"},
-		"orbel_log_lines_total":                      {"level"},
-		"orbel_log_dropped_total":                    {"level"},
-		"process_resident_memory_bytes":              {},
-		"process_cpu_seconds_total":                  {},
+		requestDuration + "_count":                     ofRequest,
+		requestDuration + "_sum":                       ofRequest,
+		requestDuration + "_bucket":                    append(ofRequest, "le"),
+		"http_server_step_duration_seconds_count":      {"http_route", "step"},
+		"http_server_step_duration_seconds_sum":        {"http_route", "step"},
+		"db_client_operation_duration_seconds_count":   {"db_system_name", "db_operation_name"},
+		"db_client_connection_count":                   {"db_client_connection_state"},
+		"db_client_connection_wait_time_seconds_count": {},
+		"log_lines_total":                              {"level"},
+		"log_dropped_total":                            {"level"},
+		"process_resident_memory_bytes":                {},
+		"process_cpu_seconds_total":                    {},
 	}
 }
 

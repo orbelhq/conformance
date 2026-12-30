@@ -54,6 +54,19 @@ func (r startRefusal) output(ctx context.Context, witness Witness) (string, erro
 	return output, nil
 }
 
+// refusesEachWith gives this value to one setting at a time. The refusal names the setting.
+func refusesEachWith(value string, settings ...string) func(context.Context, Witness) error {
+	return func(ctx context.Context, witness Witness) error {
+		var failures []error
+
+		for _, setting := range settings {
+			failures = append(failures, startRefusal{program.Settings{setting: value}, []string{setting}}.check(ctx, witness))
+		}
+
+		return errors.Join(failures...)
+	}
+}
+
 // stopsWithoutAnswering asks a program that must refuse to start, until it ends: no request may get an answer.
 func stopsWithoutAnswering(name string) func(context.Context, Witness) error {
 	return func(ctx context.Context, witness Witness) error {

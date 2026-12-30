@@ -18,6 +18,9 @@ import (
 
 func observationServices() []Check {
 	return []Check{
+		{Says: "refuses to start with a wrong SENTRY_DSN or OTEL_EXPORTER_OTLP_ENDPOINT",
+			Rules: []string{"P2", "O15"}, Step: 9,
+			Run: refusesEachWith("somewhere", "SENTRY_DSN", "OTEL_EXPORTER_OTLP_ENDPOINT")},
 		{Says: "sends its last failure to SENTRY_DSN before it ends",
 			Rules: []string{"P11", "O23"}, Step: 9, Run: onReportingServer(onDeveloperMachine(), sendsItsLastFailure)},
 		{Says: "sends its last trace before it ends",

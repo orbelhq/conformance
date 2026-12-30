@@ -119,12 +119,12 @@ func saysNothingWhenFast(line program.Line) error {
 	return nil
 }
 
-// stepDurationsOf reads the fields such as `orbel.step.action_ms`, and refuses a step that the rules do not name.
+// stepDurationsOf reads the fields such as `step.action_ms`, and refuses a step that the rules do not name.
 func stepDurationsOf(line program.Line, steps []string) (map[string]float64, error) {
 	durations := map[string]float64{}
 
 	for name, value := range line {
-		step, isStep := strings.CutPrefix(name, "orbel.step.")
+		step, isStep := strings.CutPrefix(name, "step.")
 		if !isStep {
 			continue
 		}
@@ -195,14 +195,14 @@ func exposesStepMetrics(ctx context.Context, server checkpointServer) error {
 
 	for _, step := range stepNames() {
 		labels := metrics.Labels{"http_route": slowCheckpoints, "step": step}
-		seconds, err := page.Value("orbel_step_duration_seconds_sum", labels)
+		seconds, err := page.Value("http_server_step_duration_seconds_sum", labels)
 		isSlow := step == "action" || step == "middlewares"
 
 		if err == nil && isSlow != (seconds >= requests*slowPart.Seconds()) {
 			err = fmt.Errorf("the step %s lasted %g s", step, seconds)
 		}
 
-		failures = append(failures, err, page.Is(requests, "orbel_step_duration_seconds_count", labels))
+		failures = append(failures, err, page.Is(requests, "http_server_step_duration_seconds_count", labels))
 	}
 
 	return errors.Join(failures...)

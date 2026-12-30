@@ -33,7 +33,7 @@ COMMIT;`
 func slowQueries() []Check {
 	return []Check{
 		{Says: "measures its statements, under the names of OpenTelemetry",
-			Rules: []string{"P19"}, Step: 9, Run: measuresStatements},
+			Rules: []string{"P19", "O18"}, Step: 9, Run: measuresStatements},
 		{Says: "writes a statement of 500 ms or more in the logs, without its values, and no fast one",
 			Rules: []string{"P19", "O6"}, Step: 4, Run: onDatabase(databases.PostgreSQL(postgreSQL), writesASlowStatement)},
 	}
@@ -49,14 +49,21 @@ func measuresStatements(ctx context.Context, witness Witness) error {
 		return err
 	}
 
-	written := page.All("db_client_operation_duration_seconds_count", metrics.Labels{"db_operation_name": "INSERT"})
-	for _, one := range written {
-		if one.Value > 0 && one.Labels["db_system_name"] != "" {
-			return nil
-		}
+	const duration = "db_client_operation_duration_seconds"
+
+	inserts := metrics.Labels{"db_operation_name": "INSERT"}
+
+	written := page.All(duration+"_count", inserts)
+	if !slices.ContainsFunc(written, func(one metrics.Series) bool {
+		return one.Value > 0 && one.Labels["db_system_name"] != ""
+	}) {
+		return errors.New("no " + duration + " for an INSERT")
 	}
 
-	return errors.New("no db_client_operation_duration_seconds for an INSERT")
+	return errors.Join(
+		hasDatabaseBuckets(page, duration, inserts),
+		hasDatabaseBuckets(page, "db_client_connection_wait_time_seconds", nil),
+	)
 }
 
 // writesASlowStatement makes the core wait for a parcel that another program keeps.

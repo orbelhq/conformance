@@ -167,13 +167,13 @@ func isCallerNotAccepted(answer api.Answer) error {
 }
 
 func followsTheRightsOfTheUser(ctx context.Context, server apiKeyServer) error {
-	owner, err := server.createKeyOwner(ctx, managerRole)
+	owner, err := server.createKeyOwner(ctx, adminRole)
 	if err != nil {
 		return err
 	}
 
 	key, err := owner.createKey(ctx, keyName)
-	greet := func() api.Answer { return owner.sendWith(ctx, key.Key, http.MethodPost, managerGreetings) }
+	greet := func() api.Answer { return owner.sendWith(ctx, key.Key, http.MethodPost, adminGreetings) }
 
 	return errors.Join(
 		err,
@@ -181,7 +181,7 @@ func followsTheRightsOfTheUser(ctx context.Context, server apiKeyServer) error {
 		owner.changeRole(ctx, sellerRole),
 		isForbidden(greet()),
 		owner.opensProfileWith(ctx, key.Key),
-		owner.changeRole(ctx, managerRole),
+		owner.changeRole(ctx, adminRole),
 		greet().Is(http.StatusNoContent),
 	)
 }

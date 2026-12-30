@@ -293,13 +293,13 @@ Its folder is `accounts`. The core keeps the sessions, and this project keeps it
 give `ENCRYPTION_KEY`, and for some of them `SESSION_DAYS`, `SESSIONS_PER_USER`, `SIGN_INS_PER_IP`, `SESSION_STORE`,
 `IDEMPOTENCY_STORE` and `REDIS_URL`.
 
-- A user has an `email`, a password that the core hashes, and a `role`: `member`, `team` or `manager`. `email` is a text
+- A user has an `email`, a password that the core hashes, and a `role`: `member`, `team` or `admin`. `email` is a text
   of the domain, with the format and the refusal of `EmailAddress` in the first witness. The database keeps it unique: a
   second user with the same email is the conflict `email_already_used`, and its sentence holds `already used`.
 - The project stores the text that the core gives for a password, in the usual form of Argon2id:
   `$argon2id$v=19$m=19456,t=2,p=1$…`. A new password that the core refuses answers 422 `weak_password`.
 - The identifier of an owner is a text: the notes of an action that `./program run` starts belong to `system`.
-- The guard `TeamOnly` lets the roles `team` and `manager` in, and the guard `ManagerOnly` the role `manager`.
+- The guard `TeamOnly` lets the roles `team` and `admin` in, and the guard `AdminOnly` the role `admin`.
 - `expiry/sessions.sql` is a file of SQL for PostgreSQL, written for the table of the core. A check runs it while the
   server runs. It moves the end of every session to the day before.
 
@@ -308,10 +308,10 @@ give `ENCRYPTION_KEY`, and for some of them `SESSION_DAYS`, `SESSIONS_PER_USER`,
 | `POST /v1/sessions` | Everybody | The action `SignIn`. Receives `email` and `password`, required, and `deviceName`, of 100 characters at most. The route says `limitSignInAttempts('email')`. The action looks for the user with a read that locks nothing, verifies the password even when there is no user, and opens the session with the core. A wrong password is the refusal `wrong_credentials` of the core |
 | `POST /v1/password-changes` | A signed in user | Receives `currentPassword` and `newPassword`, required. A wrong current password answers 422 `wrong_password`. The action saves the new password, ends every session of the user, and only then refuses a password that is the same as before, with the conflict `password_unchanged`. Otherwise it answers 204 |
 | `POST /v1/generated-passwords` | Everybody | Answers 200 with a `password` that the core generates |
-| `POST /v1/users` | The guard `ManagerOnly` | The action `CreateUser`. Receives `email`, `password` and `role`, required. Answers 201 with the `id` of the new user. The route has the limit `1 per hour` |
+| `POST /v1/users` | The guard `AdminOnly` | The action `CreateUser`. Receives `email`, `password` and `role`, required. Answers 201 with the `id` of the new user. The route has the limit `1 per hour` |
 | `POST /v1/team-greetings` | The guard `TeamOnly` | Answers 204 |
-| `POST /v1/team-manager-greetings` | The guards `TeamOnly`, then `ManagerOnly` | Answers 204 |
-| `POST /v1/manager-team-greetings` | The guards `ManagerOnly`, then `TeamOnly` | Answers 204 |
+| `POST /v1/team-admin-greetings` | The guards `TeamOnly`, then `AdminOnly` | Answers 204 |
+| `POST /v1/admin-team-greetings` | The guards `AdminOnly`, then `TeamOnly` | Answers 204 |
 | `POST /v1/greetings` | Everybody | Answers 204 |
 | `POST /v1/notes` | A signed in user | The action `WriteNote`. Receives `text`, required. Stores a note, and answers 201 with `id`, `ownerId`, the identifier of the caller, and `text` |
 | `POST /v1/refused-notes` | A signed in user | The action `WriteRefusedNote`. Stores a note in the same way, then refuses with the conflict `note_refused`, which says `This note is refused.` |
@@ -435,8 +435,8 @@ Its folder is `api-keys`. The core keeps the sessions and the API keys, and this
 `…_create_idempotency_keys.sql` included. The checks give `API_KEY_PREFIX` and `ENCRYPTION_KEY`, except those that
 expect a refusal without them.
 
-- A user has a `role`: `seller` or `manager`. The guard `ManagerOnly` reads it at each request, and lets the role
-  `manager` in.
+- A user has a `role`: `seller` or `admin`. The guard `AdminOnly` reads it at each request, and lets the role
+  `admin` in.
 - `ages` holds files of SQL for PostgreSQL, written for the tables of the core. A check runs `session-store.sql` after
   `migrate` and before the server starts: a session that is older than this moment is over. It runs each of the two others
   several times while the server runs, and their effects add up. The core must then follow what the database says.
@@ -456,7 +456,7 @@ expect a refusal without them.
 | `POST /v1/sessions` | Everybody | The action `SignIn`. Receives `userId`, required, and opens a session for it without a password, as in the witness `request-order`. The route says `limitSignInAttempts('userId')` |
 | `GET /v1/profiles/current` | A signed in user, or an API key | Answers with the `id` of the caller |
 | `GET /v1/private-profiles/current` | A signed in user | The same action |
-| `POST /v1/manager-greetings` | The guard `ManagerOnly`, with a session or an API key | Answers 204 |
+| `POST /v1/admin-greetings` | The guard `AdminOnly`, with a session or an API key | Answers 204 |
 | `POST /v1/transfers` | A signed in user, or a signed request | Receives `amount`, an integer, required. Stores a transfer of the caller, then answers 201 with its `id` and `amount`. An amount under 1 is refused with the conflict `empty_transfer`, inside the transaction |
 | `GET /v1/transfers` | A signed in user, or a signed request | A page of the transfers of the caller, with the same fields |
 | `GET /v1/transfers/{transferId}` | A signed in user, or a signed request | One transfer of the caller |

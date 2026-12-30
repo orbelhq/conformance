@@ -10,7 +10,7 @@ import (
 const (
 	memberEmail   = "member@example.com"
 	teammateEmail = "teammate@example.com"
-	managerEmail  = "manager@example.com"
+	adminEmail    = "admin@example.com"
 )
 
 // accountServer is a running server of the witness `accounts`.

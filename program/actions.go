@@ -22,10 +22,10 @@ func CreateTeammate(ctx context.Context) *exec.Cmd {
 	)
 }
 
-// CreateManager creates manager@example.com, whose role opens every guard.
-func CreateManager(ctx context.Context) *exec.Cmd {
+// CreateAdmin creates admin@example.com, whose role opens every guard.
+func CreateAdmin(ctx context.Context) *exec.Cmd {
 	return exec.CommandContext(
-		ctx, "./program", "run", "CreateUser", "email=manager@example.com", "password="+UserPassword, "role=manager",
+		ctx, "./program", "run", "CreateUser", "email=admin@example.com", "password="+UserPassword, "role=admin",
 	)
 }
 

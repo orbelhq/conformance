@@ -24,7 +24,9 @@ type Server struct {
 	command *exec.Cmd
 	release func() error
 	exited  chan struct{}
-	result  error
+	// result is how the program ended, and leftover why something that it started may still run.
+	result   error
+	leftover error
 }
 
 // Folder is where this server keeps its database. Kill deletes it.
@@ -58,15 +60,35 @@ func (s *Server) Kill() error {
 	return errors.Join(s.kill(), os.RemoveAll(s.folder))
 }
 
+// waitForEnd also ends what the program leaves behind it, before the system gives its number to another program.
+func (s *Server) waitForEnd() {
+	defer close(s.exited)
+
+	s.result = s.command.Wait()
+	s.leftover = s.killGroup()
+}
+
 func (s *Server) kill() error {
+	var err error
+
+	select {
+	case <-s.exited:
+	default:
+		err = s.killGroup()
+	}
+
+	<-s.exited
+
+	return errors.Join(err, s.leftover, s.release())
+}
+
+func (s *Server) killGroup() error {
 	err := syscall.Kill(-s.command.Process.Pid, syscall.SIGKILL)
 	if errors.Is(err, syscall.ESRCH) {
 		err = nil
 	}
 
-	<-s.exited
-
-	return errors.Join(err, s.release())
+	return err
 }
 
 func (s *Server) waitUntilLive(ctx context.Context) error {
@@ -75,7 +97,7 @@ func (s *Server) waitUntilLive(ctx context.Context) error {
 	for {
 		select {
 		case <-s.exited:
-			return fmt.Errorf("the server stopped at the start: %s", s.Output.Excerpt())
+			return fmt.Errorf("the server stopped at the start, %s: %s", s.command.ProcessState, s.Output.Excerpt())
 		case <-limit:
 			return fmt.Errorf("no answer on /health/live after %s: %s", startLimit, s.Output.Excerpt())
 		case <-ctx.Done():

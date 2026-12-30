@@ -9,6 +9,25 @@ import (
 	"time"
 )
 
+func webhookTries() []Check {
+	return []Check{
+		{Says: "tries again a webhook that failed, with the same number, and signs the time of the new try",
+			Rules: []string{"B18", "F9"}, Step: 10, Run: onPublisherWitness(map[string]http.HandlerFunc{
+				"/busy": failsOnce(http.StatusServiceUnavailable, 4),
+			}, triesAgainWithTheSameNumber)},
+		{Says: "tries again about one second after the first failure",
+			Rules: []string{"B18", "F9"}, Step: 10, Run: onPublisherWitness(map[string]http.HandlerFunc{
+				"/broken": failsOnce(http.StatusInternalServerError, 0),
+			}, triesAgainAfterOneSecond)},
+		{Says: "waits 15 seconds for a subscriber that does not answer, and does not delay the others",
+			Rules: []string{"B17", "B18"}, Step: 10, Run: givesUpAfter15Seconds},
+		{Says: "stops after the answer 410, and tells the project",
+			Rules: []string{"B19"}, Step: 10, Run: onPublisherWitness(map[string]http.HandlerFunc{
+				"/gone": answersAlways(http.StatusGone),
+			}, stopsWhenTheSubscriberIsGone)},
+	}
+}
+
 func triesAgainWithTheSameNumber(ctx context.Context, publisher webhookPublisher, receiver *webhookReceiver) error {
 	_, secret, err := publisher.subscribeAndReadSecret(ctx, receiver.server.URL+"/busy")
 	if err = errors.Join(err, publisher.announce(ctx, "Hello").Is(http.StatusNoContent)); err != nil {
@@ -25,6 +44,32 @@ func triesAgainWithTheSameNumber(ctx context.Context, publisher webhookPublisher
 			received[0].isTriedAgainBy(received[1]), received[0].hasTheRightTime(), received[1].hasTheRightTime(),
 			received[0].isSignedWithEach(secret), received[1].isSignedWithEach(secret),
 		)
+	})
+}
+
+// triesAgainAfterOneSecond leaves a margin to the random part of the delay, and to the worker that looks for its work.
+func triesAgainAfterOneSecond(ctx context.Context, publisher webhookPublisher, receiver *webhookReceiver) error {
+	const shortest, longest = 500 * time.Millisecond, 3 * time.Second
+
+	err := errors.Join(
+		publisher.subscribeAll(ctx, receiver, "/broken"),
+		publisher.announce(ctx, "Hello").Is(http.StatusNoContent),
+	)
+	if err != nil {
+		return err
+	}
+
+	return publisher.whileWorkerRuns(ctx, func() error {
+		received, err := receiver.waitFor(ctx, "/broken", 2)
+		if err != nil {
+			return err
+		}
+
+		if waited := received[1].at.Sub(received[0].at); waited < shortest || waited > longest {
+			return fmt.Errorf("the second try came after %s, expected about one second", waited)
+		}
+
+		return nil
 	})
 }
 

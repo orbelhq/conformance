@@ -136,7 +136,7 @@ func countsRequestsWithoutASession(ctx context.Context, server checkpointServer)
 		return err
 	}
 
-	signIn := server.user.client.Post(ctx, sessions, "{"+field("userId", checkpointUser)+"}")
+	signIn := server.signIn(ctx, sessions)
 	if signIn.Status == http.StatusCreated {
 		// The minute ended just before: a request without a session is not refused for the limit any more either.
 		return ask().RefusesWith(http.StatusUnauthorized, "unauthenticated")

@@ -41,8 +41,8 @@ and those named below.
 - In `faults/limit-name`, a route is limited per `colour`, a field that nobody sends. In `faults/limit-text`, the limit
   of a route is written `ten per hour`.
 - In `faults/closed-route`, no action opens a session, and `POST /v1/secrets` is not public. In
-  `faults/unlimited-sign-in`, `POST /v1/sessions` is public, its action opens a session, and the route does not say
-  `limitSignInAttempts`. In `faults/not-a-guard`, the project has a right sign in, and the route `POST /v1/doors` names the guard `TeamOnly`, a class that
+  `faults/unlimited-sign-in`, `POST /v1/sessions` is public, its action `SignIn` opens a session, and the route does not
+  say `limitSignInAttempts`. In `faults/not-a-guard`, the project has a right sign in, and the route `POST /v1/doors` names the guard `TeamOnly`, a class that
   does not keep the contract of a guard. When the compiler of the language refuses it, `program` ends with this refusal.
 - In `faults/feature-input` and `faults/feature-answer`, `GET /v1/quotes` is behind a feature and names another action for
   the time when it is closed. This action receives another input, or gives another answer.
@@ -303,7 +303,7 @@ give `ENCRYPTION_KEY`, and for some of them `SESSION_DAYS`, `SESSIONS_PER_USER`,
 
 | Address | Who can call it | What it does |
 | --- | --- | --- |
-| `POST /v1/sessions` | Everybody | Receives `email` and `password`, required, and `deviceName`, of 100 characters at most. The route says `limitSignInAttempts('email')`. The action looks for the user with a read that locks nothing, verifies the password even when there is no user, and opens the session with the core. A wrong password is the refusal `wrong_credentials` of the core |
+| `POST /v1/sessions` | Everybody | The action `SignIn`. Receives `email` and `password`, required, and `deviceName`, of 100 characters at most. The route says `limitSignInAttempts('email')`. The action looks for the user with a read that locks nothing, verifies the password even when there is no user, and opens the session with the core. A wrong password is the refusal `wrong_credentials` of the core |
 | `POST /v1/password-changes` | A signed in user | Receives `currentPassword` and `newPassword`, required. A wrong current password answers 422 `wrong_password`. The action saves the new password, ends every session of the user, and only then refuses a password that is the same as before, with the conflict `password_unchanged`. Otherwise it answers 204 |
 | `POST /v1/generated-passwords` | Everybody | Answers 200 with a `password` that the core generates |
 | `POST /v1/users` | The guard `ManagerOnly` | The action `CreateUser`. Receives `email`, `password` and `role`, required. Answers 201 with the `id` of the new user. The route has the limit `1 per hour` |
@@ -357,8 +357,10 @@ Every route below is a `POST` of this action. The checks call it with a session,
 | `/v1/slow-checkpoints` | `FirstGuard`, a middleware that waits 300 ms before it continues and 300 ms after, and the limit `10 per hour`, per `ip` |
 | `/v1/checkpoints-with-headers` | `HeaderMiddleware`. After the action, it adds `X-Added: yes`, then tries to give another value to `Content-Type`, `Cache-Control`, `X-Request-Id` and `X-Content-Type-Options`, and goes on when the core refuses |
 
-`POST /v1/sessions` is public. It receives `userId`, required, opens a session for it without a password, and answers 201 with
-the new session of the core, as in the witness `accounts`. Its route says `limitSignInAttempts('userId')`.
+`POST /v1/sessions` is public. It receives `userId`, required, opens a session for it without a password, and answers 201
+with the new session of the core, as in the witness `accounts`. Its action is `SignIn`, and its route says
+`limitSignInAttempts('userId')`. `POST /v1/badge-sessions` does the same with the action `SignInWithBadge`, and
+`POST /v1/door-openings` with `SignInWithStaffBadge`: the core reads these names.
 
 ## The witness that has a cache
 
@@ -449,7 +451,7 @@ expect a refusal without them.
 | `POST /v1/users/{userId}/change-role` | Everybody | Receives `role`, required. Answers 204 |
 | `POST /v1/users/{userId}/end-sessions` | A signed in user | Ends every session of this user with the core. Answers 204 |
 | `POST /v1/users/{userId}/suspend` | A signed in user | Receives `seconds`, from 0 to 10, 0 when it is absent, and `isRefused`, false when it is absent. Ends every session of this user, then every API key with `revokeAll` of the core, and waits inside its transaction. It writes nothing about the user, who can sign in again. Then, when `isRefused` is true, refuses with the conflict `suspension_refused`. Otherwise it answers 204 |
-| `POST /v1/sessions` | Everybody | Receives `userId`, required, and opens a session for it without a password, as in the witness `request-order`. The route says `limitSignInAttempts('userId')` |
+| `POST /v1/sessions` | Everybody | The action `SignIn`. Receives `userId`, required, and opens a session for it without a password, as in the witness `request-order`. The route says `limitSignInAttempts('userId')` |
 | `GET /v1/profiles/current` | A signed in user, or an API key | Answers with the `id` of the caller |
 | `GET /v1/private-profiles/current` | A signed in user | The same action |
 | `POST /v1/manager-greetings` | The guard `ManagerOnly`, with a session or an API key | Answers 204 |

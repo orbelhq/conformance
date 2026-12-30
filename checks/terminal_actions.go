@@ -73,7 +73,7 @@ func refusesUnknownAndAmbiguousActions(ctx context.Context, server accountServer
 }
 
 func skipsGuardsAndLimits(ctx context.Context, server accountServer, member user) error {
-	manager, err := server.createSignedInUser(ctx, managerEmail, program.CreateManager)
+	admin, err := server.createSignedInUser(ctx, adminEmail, program.CreateAdmin)
 	if err != nil {
 		return err
 	}
@@ -84,8 +84,8 @@ func skipsGuardsAndLimits(ctx context.Context, server accountServer, member user
 
 	return errors.Join(
 		isForbidden(member.send(ctx, http.MethodPost, users, newUser("first@example.com"))),
-		manager.send(ctx, http.MethodPost, users, newUser("first@example.com")).Is(http.StatusCreated),
-		isRateLimited(manager.send(ctx, http.MethodPost, users, newUser("second@example.com"))),
+		admin.send(ctx, http.MethodPost, users, newUser("first@example.com")).Is(http.StatusCreated),
+		isRateLimited(admin.send(ctx, http.MethodPost, users, newUser("second@example.com"))),
 		server.succeeds(ctx, program.CreateTeammate),
 	)
 }

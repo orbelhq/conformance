@@ -17,14 +17,14 @@ const (
 	profile = "/v1/profiles/current"
 	// privateProfile gives the same answer, and accepts only a session.
 	privateProfile = "/v1/private-profiles/current"
-	// managerGreetings accepts an API key, and has the guard `ManagerOnly`.
-	managerGreetings = "/v1/manager-greetings"
+	// adminGreetings accepts an API key, and has the guard `AdminOnly`.
+	adminGreetings = "/v1/admin-greetings"
 
 	// keyName is the name of the keys whose name does not matter.
 	keyName = "Till of the shop"
 
-	sellerRole  = "seller"
-	managerRole = "manager"
+	sellerRole = "seller"
+	adminRole  = "admin"
 )
 
 // apiKeyServer is a running server of the witness `api-keys`.

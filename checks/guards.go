@@ -14,10 +14,10 @@ const (
 	users = "/v1/users"
 	// teamGreetings has the guard `TeamOnly`.
 	teamGreetings = "/v1/team-greetings"
-	// teamManagerGreetings has `TeamOnly`, then `ManagerOnly`.
-	teamManagerGreetings = "/v1/team-manager-greetings"
-	// managerTeamGreetings has the same guards in the other order.
-	managerTeamGreetings = "/v1/manager-team-greetings"
+	// teamAdminGreetings has `TeamOnly`, then `AdminOnly`.
+	teamAdminGreetings = "/v1/team-admin-greetings"
+	// adminTeamGreetings has the same guards in the other order.
+	adminTeamGreetings = "/v1/admin-team-greetings"
 )
 
 func guards() []Check {
@@ -30,7 +30,7 @@ func guards() []Check {
 }
 
 func checksEachCaller(ctx context.Context, server accountServer, member user) error {
-	manager, err := server.createSignedInUser(ctx, managerEmail, program.CreateManager)
+	admin, err := server.createSignedInUser(ctx, adminEmail, program.CreateAdmin)
 	if err != nil {
 		return err
 	}
@@ -47,7 +47,7 @@ func checksEachCaller(ctx context.Context, server accountServer, member user) er
 		stranger.send(ctx, http.MethodGet, note, "").RefusesWith(http.StatusUnauthorized, "unauthenticated"),
 		server.client.Post(ctx, "/v1/greetings", "").Is(http.StatusNoContent),
 		member.send(ctx, http.MethodGet, note, "").Is(http.StatusOK),
-		manager.send(ctx, http.MethodGet, note, "").RefusesWith(http.StatusNotFound, "note_not_found"),
+		admin.send(ctx, http.MethodGet, note, "").RefusesWith(http.StatusNotFound, "note_not_found"),
 	)
 }
 
@@ -57,7 +57,7 @@ func needsEveryGuardToAgree(ctx context.Context, server accountServer, member us
 		return err
 	}
 
-	manager, err := server.createSignedInUser(ctx, managerEmail, program.CreateManager)
+	admin, err := server.createSignedInUser(ctx, adminEmail, program.CreateAdmin)
 	if err != nil {
 		return err
 	}
@@ -65,14 +65,14 @@ func needsEveryGuardToAgree(ctx context.Context, server accountServer, member us
 	return errors.Join(
 		server.client.Post(ctx, teamGreetings, "").RefusesWith(http.StatusUnauthorized, "unauthenticated"),
 		isForbidden(member.greet(ctx, teamGreetings)),
-		isForbidden(member.greet(ctx, teamManagerGreetings)),
-		isForbidden(member.greet(ctx, managerTeamGreetings)),
+		isForbidden(member.greet(ctx, teamAdminGreetings)),
+		isForbidden(member.greet(ctx, adminTeamGreetings)),
 		teammate.greet(ctx, teamGreetings).Is(http.StatusNoContent),
-		isForbidden(teammate.greet(ctx, teamManagerGreetings)),
-		isForbidden(teammate.greet(ctx, managerTeamGreetings)),
-		manager.greet(ctx, teamGreetings).Is(http.StatusNoContent),
-		manager.greet(ctx, teamManagerGreetings).Is(http.StatusNoContent),
-		manager.greet(ctx, managerTeamGreetings).Is(http.StatusNoContent),
+		isForbidden(teammate.greet(ctx, teamAdminGreetings)),
+		isForbidden(teammate.greet(ctx, adminTeamGreetings)),
+		admin.greet(ctx, teamGreetings).Is(http.StatusNoContent),
+		admin.greet(ctx, teamAdminGreetings).Is(http.StatusNoContent),
+		admin.greet(ctx, adminTeamGreetings).Is(http.StatusNoContent),
 	)
 }
 

@@ -281,7 +281,7 @@ says something else:
 | --- | --- |
 | `POST /v1/invoices` | Receives `installments`, required, a list of objects with an `amount` from 1 to 1000000. Answers 201 |
 | `GET /v1/invoices/{invoiceId}` | Reads the invoice |
-| `POST /v1/invoices/{invoiceId}/installments/{installmentId}/pay` | Receives `seconds`, from 0 to 10 and 0 when it is absent. Reads the invoice, waits for this number of seconds, pays this installment at the time of the request, then saves the invoice. An installment that this invoice does not have is `installment_not_found`. The invoice is paid once all of them are. A second payment is the conflict `installment_already_paid` |
+| `POST /v1/invoices/{invoiceId}/installments/{installmentId}/pay` | Its action receives `installmentId` in its input, filled from the address (E2), beside `seconds`, from 0 to 10 and 0 when it is absent. Reads the invoice, waits for this number of seconds, pays this installment at the time of the request, then saves the invoice. An installment that this invoice does not have is `installment_not_found`. The invoice is paid once all of them are. A second payment is the conflict `installment_already_paid` |
 | `POST /v1/invoices/{invoiceId}/reschedule` | Receives `amount`, required, from 1 to 1000000. The first installment is removed, the others come in the opposite order, and a new one with this amount ends the list |
 | `POST /v1/invoices/{invoiceId}/installments/{installmentId}/reminders` | Stores a reminder, another aggregate, that points to this installment. Answers 204 |
 
@@ -410,13 +410,15 @@ that is received answers 204.
 | `POST /v1/webhooks/wallets` | `WALLET_WEBHOOK_SECRET` | Standard Webhooks |
 | `POST /v1/webhooks/bank` | `BANK_WEBHOOK_SECRET` | `BankSignature`, a class of the project, as in the page « Briques communes »: the header `Bank-Timestamp` holds the time in seconds, and `Bank-Signature` the HMAC-SHA256, in hexadecimal, of this time, a dot, and the body. The secret is the key as it is written. The body holds `id`, the number of the message, then `type` and `data` |
 
-A `Subscriber` is an aggregate with `url`, where it receives the webhooks of the project, and `isActive`, true at the
-start. Its `id` is an identifier of the core. When the core records `WebhookGone` for a subscriber, the project listens,
-and the subscriber is no longer active. The checks receive the webhooks on `http`, on a port of the machine that
-`ALLOWED_PRIVATE_HOSTS` names.
+A `Subscriber` is an aggregate with `url`, where it receives the webhooks of the project, `isActive`, true at the start,
+and the number of its secret, 1 at the start. Its `id` is an identifier of the core. When the core records `WebhookGone`
+for a subscriber, the project listens, and the subscriber is no longer active. The checks receive the webhooks on
+`http`, on a port of the machine that `ALLOWED_PRIVATE_HOSTS` names.
 
 | Address | What it does |
 | --- | --- |
 | `POST /v1/subscribers` | Receives `url`, required, up to 2000 characters. Adds a subscriber, and answers 201 with its `id` and `isActive` |
 | `GET /v1/subscribers/{subscriberId}` | Answers with `id` and `isActive` |
+| `POST /v1/subscribers/{subscriberId}/show-secret` | Answers 200 with `secret`, what `secretFor` of the core gives for this subscriber |
+| `POST /v1/subscribers/{subscriberId}/renew-secret` | Adds one to the number of its secret. Answers 204 |
 | `POST /v1/announcements` | Receives `text`, required, up to 70000 characters, and `isRefused`, false when it is absent. Sends the webhook `announcement.published`, whose data is an object with `text`, to each active subscriber. Then, when `isRefused` is true, refuses with the conflict `announcement_refused`. Answers 204 |

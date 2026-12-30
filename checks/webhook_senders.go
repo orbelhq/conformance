@@ -74,12 +74,10 @@ func (m webhookMessage) timestamp() string {
 
 // signedByStandard follows Standard Webhooks: https://github.com/standard-webhooks/standard-webhooks.
 func (s webhookSender) signedByStandard(message webhookMessage) api.Request {
-	content := message.id + "." + message.timestamp() + "." + message.body
-
 	return api.Request{Method: http.MethodPost, Path: s.address, Body: message.body, Headers: map[string]string{
 		"Webhook-Id":        message.id,
 		"Webhook-Timestamp": message.timestamp(),
-		"Webhook-Signature": "v1," + base64.StdEncoding.EncodeToString(s.digest(content)),
+		"Webhook-Signature": standardSignature(s.secret, message.id+"."+message.timestamp()+"."+message.body),
 	}}
 }
 
@@ -87,15 +85,20 @@ func (s webhookSender) signedByStandard(message webhookMessage) api.Request {
 func (s webhookSender) signedLikeTheBank(message webhookMessage) api.Request {
 	return api.Request{Method: http.MethodPost, Path: s.address, Body: message.body, Headers: map[string]string{
 		"Bank-Timestamp": message.timestamp(),
-		"Bank-Signature": hex.EncodeToString(s.digest(message.timestamp() + "." + message.body)),
+		"Bank-Signature": hex.EncodeToString(digest(s.secret, message.timestamp()+"."+message.body)),
 	}}
 }
 
-func (s webhookSender) digest(content string) []byte {
-	digest := hmac.New(sha256.New, []byte(s.secret))
-	digest.Write([]byte(content))
+// standardSignature of a content, which is the number, the time and the body, with a dot between them.
+func standardSignature(key, content string) string {
+	return "v1," + base64.StdEncoding.EncodeToString(digest(key, content))
+}
 
-	return digest.Sum(nil)
+func digest(key, content string) []byte {
+	code := hmac.New(sha256.New, []byte(key))
+	code.Write([]byte(content))
+
+	return code.Sum(nil)
 }
 
 // paymentOf is the body of a webhook that says that this order received a payment.

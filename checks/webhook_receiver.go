@@ -16,6 +16,7 @@ import (
 type delivery struct {
 	id        string
 	timestamp string
+	signature string
 	body      string
 	at        time.Time
 }
@@ -61,7 +62,8 @@ func (r *webhookReceiver) keep(request *http.Request) error {
 	defer r.mutex.Unlock()
 
 	r.deliveries[request.URL.Path] = append(r.deliveries[request.URL.Path], delivery{
-		request.Header.Get("Webhook-Id"), request.Header.Get("Webhook-Timestamp"), string(body), at,
+		request.Header.Get("Webhook-Id"), request.Header.Get("Webhook-Timestamp"),
+		request.Header.Get("Webhook-Signature"), string(body), at,
 	})
 
 	return nil

@@ -27,6 +27,11 @@ const (
 func visitBody(more ...string) string {
 	fields := append([]string{`"startsAt":"2027-01-05T10:00:00Z"`, `"phones":["+33612345678"]`}, more...)
 
+	return objectOf(fields...)
+}
+
+// objectOf writes a JSON object with these fields.
+func objectOf(fields ...string) string {
 	return "{" + strings.Join(fields, ",") + "}"
 }
 

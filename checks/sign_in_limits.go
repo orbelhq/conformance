@@ -71,11 +71,7 @@ func limitsOneEmail(ctx context.Context, server accountServer, member user) erro
 // countsFromTheFirstTry waits before the last try: a core that begins the 15 minutes again at each try asks for all of
 // them.
 func countsFromTheFirstTry(ctx context.Context, server accountServer, member user) error {
-	const (
-		limit        = 15 * time.Minute
-		pause        = 5 * time.Second
-		longestCheck = 2 * time.Minute
-	)
+	const pause = 5 * time.Second
 
 	var failures []error
 	for range signInsPerEmailAndAddress {
@@ -87,23 +83,7 @@ func countsFromTheFirstTry(ctx context.Context, server accountServer, member use
 
 	time.Sleep(pause)
 
-	refused := member.signInFrom(ctx, oneAddress)
-	if err := errors.Join(append(failures, isRateLimited(refused))...); err != nil {
-		return err
-	}
-
-	seconds, err := strconv.Atoi(refused.Headers.Get("Retry-After"))
-	if err != nil {
-		return refused.Wrong("Retry-After is not a number of seconds: %v", err)
-	}
-
-	// The core can round to the next second.
-	latest := limit - pause + time.Second
-	if wait := time.Duration(seconds) * time.Second; wait > latest || wait < limit-longestCheck {
-		return refused.Wrong("Retry-After is %s, expected a little less than %s", wait, latest)
-	}
-
-	return nil
+	return errors.Join(append(failures, isRateLimitedFor(member.signInFrom(ctx, oneAddress), 15*time.Minute-pause))...)
 }
 
 func countsTriesAtOnce(ctx context.Context, server accountServer, _ user) error {
@@ -184,6 +164,28 @@ func hidesUnknownEmails(ctx context.Context, server accountServer, _ user) error
 
 func isRateLimited(answer api.Answer) error {
 	return refusesWithRetryAfter(answer, "too_many_requests")
+}
+
+// isRateLimitedFor wants a Retry-After of this time, or a little less: the count began with the first try of a check.
+func isRateLimitedFor(answer api.Answer, most time.Duration) error {
+	const longestCheck = 2 * time.Minute
+
+	if err := isRateLimited(answer); err != nil {
+		return err
+	}
+
+	seconds, err := strconv.Atoi(answer.Headers.Get("Retry-After"))
+	if err != nil {
+		return answer.Wrong("Retry-After is not a number of seconds: %v", err)
+	}
+
+	// The core can round to the next second.
+	wait := time.Duration(seconds) * time.Second
+	if wait > most+time.Second || wait < most-longestCheck {
+		return answer.Wrong("Retry-After is %s, expected a little less than %s", wait, most)
+	}
+
+	return nil
 }
 
 func isProtected(answer api.Answer) error {

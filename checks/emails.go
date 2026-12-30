@@ -19,19 +19,19 @@ const (
 func emails() []Check {
 	return []Check{
 		{Says: "sends an e-mail as the project wrote it, in a job",
-			Rules: []string{"B12", "B11"}, Step: 10, Run: onInviter(sendsAnEmail)},
+			Rules: []string{"B12", "B11"}, Step: 10, Run: onEmailServer(sendsAnEmail)},
 		{Says: "tries an e-mail again when the server refuses it for now or says nothing, with the same Message-ID",
-			Rules: []string{"B12", "B13", "F7"}, Step: 10, Run: onInviter(triesAnEmailAgain)},
+			Rules: []string{"B12", "B13", "F7"}, Step: 10, Run: onEmailServer(triesAnEmailAgain)},
 		{Says: "sets aside at once an e-mail that the server refuses for good",
-			Rules: []string{"B12", "F10"}, Step: 10, Run: onInviter(setsARefusedEmailAside)},
+			Rules: []string{"B12", "F10"}, Step: 10, Run: onEmailServer(setsARefusedEmailAside)},
 		{Says: "refuses a line break in the address and in the subject of an e-mail",
-			Rules: []string{"B13"}, Step: 10, Run: onInviter(refusesLineBreaks)},
+			Rules: []string{"B13"}, Step: 10, Run: onEmailServer(refusesLineBreaks)},
 		{Says: "keeps the address and the text of an e-mail out of the logs",
-			Rules: []string{"B13", "B29"}, Step: 10, Run: onInviter(hidesTheEmails)},
+			Rules: []string{"B13", "B29"}, Step: 10, Run: onEmailServer(hidesTheEmails)},
 	}
 }
 
-func sendsAnEmail(ctx context.Context, server inviter) error {
+func sendsAnEmail(ctx context.Context, server serverWithMail) error {
 	expected := invitationTo(guestEmail)
 
 	err := errors.Join(server.invite(ctx, expected), sleep(ctx, quietTime))
@@ -73,7 +73,7 @@ func (i invitation) isWrittenIn(sent smtp.Try) error {
 	return nil
 }
 
-func triesAnEmailAgain(ctx context.Context, server inviter) error {
+func triesAnEmailAgain(ctx context.Context, server serverWithMail) error {
 	first, second := "ada@example.com", "grace@example.com"
 
 	return server.whileWorkerRuns(ctx, func() error {
@@ -91,21 +91,21 @@ func triesAnEmailAgain(ctx context.Context, server inviter) error {
 }
 
 // isTriedAgain gives this answer to the first try only.
-func (i inviter) isTriedAgain(ctx context.Context, email string, answer smtp.Answer) error {
-	i.mail.WillAnswer(answer, smtp.Answer{Recipient: accepts, Message: accepts})
+func (s serverWithMail) isTriedAgain(ctx context.Context, email string, answer smtp.Answer) error {
+	s.mail.WillAnswer(answer, smtp.Answer{Recipient: accepts, Message: accepts})
 
-	err := i.invite(ctx, invitationTo(email))
-	_, triesErr := i.waitForTries(ctx, 2, email)
+	err := s.invite(ctx, invitationTo(email))
+	_, triesErr := s.waitForTries(ctx, 2, email)
 
-	return errors.Join(err, triesErr, sleep(ctx, quietTime), checkCount("for "+email, len(i.triesFor(email)), 2))
+	return errors.Join(err, triesErr, sleep(ctx, quietTime), checkCount("for "+email, len(s.triesFor(email)), 2))
 }
 
 // keepOneID wants the same Message-ID in the two tries of an e-mail, and another one in each e-mail.
-func (i inviter) keepOneID(emails ...string) error {
+func (s serverWithMail) keepOneID(emails ...string) error {
 	known := map[string]bool{}
 
 	for _, email := range emails {
-		tries := i.triesFor(email)
+		tries := s.triesFor(email)
 		first, err := tries[0].Read()
 		second, readErr := tries[1].Read()
 
@@ -124,7 +124,7 @@ func (i inviter) keepOneID(emails ...string) error {
 }
 
 // setsARefusedEmailAside refuses the address of the first e-mail, and the text of the second one.
-func setsARefusedEmailAside(ctx context.Context, server inviter) error {
+func setsARefusedEmailAside(ctx context.Context, server serverWithMail) error {
 	server.mail.WillAnswer(
 		smtp.Answer{Recipient: refusesForGood}, smtp.Answer{Recipient: accepts, Message: refusesForGood},
 	)
@@ -151,7 +151,7 @@ func setsARefusedEmailAside(ctx context.Context, server inviter) error {
 }
 
 // refusesLineBreaks sends a right e-mail last: it shows that the worker does its jobs.
-func refusesLineBreaks(ctx context.Context, server inviter) error {
+func refusesLineBreaks(ctx context.Context, server serverWithMail) error {
 	const header = "Bcc: eve@example.com"
 
 	var wrong []invitation

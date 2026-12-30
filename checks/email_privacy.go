@@ -24,7 +24,7 @@ func emailPrivacy() []Check {
 }
 
 // hidesTheEmails refuses each e-mail once: the server then repeats the address, as many do.
-func hidesTheEmails(ctx context.Context, server inviter) error {
+func hidesTheEmails(ctx context.Context, server serverWithMail) error {
 	server.mail.WillAnswer(
 		smtp.Answer{Recipient: refusesForNow}, smtp.Answer{Recipient: accepts, Message: accepts},
 		smtp.Answer{Recipient: refusesForGood},
@@ -73,7 +73,7 @@ func refusesWrongCertificates(ctx context.Context, own project) error {
 }
 
 // leavesAtOnce waits until the core reached the server: it must leave before it asks for anything.
-func leavesAtOnce(ctx context.Context, server inviter) error {
+func leavesAtOnce(ctx context.Context, server serverWithMail) error {
 	return server.whileWorkerRuns(ctx, func() error {
 		err := errors.Join(server.invite(ctx, invitationTo(guestEmail)), askUntilRight(ctx, func() error {
 			if server.mail.Connections() == 0 {

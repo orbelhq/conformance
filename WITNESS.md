@@ -41,7 +41,7 @@ and those named below.
   `mysqldump` and `mysql`, are installed.
 - `./program worker` does the background work, until it is stopped. On the port `METRICS_WORKER_PORT`, the core
   answers at `/health/live`, `/health/ready` and `/metrics`. Only the witnesses `webhooks`, `files`,
-  `jobs`, `schedules`, `background-calls`, `notifications` and `emails` need it. Two of them may run at the same time.
+  `jobs`, `schedules`, `background-calls`, `notifications`, `emails` and `auth` need it. Two of them may run at the same time.
 - `./program serve --with-worker` does what `serve` does, and the background work too.
 - `./program jobs` lists what waits and what is set aside, with the name of each action or notification.
   `./program jobs retry --all`
@@ -85,7 +85,8 @@ and those named below.
   the time when it is closed. This action receives another input, or gives another answer.
 - In `faults/scattered-middlewares`, two domains, `Doors` and `Windows`, each write a global middleware in
   their own file of routes. The refusal names both files.
-- In `faults/missing-package`, the file `SignIn` of `EntryPoints` holds the line `SignIn::emailOtp()` of the package `auth`,
+- In `faults/missing-package`, the file `SignInMethods` of `EntryPoints` holds the line `SignInMethod::emailOtp()` of the
+  package `auth`,
   which is not installed. In `faults/unread-file`, a file of `EntryPoints` has the name `Openings`: it holds a right
   route, but neither the core nor a package reads a file of this name. Nothing else is wrong
   in them. The refusal names the package, or the file. When the compiler of the language refuses it, or its `check`,
@@ -101,7 +102,7 @@ and those named below.
   again. In `never-approved`, there is no `approved.json`. Each has its own `program` and its own `migrations`, and works when
   it is copied alone.
 - The folders `accounts`, `request-order`, `cache`, `webhooks`, `api-keys`, `files`, `jobs`, `schedules`, `services`,
-  `background-calls`, `notifications` and `emails` are other witnesses, with their own
+  `background-calls`, `notifications`, `emails` and `auth` are other witnesses, with their own
   `program` and their own `migrations`. They are described at the end.
   The first witness has no users.
 - Several servers run at the same time from the same directory: `program` writes nothing in it. Only two
@@ -823,3 +824,38 @@ another name.
 These checks give no `SSL_CERT_FILE`: one with a server that cannot encrypt, whose address begins with `smtp://`, one
 without `EMAIL_URL` or without `EMAIL_FROM`, which the start refuses, and one with `ENVIRONMENT=local` and neither of them,
 where the worker shows the text of the e-mail in its terminal.
+
+## The witness `auth`
+
+A project whose users sign in with a password, or with a code that arrives by e-mail. It is the domain `Users` that
+`orbel add auth` writes, without the roles, and with the package `auth`. Its file `SignInMethods` holds one line,
+`SignInMethod::emailOtp()`. Its folder `migrations` also holds the files that `orbel add auth` and `orbel add jobs` write.
+
+- A user has an `email`, with the format and the refusals of the witness `accounts`, and a password that can be absent.
+  Without one, the user is invited.
+- `POST /v1/users` is public. It receives `email` and `password`, which is optional, and answers 201 with the `id` of the
+  user.
+- `POST /v1/sessions` is the sign in with a password of the witness `accounts`. A user without a password gets the refusal
+  of a wrong password.
+- The project gives its other addresses to the actions of the package: `POST /v1/password/forgot` to `ForgotPassword`,
+  `POST /v1/password/reset` to `ResetPassword`, `POST /v1/password/change` to `ChangePassword`, `POST /v1/email/change` to
+  `ChangeEmail` and `POST /v1/email/confirm` to `ConfirmEmail`. They answer 202, 204, 204, 202 and 204. The first two are
+  public.
+- The class `AuthUserProvider` follows `UserProvider`, and no class follows `UserCreator`.
+- `ages/codes.sql` is a file of SQL for PostgreSQL, written for the table of the package. A check runs it while the server
+  runs. It makes every code one minute older.
+
+The checks give the settings of the witness `emails`, with the same mail server. They also give `AUTH_KEY` and
+`SERVICE_NAME`, and for some of them `OTPS_PER_IP`. The e-mail of a code holds
+the value of `SERVICE_NAME`, the number `10` in digits, and only one group of 8 digits: the code.
+
+The folder `auth/faults` holds other projects, each with its own `program` and its own `migrations`. Each one is the project
+`auth` with one difference, and must refuse to start. When the compiler of the language refuses one of them, `program` ends
+with this refusal.
+
+| Folder | Difference |
+| --- | --- |
+| `method-written-twice` | `SignInMethods` holds the same line twice |
+| `no-user-provider` | No class follows `UserProvider` |
+| `two-user-providers` | Two classes follow it: `AuthUserProvider` and `OtherUserProvider` |
+| `no-user-creator` | The line is `SignInMethod::emailOtp()->createsAccount()` |

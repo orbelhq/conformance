@@ -94,13 +94,7 @@ func (c backgroundCaller) callAndWait(ctx context.Context, call requestedCall) e
 func (c receivedCall) key() string { return c.headers.Get("Idempotency-Key") }
 
 func (s *calledService) waitForCalls(ctx context.Context, least int) error {
-	return askUntilRight(ctx, func() error {
-		if count := len(s.calls()); count < least {
-			return fmt.Errorf("the service received %d calls, expected %d", count, least)
-		}
-
-		return nil
-	})
+	return askUntilRight(ctx, func() error { return s.receivedAtLeast(least) })
 }
 
 // receivedTwoCallsWithKeys wants two calls, and this number of different values in their Idempotency-Key.

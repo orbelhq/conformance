@@ -181,6 +181,14 @@ func (s *calledService) receivedExactly(expected int) error {
 	return nil
 }
 
+func (s *calledService) receivedAtLeast(least int) error {
+	if count := len(s.calls()); count < least {
+		return fmt.Errorf("the service received %d calls, expected at least %d", count, least)
+	}
+
+	return nil
+}
+
 // startCalledServices also gives the address of each service.
 func startCalledServices(count int) (services []*calledService, hosts []string) {
 	for range count {

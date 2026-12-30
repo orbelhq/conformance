@@ -700,6 +700,15 @@ the service gave none.
 A project that calls other services in its background work. Its folder `migrations` also holds the file that
 `orbel add jobs` writes. The settings name each service in `ALLOWED_PRIVATE_HOSTS`. Every route is public.
 
+Its folder `ages` holds two files of SQL for PostgreSQL, written for the table of the jobs. A check runs them several times
+while the worker runs. They change every job that waits for its next try, and no other one: not one that a worker does, nor
+one that is set aside.
+
+| File of `ages` | What it does |
+| --- | --- |
+| `next-tries.sql` | Makes the next try due now |
+| `first-tries.sql` | Moves the moment of the first try one hour back. Its effects add up |
+
 | Address | What it does |
 | --- | --- |
 | `POST /v1/calls` | Keeps a new `Call`, which records an event, and answers 201 with its `id` |

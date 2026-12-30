@@ -60,6 +60,7 @@ and those named below.
 - Some checks give more settings: `DATABASE_REPLICA_URL`, `DATABASE_CONNECTIONS`, `CACHE_STORE`, `RATE_LIMIT_STORE`,
   `LOCK_STORE`, `IDEMPOTENCY_STORE`, `REDIS_URL`, `MEMCACHED_URL`, `ALLOWED_PRIVATE_HOSTS`, `LOG_HIDDEN_FIELDS` and
   `ALLOWED_ORIGINS`. `program` gives them to the core as they are, and adds none.
+- One check gives `OPENAPI=public`, and reads the documentation at `/openapi.json`.
 - The folder `later` holds the migration `20990101_000000_limit_open_parcels.sql`, which `program` does not read. A check
   moves it to `migrations`. It creates the unique key `sender_already_waits`, computed with `CASE`: a sender has one open
   parcel. The witness has the conflict of this name.
@@ -123,6 +124,16 @@ domain:
 | --- | --- |
 | `XX` | A conflict, `country_closed` |
 | `ZZ` | A thing that is missing, `country_not_found` |
+
+### `GET /v1/deprecated-countries/{countryCode}` and `GET /v1/soon-deprecated-countries/{countryCode}`
+
+Public. They answer as `GET /v1/countries/{countryCode}`. Their routes say that they end, with `deprecated` and the guide
+`https://example.com/countries-guide`. The days are in UTC:
+
+| Address | `since` | `until` |
+| --- | --- | --- |
+| `/v1/deprecated-countries/{countryCode}` | 15 January 2026 | 30 June 2026 |
+| `/v1/soon-deprecated-countries/{countryCode}` | 15 January 2098 | 30 June 2099 |
 
 ### `POST /v1/failures`
 
@@ -397,7 +408,6 @@ Every route below is a `POST` of this action. The checks call it with a session,
 
 `POST /v1/sessions` is public. It receives `userId`, required, opens a session for it without a password, and answers 201
 with the new session of the core, as in the witness `accounts`. Its action is `SignIn`, and its route says
-`limitSignInAttempts('userId')`. `POST /v1/badge-sessions` does the same with the action `SignInWithBadge`, and
 `POST /v1/door-openings` with `SignInWithStaffBadge`: the core reads these names.
 
 ## The witness that has a cache

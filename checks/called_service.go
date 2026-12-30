@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -229,10 +230,11 @@ func (c serviceCall) to(url string) string {
 		body = "none"
 	}
 
-	return fmt.Sprintf(
-		`{"method":%q,"url":%q,"headers":[%s],"body":%q,"hasFallback":%t}`,
-		c.method, url, strings.Join(headers, ","), body, c.hasFallback,
-	)
+	return "{" + strings.Join([]string{
+		field("method", c.method), field("url", url), field("body", body),
+		quoted("headers") + ":[" + strings.Join(headers, ",") + "]",
+		quoted("hasFallback") + ":" + strconv.FormatBool(c.hasFallback),
+	}, ",") + "}"
 }
 
 // callView is what the witness received from a service.

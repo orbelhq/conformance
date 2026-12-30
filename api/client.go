@@ -4,6 +4,7 @@ package api
 import (
 	"context"
 	"crypto/rand"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -37,16 +38,22 @@ func (c Client) Post(ctx context.Context, path, body string) Answer {
 
 // Send asks anything. Without a header of the request, the usual one is sent: JSON, and a new X-Request-Id.
 func (c Client) Send(ctx context.Context, asked Request) Answer {
+	return c.SendWithBody(ctx, asked, strings.NewReader(asked.Body))
+}
+
+// SendWithBody does the same, with a body that is read little by little: a check can hold a part of it.
+func (c Client) SendWithBody(ctx context.Context, asked Request, body io.Reader) Answer {
 	request, err := http.NewRequestWithContext(
 		ctx,
 		asked.Method,
 		"http://"+c.Address+asked.Path,
-		strings.NewReader(asked.Body),
+		body,
 	)
 	if err != nil {
 		return Answer{failure: err}
 	}
 
+	request.ContentLength = int64(len(asked.Body))
 	request.Header.Set("X-Request-Id", rand.Text())
 
 	if asked.Body != "" {
@@ -61,25 +68,27 @@ func (c Client) Send(ctx context.Context, asked Request) Answer {
 }
 
 func receive(request *http.Request) Answer {
-	sent := request.Header.Get("X-Request-Id")
-	name := request.Method + " " + request.URL.Path
+	sent := Answer{RequestID: request.Header.Get("X-Request-Id"), name: request.Method + " " + request.URL.Path}
 
 	response, err := http.DefaultClient.Do(request)
 	if err != nil {
-		return Answer{failure: fmt.Errorf("%s: no answer: %w", name, err)}
+		sent.failure = fmt.Errorf("%s: no answer: %w", sent.name, err)
+
+		return sent
 	}
 
+	return read(response, sent)
+}
+
+// read adds what came back to what is known of the request.
+func read(response *http.Response, sent Answer) Answer {
 	body, err := io.ReadAll(io.LimitReader(response.Body, biggestAnswer))
 	if err != nil {
-		return Answer{failure: fmt.Errorf("%s: the answer is cut: %w", name, err)}
+		err = fmt.Errorf("%s: the answer is cut: %w", sent.name, err)
 	}
 
-	return Answer{
-		Status:    response.StatusCode,
-		Headers:   response.Header,
-		Body:      string(body),
-		RequestID: sent,
-		name:      name,
-		failure:   response.Body.Close(),
-	}
+	sent.Status, sent.Headers, sent.Body = response.StatusCode, response.Header, string(body)
+	sent.failure = errors.Join(err, response.Body.Close())
+
+	return sent
 }

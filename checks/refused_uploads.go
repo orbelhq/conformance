@@ -1,0 +1,87 @@
+package checks
+
+import (
+	"context"
+	"errors"
+	"net/http"
+
+	"github.com/orbelhq/conformance/api"
+)
+
+// defaultFileLimit is the limit of a file whose field says none.
+const defaultFileLimit = 10 * megabyte
+
+func refusedUploads() []Check {
+	return []Check{
+		{Says: "refuses a file whose type the field does not accept",
+			Rules: []string{"B7"}, Step: 10, Run: onDocumentOwner(refusesAnUnacceptedType)},
+		{Says: "refuses a file whose first bytes are not those of its type",
+			Rules: []string{"B7"}, Step: 10, Run: onDocumentOwner(refusesAFalseType)},
+		{Says: "refuses a file above the size of its field",
+			Rules: []string{"B7"}, Step: 10, Run: onDocumentOwner(limitsAFile(documents, newPDF(), megabyte))},
+		{Says: "refuses a file above 10 megabytes when its field says no size",
+			Rules: []string{"B7"}, Step: 10, Run: onDocumentOwner(limitsAFile(archives, newZip(), defaultFileLimit))},
+		{Says: "refuses a form on a route that receives no file",
+			Rules: []string{"B7"}, Step: 10, Run: onDocumentOwner(refusesAFormForNoFile)},
+		{Says: "names the field whose file is missing",
+			Rules: []string{"B7"}, Step: 10, Run: onDocumentOwner(namesAMissingFile)},
+	}
+}
+
+func refusesAnUnacceptedType(ctx context.Context, server documentServer, owner documentOwner) error {
+	return checkEach(map[string]sentFile{
+		"a GIF image": newGIF(),
+		"no type":     newPDF().announcedAs(""),
+	}, server.refusesTypeOf(ctx, owner))
+}
+
+func refusesAFalseType(ctx context.Context, server documentServer, owner documentOwner) error {
+	return checkEach(map[string]sentFile{
+		"a PDF that says PNG":          newPDF().announcedAs(pngType),
+		"a PNG image that says PDF":    newPNG().announcedAs(pdfType),
+		"a page of HTML that says PDF": newFile(pdfType, "<!DOCTYPE html><script>alert(1)</script>"),
+	}, server.refusesTypeOf(ctx, owner))
+}
+
+func (s documentServer) refusesTypeOf(ctx context.Context, owner documentOwner) func(sentFile) error {
+	return func(file sentFile) error {
+		return errors.Join(
+			owner.upload(ctx, documents, file, outcomeDone).
+				RefusesWith(http.StatusUnsupportedMediaType, "unsupported_media_type"),
+			s.erases(ctx, file),
+		)
+	}
+}
+
+// limitsAFile checks both sides of the limit of a field.
+func limitsAFile(
+	address string, file sentFile, limit int,
+) func(context.Context, documentServer, documentOwner) error {
+	return func(ctx context.Context, server documentServer, owner documentOwner) error {
+		largest := file.paddedTo(limit)
+		tooLarge := newFile(file.mediaType, file.content).paddedTo(limit + 1)
+
+		return errors.Join(
+			owner.upload(ctx, address, largest, outcomeDone).Is(http.StatusCreated),
+			server.stores(largest),
+			owner.upload(ctx, address, tooLarge, outcomeDone).
+				RefusesWith(http.StatusRequestEntityTooLarge, "too_large"),
+			server.erases(ctx, tooLarge),
+		)
+	}
+}
+
+func refusesAFormForNoFile(ctx context.Context, _ documentServer, owner documentOwner) error {
+	return owner.upload(ctx, reports, newPDF(), outcomeDone).
+		RefusesWith(http.StatusUnsupportedMediaType, "unsupported_media_type")
+}
+
+func namesAMissingFile(ctx context.Context, _ documentServer, owner documentOwner) error {
+	const form = "--end-of-part\r\nContent-Disposition: form-data; name=\"outcome\"\r\n\r\ndone\r\n--end-of-part--\r\n"
+
+	headers := owner.authorization()
+	headers["Content-Type"] = "multipart/form-data; boundary=end-of-part"
+	request := api.Request{Method: http.MethodPost, Path: documents, Body: form, Headers: headers}
+
+	return owner.client.Send(ctx, request).Blames("file: required")
+}

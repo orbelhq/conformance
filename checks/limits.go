@@ -2,7 +2,6 @@ package checks
 
 import (
 	"context"
-	"fmt"
 	"net/http"
 	"strings"
 
@@ -51,24 +50,18 @@ func letsAnAddressReceiveMore(ctx context.Context, witness Witness) error {
 }
 
 func refusesBeforeReading(ctx context.Context, witness Witness) error {
+	expected := map[string]int{
+		visits:       http.StatusRequestEntityTooLarge,
+		unknownPlace: http.StatusNotFound,
+	}
+
 	return checkEach(map[string]string{
-		"413": visits,
-		"404": unknownPlace,
+		"a body that is too large": visits,
+		"an unknown address":       unknownPlace,
 	}, func(path string) error {
-		status, err := witness.API().SendHeadersOnly(ctx, api.Request{Method: http.MethodPost, Path: path}, 50*megabyte)
-		if err != nil {
-			return err
-		}
+		request := api.Request{Method: http.MethodPost, Path: path}
 
-		expected := map[string]int{
-			visits:       http.StatusRequestEntityTooLarge,
-			unknownPlace: http.StatusNotFound,
-		}[path]
-		if status != expected {
-			return fmt.Errorf("the status is %d, expected %d", status, expected)
-		}
-
-		return nil
+		return witness.API().SendHeadersOnly(ctx, request, 50*megabyte).Is(expected[path])
 	})
 }
 

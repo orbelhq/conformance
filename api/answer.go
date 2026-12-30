@@ -20,6 +20,11 @@ type Answer struct {
 	failure error
 }
 
+// Failed is what a request gives when it could not leave.
+func Failed(why error) Answer {
+	return Answer{failure: why}
+}
+
 // Failure says why no answer came.
 func (a Answer) Failure() error {
 	return a.failure

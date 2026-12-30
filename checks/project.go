@@ -168,6 +168,21 @@ func (p project) databaseContent() (string, error) {
 	return stored, nil
 }
 
+// whileWorkerRuns starts the worker of the project for the time of a check.
+func (p project) whileWorkerRuns(ctx context.Context, run func() error) error {
+	worker, err := p.program.StartWorker(ctx, p.settings)
+	if err != nil {
+		return err
+	}
+
+	err = run()
+	if err != nil {
+		err = fmt.Errorf("%w; the worker said: %s", err, worker.Output.Excerpt())
+	}
+
+	return errors.Join(err, worker.Kill())
+}
+
 func (p project) succeeds(ctx context.Context, command program.Command) error {
 	result, err := p.program.Run(ctx, p.settings, command)
 	if err == nil && result.Code != 0 {

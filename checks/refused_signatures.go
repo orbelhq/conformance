@@ -197,13 +197,6 @@ func withAnotherDigest(partner signingPartner) api.Request {
 // refusesBeforeTheBody sends headers that announce a body, and no body.
 func refusesBeforeTheBody(ctx context.Context, partner signingPartner) error {
 	request := partner.withWrongSecret().newSignature().sign(transferOf(1))
-	// The client writes this one itself.
-	delete(request.Headers, "Content-Type")
 
-	status, err := partner.client.SendHeadersOnly(ctx, request, 1<<19)
-	if err == nil && status != http.StatusUnauthorized {
-		err = fmt.Errorf("the status is %d, expected 401", status)
-	}
-
-	return err
+	return partner.client.SendHeadersOnly(ctx, request, 1<<19).Is(http.StatusUnauthorized)
 }

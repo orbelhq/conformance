@@ -27,7 +27,8 @@ and those named below.
   from any place.
 - The other commands end by themselves: `./program migrate`, `./program backup backups`, `./program restore backups/copy`,
   `./program feature`, `./program feature preview on` and `./program run WriteNote text=hello`. They have the same settings as `serve`.
-- `./program worker` does the background work, until it is stopped. Only the witness `webhooks` needs it for now.
+- `./program worker` does the background work, until it is stopped. Only the witnesses `webhooks` and
+  `files` need it.
 - Some checks give more settings: `DATABASE_REPLICA_URL`, `DATABASE_CONNECTIONS`, `CACHE_STORE`, `RATE_LIMIT_STORE`,
   `LOCK_STORE`, `IDEMPOTENCY_STORE`, `REDIS_URL`, `MEMCACHED_URL`, `ALLOWED_PRIVATE_HOSTS`, `LOG_HIDDEN_FIELDS` and
   `ALLOWED_ORIGINS`. `program` gives them to the core as they are, and adds none.
@@ -48,10 +49,11 @@ and those named below.
   the time when it is closed. This action receives another input, or gives another answer.
 - In `faults/scattered-middlewares`, two domains, `Doors` and `Windows`, each write a global middleware in
   their own file of routes. The refusal names both files.
-- The folders `accounts`, `request-order`, `cache`, `webhooks` and `api-keys` are other witnesses, with their own
+- The folders `accounts`, `request-order`, `cache`, `webhooks`, `api-keys` and `files` are other witnesses, with their own
   `program` and their own `migrations`. They are described at the end.
   The first witness has no users.
-- Several servers run at the same time from the same directory: `program` writes nothing in it.
+- Several servers run at the same time from the same directory: `program` writes nothing in it. Only the
+  witness `files` does, in `data/files`: each of its servers has its own copy of the directory.
 
 ## Its addresses
 
@@ -461,3 +463,39 @@ expect a refusal without them.
 
 The four addresses of `/v1/api-keys` come from the core, because some routes accept a program. The routes of the
 transfers say `accepts(SignedRequests)`, and the two that accept an API key say `accepts(ApiKeys)`.
+
+## The witness that stores files
+
+Its folder is `files`. The core keeps the sessions, and this project keeps its documents, in a domain `Documents`. A
+document is an aggregate with an identifier, its owner and one `FileId`, which its repository saves. Its folder
+`migrations` also holds the files that `orbel add auth` and `orbel add idempotency` write, and those of the tables that
+the core needs for the files. It does not hold those of `orbel add jobs`, and the worker must run without them. The
+checks give `IDEMPOTENCY_STORE=database`.
+
+The checks read the folder `data/files`, where the core keeps the files without any setting. Each file is there once,
+whole and unchanged, under any name that is not the one of the caller. The API itself erases, in a few seconds, the file
+of an action that refuses or fails, and one that another file replaces. The worker erases, when it looks at them, the
+files of `remove-file` and `remove`, and those that a killed server left. A file that is erased is `file_not_found`.
+
+`ages/files.sql` holds SQL written for the tables of the core, that SQLite, PostgreSQL and MySQL all accept. It moves 23
+hours back every moment that the core compares with the 24 hours of a file that no action kept, for all the files. A
+check runs it as a migration, while no
+server runs.
+
+An action that receives `outcome` ends with it, once it has done and saved everything else: `done` changes nothing,
+`refused` is the conflict `document_refused`, `failed` fails in the same way as the action of `POST /v1/failures`, and
+`slow` waits 10 seconds. It is `done` when it is absent.
+
+| Address | What it does |
+| --- | --- |
+| `POST /v1/sessions` | The same as in the witness `request-order` |
+| `POST /v1/documents` | Receives a form with `file`, a PDF or a PNG image of 1 megabyte at most, and `outcome`. Creates a document of the caller with this file. Answers 201 with the `id` of the document, then the `name`, the `type` and the `size` in bytes that the action received with the file. A core may keep only the end of a name that is a path |
+| `POST /v1/archives` | The same with a `file` whose type is `application/zip`. The field says no size |
+| `POST /v1/reports` | Receives a JSON body with `content`, a text, required, and `outcome`. The action makes a `FileContent` named `report.csv`, of the type `text/csv`, with this content, adds it with `Files`, and creates a document with it. Answers as `POST /v1/documents` |
+| `GET /v1/documents/{documentId}/file` | A route of file: gives the `FileId` of a document of the caller. The document of somebody else does not exist: `document_not_found` |
+| `POST /v1/documents/{documentId}/replace-file` | Receives the same form as `POST /v1/documents`, and saves the document with this file instead of its own. Answers 204 |
+| `POST /v1/documents/{documentId}/remove-file` | Receives `outcome`. Calls `remove` of `Files` with the file of the document, and does not save the document. Answers 204 |
+| `POST /v1/documents/{documentId}/remove` | Receives `outcome`. Removes the document with its repository, and calls nothing of `Files`. Answers 204 |
+
+Each address asks for a session, except `POST /v1/sessions`. The document of somebody else is `document_not_found` for
+all of them.

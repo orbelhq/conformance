@@ -9,6 +9,9 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/orbelhq/conformance/api"
+	"github.com/orbelhq/conformance/program"
 )
 
 func listeners() []Check {
@@ -21,6 +24,8 @@ func listeners() []Check {
 			Says:  "keeps the order of the events of each thing, and does each of them once, with two workers",
 			Rules: []string{"F6", "F8", "V4"}, Step: 8,
 		}, keepsTheOrderWithTwoWorkers),
+		[]Check{{Says: "leaves the background work to the worker, unless `serve --with-worker` asks for both",
+			Rules: []string{"F21"}, Step: 8, Run: onWitnessInJobs(onSQLiteProject(worksOnlyWhenAsked))}},
 	)
 }
 
@@ -105,4 +110,30 @@ func (s noteServer) waitUntilAllPrintedAndCounted(ctx context.Context, placed, t
 	}
 
 	return err
+}
+
+// worksOnlyWhenAsked starts the same project twice: first the API alone, then with the background work.
+func worksOnlyWhenAsked(ctx context.Context, own project) error {
+	order := ""
+
+	err := onNoteProject(func(ctx context.Context, server noteServer) error {
+		var err error
+
+		order, err = server.placeOrder(ctx, "first")
+
+		time.Sleep(quietTime)
+
+		return errors.Join(err, server.hasPrinted(ctx, order, ""))
+	})(ctx, own)
+	if err != nil {
+		return err
+	}
+
+	withWorker := onServerStartedWith(
+		program.Program.ServeWithWorker, own.settings, func(ctx context.Context, both *program.Server) error {
+			return noteServer{own, api.Client{Address: both.Address}}.waitUntilPrinted(ctx, order, "first")
+		},
+	)
+
+	return withWorker(ctx, Witness{Program: own.program})
 }

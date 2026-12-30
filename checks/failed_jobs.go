@@ -94,8 +94,8 @@ func setsARefusalAside(ctx context.Context, server noteServer) error {
 	})
 }
 
-func (s noteServer) showsJobsOf(ctx context.Context, action string) error {
-	result, err := s.program.Run(ctx, s.settings, program.ShowJobs)
+func (p project) showsJobsOf(ctx context.Context, action string) error {
+	result, err := p.program.Run(ctx, p.settings, program.ShowJobs)
 	if err == nil && (result.Code != 0 || !strings.Contains(result.Text, action)) {
 		err = fmt.Errorf("`jobs` does not show %s, code %d: %.800s", action, result.Code, result.Text)
 	}

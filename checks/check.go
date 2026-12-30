@@ -69,7 +69,7 @@ func All() []Check {
 		metricPorts(), metricsAtStart(), processMetrics(), requestMetrics(),
 		jobMetrics(), connectionMetrics(), logMetrics(),
 		failureReports(), traces(), tracedCalls(), observationServices(), steadyMemory(),
-		callsToServices(), callLimits(), pausedCalls(), backgroundCalls(), jobTries(),
+		callsToServices(), callLimits(), retryWaits(), pausedCalls(), backgroundCalls(), jobTries(),
 		notifications(), messageCompanies(), messageChannels(), deprecations(), projectExtensions(), recordedEvents(),
 		emails(), emailPrivacy(), packages(), approvals(),
 		emailCodes(), codeRequests(), codeSecrets(), authStarts(), passwordResets(), emailChanges(), recentSignIns(),

@@ -694,9 +694,18 @@ Where the language lets nobody write a call, such as one with two bodies, the ac
 `POST /v1/failures`, and calls nothing.
 
 `GET /v1/deliveries` receives `url` in its query, asks this address with `GET`, and reads the answer with a type of the
-project that has `trackingNumber`, a text, `grams`, a whole number, and `note`, a text that can be absent. The project
-gives no other name to these fields, and catches nothing. The answer has these three fields, and `note` is `null` when
-the service gave none.
+project that has these fields. The project gives no other name to them, and catches nothing. The answer has the first five
+fields, and `labelCount`, how many `labels` there are. `price` is a text without a useless zero: `"0.1"` for `0.10`. When the
+service gives `null` in a field that is not required, the core puts the default: the project does nothing for it.
+
+| Field | Type | Required |
+| --- | --- | --- |
+| `trackingNumber` | Text | Yes |
+| `grams` | Whole number | Yes |
+| `note` | Text | No, `null` by default |
+| `price` | `Number` of the core | No, `null` by default |
+| `currency` | Text | No, `EUR` by default |
+| `labels` | List of `{ "text": "…" }` | No, empty by default. `text` is required |
 
 ## The witness `background-calls`
 

@@ -12,6 +12,10 @@ import (
 
 const (
 	checkpointUser = "ada"
+	// badgeSessions has the action `SignInWithBadge`.
+	badgeSessions = "/v1/badge-sessions"
+	// doorOpenings has the action `SignInWithStaffBadge`: its address says nothing of the method.
+	doorOpenings = "/v1/door-openings"
 
 	// outerHeader is added by the first global middleware.
 	outerHeader = "X-OuterMiddleware"
@@ -31,11 +35,9 @@ func onCheckpointServer(
 	return onWitnessIn("request-order", onNewSQLiteServer(
 		settings,
 		func(ctx context.Context, process *program.Server) error {
-			client := api.Client{Address: process.Address}
+			server := checkpointServer{process, user{client: api.Client{Address: process.Address}}}
 
-			signedIn, err := user{client: client}.withTokenOf(
-				client.Post(ctx, sessions, "{"+field("userId", checkpointUser)+"}"),
-			)
+			signedIn, err := server.user.withTokenOf(server.signIn(ctx, sessions))
 			if err != nil {
 				return err
 			}
@@ -43,6 +45,11 @@ func onCheckpointServer(
 			return run(ctx, checkpointServer{process, signedIn})
 		},
 	))
+}
+
+// signIn opens a session at this address, which asks for no password.
+func (s checkpointServer) signIn(ctx context.Context, address string) api.Answer {
+	return s.user.client.Post(ctx, address, "{"+field("userId", checkpointUser)+"}")
 }
 
 func (s checkpointServer) post(ctx context.Context, address, body string) api.Answer {

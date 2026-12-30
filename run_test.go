@@ -134,3 +134,35 @@ func TestChoosesByStepRuleAndContainer(t *testing.T) {
 		}
 	}
 }
+
+func TestNamesWhatAShortRunLeavesOut(t *testing.T) {
+	t.Parallel()
+
+	all := func() []checks.Check {
+		return []checks.Check{
+			{Says: "answers", Step: 3, Rules: []string{"H6"}, Limit: 10 * time.Minute},
+			{Says: "keeps its memory", Step: 9, Rules: []string{"M10"}, Limit: 11 * time.Minute},
+		}
+	}
+
+	for _, asked := range []struct {
+		choice   selection
+		done     int
+		expected string
+	}{
+		{selection{step: 9, isShort: true}, 1, "NOT RUN M10            The core keeps its memory.\n"},
+		{selection{step: 9}, 2, ""},
+		{selection{step: 3, isShort: true}, 1, ""},
+		{selection{step: 9, rule: "M10"}, 1, ""},
+	} {
+		var out strings.Builder
+
+		if err := nameLeftOut(&out, asked.choice.leftOut(all())); err != nil {
+			t.Fatal(err)
+		}
+
+		if done := len(asked.choice.apply(all())); done != asked.done || out.String() != asked.expected {
+			t.Errorf("%+v does %d checks and says %q", asked.choice, done, out.String())
+		}
+	}
+}

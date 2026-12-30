@@ -58,14 +58,13 @@ func report(out io.Writer, results []result) error {
 	failed := 0
 
 	for _, one := range results {
-		mark := "ok    "
+		mark := "ok"
 		if one.err != nil {
 			mark = "FAILED"
 			failed++
 		}
 
-		rules := strings.Join(one.check.Rules, " ")
-		if _, err := fmt.Fprintf(out, "%s  %-14s The core %s.\n", mark, rules, one.check.Says); err != nil {
+		if err := writeLine(out, mark, one.check); err != nil {
 			return err
 		}
 
@@ -83,6 +82,23 @@ func report(out io.Writer, results []result) error {
 	}
 
 	_, err := fmt.Fprintf(out, "\nconformance: OK, %d checks\n", len(results))
+
+	return err
+}
+
+// nameLeftOut says which checks a short run does not do: nobody must believe that they passed.
+func nameLeftOut(out io.Writer, leftOut []checks.Check) error {
+	for _, check := range leftOut {
+		if err := writeLine(out, "NOT RUN", check); err != nil {
+			return err
+		}
+	}
+
+	return nil
+}
+
+func writeLine(out io.Writer, mark string, check checks.Check) error {
+	_, err := fmt.Fprintf(out, "%-7s %-14s The core %s.\n", mark, strings.Join(check.Rules, " "), check.Says)
 
 	return err
 }

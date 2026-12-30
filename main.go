@@ -3,6 +3,7 @@ package main
 
 import (
 	"context"
+	"errors"
 	"flag"
 	"fmt"
 	"os"
@@ -10,6 +11,7 @@ import (
 	"path/filepath"
 	"slices"
 	"syscall"
+	"time"
 
 	"github.com/orbelhq/conformance/checks"
 	"github.com/orbelhq/conformance/program"
@@ -22,7 +24,14 @@ type selection struct {
 	step         int
 	rule         string
 	hasContainer bool
+	// isShort leaves out the checks that `isLong` names.
+	isShort bool
 }
+
+// shortLimit is how long a check of a short run may last.
+const shortLimit = 10 * time.Minute
+
+func isLong(check checks.Check) bool { return check.Limit > shortLimit }
 
 func main() {
 	step := flag.Int("step", lastStep, "do the checks up to this step of the construction")
@@ -34,10 +43,12 @@ func main() {
 		"the core builds its classes in plain code, as in Go, Rust and Node.js",
 	)
 
+	short := flag.Bool("short", false, "leave out the checks that take more than 10 minutes, and name them")
+
 	flag.Usage = func() {
 		_, err := fmt.Fprintln(
 			flag.CommandLine.Output(),
-			"Usage: conformance [-step 3] [-rule H6] [-database postgresql://…] [-no-container] <directory of the witness>",
+			"Usage: conformance [options] <directory of the witness>",
 		)
 		if err == nil {
 			flag.PrintDefaults()
@@ -47,7 +58,7 @@ func main() {
 	flag.Parse()
 
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
-	chosen := selection{*step, *rule, !*noContainer}.apply(checks.All())
+	chosen := selection{*step, *rule, !*noContainer, *short}
 
 	witness, err := program.New(flag.Arg(0), *database)
 	if err == nil {
@@ -62,7 +73,7 @@ func main() {
 	}
 }
 
-func runChecks(ctx context.Context, witness program.Program, chosen []checks.Check) error {
+func runChecks(ctx context.Context, witness program.Program, chosen selection) error {
 	path, err := filepath.Abs(witness.Directory)
 	if err != nil {
 		return err
@@ -70,17 +81,26 @@ func runChecks(ctx context.Context, witness program.Program, chosen []checks.Che
 
 	witness.Directory = path
 
-	results, err := run(ctx, witness, chosen)
+	results, err := run(ctx, witness, chosen.apply(checks.All()))
 	if err != nil {
 		return err
 	}
 
-	return report(os.Stdout, results)
+	return errors.Join(nameLeftOut(os.Stdout, chosen.leftOut(checks.All())), report(os.Stdout, results))
 }
 
 func (c selection) apply(all []checks.Check) []checks.Check {
+	return slices.DeleteFunc(all, func(check checks.Check) bool { return !c.asksFor(check) || c.isShort && isLong(check) })
+}
+
+// leftOut gives the checks that only a short run does not do.
+func (c selection) leftOut(all []checks.Check) []checks.Check {
 	return slices.DeleteFunc(all, func(check checks.Check) bool {
-		return check.Step > c.step || (check.OfContainer && !c.hasContainer) ||
-			(c.rule != "" && !slices.Contains(check.Rules, c.rule))
+		return !c.asksFor(check) || !c.isShort || !isLong(check)
 	})
+}
+
+func (c selection) asksFor(check checks.Check) bool {
+	return check.Step <= c.step && (c.hasContainer || !check.OfContainer) &&
+		(c.rule == "" || slices.Contains(check.Rules, c.rule))
 }

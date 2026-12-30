@@ -626,16 +626,18 @@ before the wait.
 
 One check hides the table `background_jobs` of the core for a moment, under another name, while `serve` runs.
 
-Three folders each hold another version of this witness, with its own `program` and its own copy of the same `migrations`, not a
-link: a check adds a file to one of them. When a domain is missing, its tables stay. The checks run this witness and one of
-these versions on the same database. When `migrate` refuses because of a job, its message contains the name of the action, such
-as `PrintNote`.
+Five folders each hold another version of this witness, with its own `program` and its own copy of the same `migrations`,
+not a link: a check adds a file to one of them. When a domain is missing, its tables stay. The checks run this witness and
+one of the first three versions on the same database. Each of the two others works when it is copied alone. When `migrate`
+refuses because of a job, its message contains the name of the action, such as `PrintNote`.
 
 | Folder | What changes |
 | --- | --- |
 | `jobs/without-statistics` | It has no domain `Statistics` |
 | `jobs/without-printing` | It has no domain `Printing` |
 | `jobs/with-note-language` | The event `OrderNoteAdded` also has `language`, a text, and `PrintNote` receives it, required, and does nothing with it. The orders give it the text `en` |
+| `jobs/in-any-order` | `PrintNote` does not wait for the previous events: `anyOrder()` |
+| `jobs/delayed-printing` | `PrintNote` comes 2 seconds after each event: `after('2 seconds')` |
 
 ## The witness that acts at fixed times
 

@@ -45,7 +45,13 @@ type printedPage struct {
 }
 
 func onNoteWitness(run func(context.Context, noteServer) error) func(context.Context, Witness) error {
-	return onWitnessInJobs(onSQLiteProject(onNoteProject(run)))
+	return onNoteWitnessIn("jobs", run)
+}
+
+func onNoteWitnessIn(
+	folder string, run func(context.Context, noteServer) error,
+) func(context.Context, Witness) error {
+	return onWitnessIn(folder, onSQLiteProject(onNoteProject(run)))
 }
 
 func onEachDatabaseWithNotes(check Check, run func(context.Context, noteServer) error) []Check {

@@ -64,7 +64,7 @@ func All() []Check {
 		signedRequests(), refusedSignatures(), signatureReplays(), signingKeys(),
 		uploads(), refusedUploads(), simultaneousUploads(), downloads(), publicFiles(), erasedFiles(), lostFiles(),
 		filesOnS3(), s3Outages(), fileStoreSettings(), backupsOnS3(), backupAges(), dailyBackups(),
-		listeners(), failedJobs(), interruptedJobs(), sharedPlaces(), workerHealth(), listenerChanges(),
+		listeners(), failedJobs(), unorderedJobs(), interruptedJobs(), sharedPlaces(), workerHealth(), listenerChanges(),
 		scheduledTasks(), scheduledTimes(),
 		metricPorts(), metricsAtStart(), processMetrics(), requestMetrics(),
 		jobMetrics(), connectionMetrics(), logMetrics(),

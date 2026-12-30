@@ -95,19 +95,16 @@ func asksForARecentProofBeforeAPIN(ctx context.Context, own project, database *d
 		}
 
 		openedByPIN, err := member.withTokenOf(server.signInWithPIN(ctx, device))
-		isTooOld := func(answer api.Answer) error {
-			return answer.RefusesWith(http.StatusForbidden, "recent_login_required")
-		}
 
 		return errors.Join(
 			err,
-			isTooOld(openedByPIN.choosePIN(ctx, memberPIN)),
-			isTooOld(openedByPIN.chooseReplacementPassword(ctx)),
-			isTooOld(openedByPIN.askForNewEmail(ctx, thirdEmail)),
+			needsARecentSignIn(openedByPIN.choosePIN(ctx, memberPIN)),
+			needsARecentSignIn(openedByPIN.chooseReplacementPassword(ctx)),
+			needsARecentSignIn(openedByPIN.askForNewEmail(ctx, thirdEmail)),
 			server.age(ctx, database, sessionStarts, 9),
 			member.choosePIN(ctx, memberPIN).Is(http.StatusCreated),
 			server.age(ctx, database, sessionStarts, 1),
-			isTooOld(member.choosePIN(ctx, memberPIN)),
+			needsARecentSignIn(member.choosePIN(ctx, memberPIN)),
 			user{client: server.client, token: "not-a-token"}.choosePIN(ctx, memberPIN).
 				RefusesWith(http.StatusUnauthorized, "unauthenticated"),
 		)

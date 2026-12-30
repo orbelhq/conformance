@@ -32,9 +32,16 @@ func codeSecrets() []Check {
 
 func storesNoCode(ctx context.Context, server authServer) error {
 	code, err := server.receiveCode(ctx, otps)
-	stored, storedErr := server.databaseContent()
+	if err != nil {
+		return err
+	}
 
-	if err = errors.Join(err, storedErr); err != nil {
+	return server.doesNotStore(code)
+}
+
+func (s authServer) doesNotStore(code receivedCode) error {
+	stored, err := s.databaseContent()
+	if err != nil {
 		return err
 	}
 
@@ -50,14 +57,10 @@ func storesNoCode(ctx context.Context, server authServer) error {
 func recordsNoEmailAndNoCode(ctx context.Context, own project, database *databases.Database) error {
 	return withAuthServer(nil, func(ctx context.Context, server authServer) error {
 		err := server.askForCode(ctx, otps, memberEmail).Is(http.StatusAccepted)
-		jobs, readErr := database.Run(ctx, "SELECT CAST(background_jobs AS text) FROM background_jobs")
+		jobs, readErr := jobsIn(ctx, database)
 
 		if err = errors.Join(err, readErr); err != nil {
 			return err
-		}
-
-		if strings.TrimSpace(jobs) == "" {
-			return errors.New("the table of the jobs is empty: no e-mail can leave")
 		}
 
 		return server.whileWorkerRuns(ctx, func() error {
@@ -74,6 +77,16 @@ func recordsNoEmailAndNoCode(ctx context.Context, own project, database *databas
 			return err
 		})
 	})(ctx, own)
+}
+
+// jobsIn gives the table of the jobs, which must hold one: without it, no message can leave.
+func jobsIn(ctx context.Context, database *databases.Database) (string, error) {
+	jobs, err := database.Run(ctx, "SELECT CAST(background_jobs AS text) FROM background_jobs")
+	if err == nil && strings.TrimSpace(jobs) == "" {
+		err = errors.New("the table of the jobs is empty: no message can leave")
+	}
+
+	return jobs, err
 }
 
 func sendsTheSameCodeAgain(ctx context.Context, server authServer) error {
@@ -118,13 +131,17 @@ func namesTheServiceAndTheDuration(ctx context.Context, server authServer) error
 		}
 
 		message, err := tries[received].Read()
-		saysTheMinutes := regexp.MustCompile(`\b10\b`).MatchString(message.Text)
-		if err == nil && (!saysTheMinutes || !strings.Contains(message.Text, nameOfService)) {
-			err = fmt.Errorf("the e-mail does not say %s and 10 minutes: %q", nameOfService, message.Text)
-		}
 
-		return err
+		return errors.Join(err, saysTheServiceAndTheDuration(message.Text))
 	})
+}
+
+func saysTheServiceAndTheDuration(text string) error {
+	if !strings.Contains(text, nameOfService) || !regexp.MustCompile(`\b10\b`).MatchString(text) {
+		return fmt.Errorf("the message does not say %s and 10 minutes: %q", nameOfService, text)
+	}
+
+	return nil
 }
 
 // hidesTheCodes also makes the core write what it does when an e-mail is refused, and when a code is.

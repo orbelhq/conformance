@@ -953,9 +953,17 @@ third line, `SignInMethod::mfa()->exceptAfter(SignInWithPin::class)`, and with w
 - `ages` holds two more files for PostgreSQL. `waiting-sign-ins.sql` makes every sign in that waits one minute older, and
   `enrollment-codes.sql` makes every code of the team one hour older.
 
-The folder `auth/faults` holds other projects, each with its own `program` and its own `migrations`. Each one is the project
-`auth` with one difference, and must refuse to start. When the compiler of the language refuses one of them, `program` ends
-with this refusal.
+The folder `auth/sms` holds a fourth project, which works when it is copied alone too: it has its own `program`,
+`migrations` and `ages`. It is the project `auth` with a second line in `SignInMethods`,
+`SignInMethod::smsOtp('CI', 'CA', 'FR')->perDay(12)`. Its file `Channels` holds one line, `Channel::sms(AlphaSms::class)`,
+with this class of the witness `notifications` and its setting `ALPHA_SMS_URL`. `ALLOWED_PRIVATE_HOSTS` then names this
+company and the mail server. The package gives the addresses `POST /v1/phone/change` and
+`POST /v1/phone/confirm`. The SMS of a code holds what its e-mail holds. The SMS that tells the old phone about a change
+holds no group of 8 digits.
+
+The folder `auth/faults` holds other projects, each with its own `program` and its own `migrations`. Each one is the
+project `auth`, or `auth/sms` for the last three, with one difference, and must refuse to start. When the compiler of
+the language refuses one of them, `program` ends with this refusal.
 
 | Folder | Difference |
 | --- | --- |
@@ -964,3 +972,6 @@ with this refusal.
 | `two-user-providers` | Two classes follow it: `AuthUserProvider` and `OtherUserProvider` |
 | `mfa-exemption-without-route` | A second line, `SignInMethod::mfa()->exceptAfter(SignInWithPin::class)`, and no `SignInMethod::pin()` |
 | `no-user-creator` | The line is `SignInMethod::emailOtp()->createsAccount()` |
+| `sms-to-nowhere` | The second line is `SignInMethod::smsOtp()`. The refusal speaks of the countries |
+| `sms-to-unknown-country` | The second line is `SignInMethod::smsOtp('CI', 'XX')` |
+| `sms-without-company` | There is no file `Channels`: nothing says who carries the SMS |

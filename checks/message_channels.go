@@ -39,8 +39,6 @@ func startWithCompanies(more program.Settings) program.Settings {
 	return settings
 }
 
-// refusesWithoutACompany wants one sentence with the file `Channels` and the call `sms(`. Each language has its own
-// capital letters for them.
 func refusesWithoutACompany(ctx context.Context, witness Witness) error {
 	refusal := startRefusal{settings: startWithCompanies(nil)}
 
@@ -49,14 +47,25 @@ func refusesWithoutACompany(ctx context.Context, witness Witness) error {
 		return err
 	}
 
+	return saysWhereToWriteTheCompany(output)
+}
+
+// saysWhereToWriteTheCompany wants one sentence with the file `Channels` and the call `sms(`. Each language has its own
+// capital letters for them.
+func saysWhereToWriteTheCompany(output string) error {
+	return holdsSentenceWith(output, "channels", "sms(")
+}
+
+// holdsSentenceWith looks for one sentence with all these words, in small or capital letters.
+func holdsSentenceWith(output string, words ...string) error {
 	for line := range strings.Lines(output) {
 		sentence := strings.ToLower(sentenceOf(line))
-		if strings.Contains(sentence, "channels") && strings.Contains(sentence, "sms(") {
+		if !slices.ContainsFunc(words, func(word string) bool { return !strings.Contains(sentence, word) }) {
 			return nil
 		}
 	}
 
-	return fmt.Errorf("no sentence gives the file and the line to write: %.800s", output)
+	return fmt.Errorf("no sentence holds the words %q: %.800s", words, output)
 }
 
 // sentenceOf leaves out the stack trace of a line of the logs. Another line is a sentence already.

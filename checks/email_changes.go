@@ -43,15 +43,15 @@ func (u user) askForNewEmail(ctx context.Context, email string) api.Answer {
 	return u.send(ctx, http.MethodPost, emailChange, objectOf(field("email", email)))
 }
 
-func (u user) confirmEmail(ctx context.Context, code emailedCode) api.Answer {
+func (u user) confirmEmail(ctx context.Context, code receivedCode) api.Answer {
 	return u.send(ctx, http.MethodPost, emailConfirmation, code.body())
 }
 
 // receiveNewEmailCode gives `memberEmail` in a session, and the code that `newEmail` received.
-func (s authServer) receiveNewEmailCode(ctx context.Context) (user, emailedCode, error) {
+func (s authServer) receiveNewEmailCode(ctx context.Context) (user, receivedCode, error) {
 	member, err := s.member().openSession(ctx)
 	if err != nil {
-		return member, emailedCode{}, err
+		return member, receivedCode{}, err
 	}
 
 	code, err := s.receiveCodeAt(ctx, newEmail, func() api.Answer { return member.askForNewEmail(ctx, newEmail) })

@@ -12,8 +12,8 @@ import (
 )
 
 const (
-	codesPerEmailAndAddress = 10
-	codesPerEmail           = 50
+	codesPerContactAndAddress = 10
+	codesPerEmail             = 50
 
 	invitedEmail = "invited@example.com"
 )
@@ -87,7 +87,7 @@ func sendsNothingToAStranger(ctx context.Context, server authServer) error {
 			return answer.Wrong("the id does not look like %q, or the end is absent", known.requestID)
 		}
 
-		stranger := emailedCode{requestID: request.ID, digits: known.digits}
+		stranger := receivedCode{requestID: request.ID, digits: known.digits}
 		if path == forgotPasswords {
 			return refusesAlike(
 				server.resetPassword(ctx, stranger),
@@ -150,7 +150,7 @@ func limitsTheCodesOfAnEmailAndAddress(ctx context.Context, server authServer) e
 // limitsTheCodesOf counts the codes of the two uses together.
 func (s authServer) limitsTheCodesOf(ctx context.Context, email, address string) error {
 	var failures []error
-	for range codesPerEmailAndAddress / 2 {
+	for range codesPerContactAndAddress / 2 {
 		failures = append(
 			failures,
 			s.askForCodeFrom(ctx, address, otps, email).Is(http.StatusAccepted),
@@ -171,7 +171,7 @@ func limitsTheCodesOfAnEmail(ctx context.Context, server authServer) error {
 	var failures []error
 
 	for number := range codesPerEmail {
-		address := fmt.Sprintf("203.0.113.%d", 1+number/codesPerEmailAndAddress)
+		address := fmt.Sprintf("203.0.113.%d", 1+number/codesPerContactAndAddress)
 		failures = append(failures, server.askForCodeFrom(ctx, address, otps, memberEmail).Is(http.StatusAccepted))
 	}
 

@@ -2,6 +2,7 @@ package checks
 
 import (
 	"context"
+	"maps"
 	"net/http"
 	"strconv"
 	"strings"
@@ -31,6 +32,20 @@ func onCallingServer(
 
 func privateHosts(hosts ...string) program.Settings {
 	return program.Settings{"ALLOWED_PRIVATE_HOSTS": strings.Join(hosts, ",")}
+}
+
+// withPrivateHost adds a host to those that these settings already allow.
+func withPrivateHost(settings program.Settings, host string) program.Settings {
+	const name = "ALLOWED_PRIVATE_HOSTS"
+
+	added := program.Settings{name: host}
+	maps.Copy(added, settings)
+
+	if settings[name] != "" {
+		added[name] = settings[name] + "," + host
+	}
+
+	return added
 }
 
 func onCallingServerWith(

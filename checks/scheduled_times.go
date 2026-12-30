@@ -14,8 +14,8 @@ func scheduledTimes() []Check {
 		{Says: "does only the last time that a task missed while no worker ran, once",
 			Rules: []string{"F15", "F17"}, Step: 8, Limit: scheduleCheckLimit,
 			Run: onScheduleWitness(catchesUpTheLastMissedTime)},
-		{Says: "reads the hours of a task in the time zone of its schedule",
-			Rules: []string{"F16", "F17"}, Step: 8, Limit: scheduleCheckLimit, Run: onScheduleWitness(readsHoursInTheTimeZone)},
+		{Says: "gives an action its planned time, which follows the time zone of the schedule",
+			Rules: []string{"F17"}, Step: 8, Limit: scheduleCheckLimit, Run: onScheduleWitness(readsHoursInTheTimeZone)},
 	}
 }
 

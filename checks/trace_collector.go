@@ -29,11 +29,12 @@ func startTraceCollector() *traceCollector {
 
 // settings also declares the other private services that the check needs.
 func (c *traceCollector) settings(services ...string) program.Settings {
-	settings := program.Settings{"OTEL_EXPORTER_OTLP_ENDPOINT": c.server.URL, "TRUSTED_PROXIES": "127.0.0.1"}
-
-	settings["ALLOWED_PRIVATE_HOSTS"] = c.server.Listener.Addr().String()
+	settings := program.Settings{
+		"OTEL_EXPORTER_OTLP_ENDPOINT": c.server.URL, "TRUSTED_PROXIES": "127.0.0.1",
+		"ALLOWED_PRIVATE_HOSTS": c.server.Listener.Addr().String(),
+	}
 	for _, service := range services {
-		settings["ALLOWED_PRIVATE_HOSTS"] += "," + service
+		settings = withPrivateHost(settings, service)
 	}
 
 	return settings

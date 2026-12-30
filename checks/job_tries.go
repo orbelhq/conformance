@@ -21,9 +21,9 @@ const (
 func jobTries() []Check {
 	return []Check{
 		{Says: "sets a job aside after 15 new tries, until a person asks to try it again",
-			Rules: []string{"F9", "F11"}, Step: 10, Run: onFailingCall(setsAsideAfterTheLastTry)},
+			Rules: []string{"F9", "F11"}, Step: 10, Run: onFailingCall(nil, setsAsideAfterTheLastTry)},
 		{Says: "sets a job aside a day and a half after its first try, and not before",
-			Rules: []string{"F9", "F11"}, Step: 10, Run: onFailingCall(setsAnOldJobAside)},
+			Rules: []string{"F9", "F11"}, Step: 10, Run: onFailingCall(nil, setsAnOldJobAside)},
 	}
 }
 
@@ -35,12 +35,14 @@ type failingCall struct {
 	database *databases.Database
 }
 
-func onFailingCall(run func(context.Context, failingCall) error) func(context.Context, Witness) error {
+func onFailingCall(
+	more program.Settings, run func(context.Context, failingCall) error,
+) func(context.Context, Witness) error {
 	return func(ctx context.Context, witness Witness) error {
 		service := startCalledService().willAnswerStatuses(http.StatusConflict)
 		defer service.Close()
 
-		settings := privateHosts(service.Listener.Addr().String())
+		settings := withPrivateHost(more, service.Listener.Addr().String())
 
 		return onWitnessIn("background-calls", onPostgreSQLProject(
 			func(ctx context.Context, own project, database *databases.Database) error {

@@ -76,7 +76,7 @@ func (s authServer) createUserWithEmailedPassword(ctx context.Context, email str
 }
 
 // receiveCodeOfSignIn asks for the code that signs in the user with this email.
-func (s authServer) receiveCodeOfSignIn(ctx context.Context, email string) (emailedCode, error) {
+func (s authServer) receiveCodeOfSignIn(ctx context.Context, email string) (receivedCode, error) {
 	return s.receiveCodeAt(ctx, email, func() api.Answer { return s.askForCode(ctx, otps, email) })
 }
 

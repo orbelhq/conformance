@@ -3,10 +3,8 @@ package checks
 import (
 	"context"
 	"errors"
-	"fmt"
 	"maps"
 	"net/http"
-	"regexp"
 	"slices"
 	"time"
 
@@ -39,6 +37,7 @@ func authPackage() []Check {
 		authStarts(), emailCodes(), codeRequests(), codeSecrets(), passwordResets(), emailChanges(), recentSignIns(),
 		authIdempotencyKeys(), devicePINs(), pinChanges(), secondProofs(), appSecrets(),
 		waitingSignIns(), firstApps(), mailboxProofs(), mfaChanges(),
+		smsStarts(), smsRequests(), smsCodes(), phoneChanges(), takenPhones(), smsSecrets(),
 	)
 }
 
@@ -91,9 +90,11 @@ func authSettings() program.Settings {
 	return program.Settings{"AUTH_KEY": authKey, "SERVICE_NAME": nameOfService}
 }
 
-// whileCodesLeave runs the worker, which sends the e-mails.
-func whileCodesLeave(run func(context.Context, authServer) error) func(context.Context, authServer) error {
-	return func(ctx context.Context, server authServer) error {
+// whileCodesLeave runs the worker, which sends the e-mails and the SMS.
+func whileCodesLeave[Server interface {
+	whileWorkerRuns(ctx context.Context, run func() error) error
+}](run func(context.Context, Server) error) func(context.Context, Server) error {
+	return func(ctx context.Context, server Server) error {
 		return server.whileWorkerRuns(ctx, func() error { return run(ctx, server) })
 	}
 }
@@ -108,81 +109,12 @@ func (s authServer) createIdentifiedUser(ctx context.Context, fields ...string) 
 	return textOf(s.client.Post(ctx, users, objectOf(fields...)), http.StatusCreated, "id")
 }
 
-// codeRequest is the answer to a person who asks for a code.
-type codeRequest struct {
-	ID        string    `json:"id"`
-	ExpiresAt time.Time `json:"expiresAt"`
-}
-
-// emailedCode is a code, with the identifier of the request that sent it.
-type emailedCode struct{ requestID, digits string }
-
-func (s authServer) askForCode(ctx context.Context, path, email string) api.Answer {
-	return s.client.Post(ctx, path, objectOf(field("email", email)))
-}
-
-// receiveCode asks for a code for `memberEmail`, and reads it.
-func (s authServer) receiveCode(ctx context.Context, path string) (emailedCode, error) {
-	return s.receiveCodeAt(ctx, memberEmail, func() api.Answer { return s.askForCode(ctx, path, memberEmail) })
-}
-
-// receiveCodeAt reads the code in the e-mail that arrives next at this address.
-func (s authServer) receiveCodeAt(ctx context.Context, email string, ask func() api.Answer) (emailedCode, error) {
-	received := len(s.triesFor(email))
-
-	var request codeRequest
-	if err := ask().Read(http.StatusAccepted, &request); err != nil {
-		return emailedCode{}, err
-	}
-
-	tries, err := s.waitForTries(ctx, received+1, email)
-	if err != nil {
-		return emailedCode{}, err
-	}
-
-	digits, err := codeIn(tries[received])
-
-	return emailedCode{request.ID, digits}, err
-}
-
-// codeIn gives the only group of 8 digits of an e-mail.
-func codeIn(sent smtp.Try) (string, error) {
-	found, err := codesIn(sent)
-	if err != nil {
-		return "", err
-	}
-
-	if len(found) != 1 {
-		return "", fmt.Errorf("the e-mail holds the codes %q, expected only one", found)
-	}
-
-	return found[0], nil
-}
-
-func codesIn(sent smtp.Try) ([]string, error) {
-	message, err := sent.Read()
-
-	return regexp.MustCompile(`\b\d{8}\b`).FindAllString(message.Text, -1), err
-}
-
-// wrong gives another code of the same request.
-func (c emailedCode) wrong() emailedCode {
-	last := len(c.digits) - 1
-	c.digits = c.digits[:last] + string('0'+(c.digits[last]-'0'+1)%10)
-
-	return c
-}
-
-func (c emailedCode) body(more ...string) string {
-	return objectOf(append([]string{field("id", c.requestID), field("code", c.digits)}, more...)...)
-}
-
-func (s authServer) signInWith(ctx context.Context, code emailedCode) api.Answer {
+func (s authServer) signInWith(ctx context.Context, code receivedCode) api.Answer {
 	return s.client.Post(ctx, otpSessions, code.body())
 }
 
 // resetPassword chooses `replacementPassword`.
-func (s authServer) resetPassword(ctx context.Context, code emailedCode) api.Answer {
+func (s authServer) resetPassword(ctx context.Context, code receivedCode) api.Answer {
 	return s.client.Post(ctx, resetPasswords, code.body(field("newPassword", replacementPassword)))
 }
 

@@ -81,6 +81,7 @@ func (p project) withMailServer(
 
 	settings := emailSettings("smtps", mail.Address())
 	settings["SSL_CERT_FILE"] = authority
+	settings[privateHostsSetting] = withPrivateHost(p.settings, mail.Address())[privateHostsSetting]
 
 	err = p.withServer(ctx, settings, func(ctx context.Context, server projectServer) error {
 		return run(ctx, serverWithMail{server, mail})

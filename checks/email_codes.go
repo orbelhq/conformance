@@ -81,7 +81,7 @@ func refusesTheSixthTry(ctx context.Context, server authServer) error {
 	)
 }
 
-func (s authServer) sendWrongCodes(ctx context.Context, code emailedCode, times int) error {
+func (s authServer) sendWrongCodes(ctx context.Context, code receivedCode, times int) error {
 	var failures []error
 	for range times {
 		failures = append(failures, isWrongCode(s.signInWith(ctx, code.wrong())))
@@ -134,7 +134,7 @@ func tiesACodeToItsRequest(ctx context.Context, server authServer) error {
 		return err
 	}
 
-	mixed := emailedCode{requestID: second.requestID, digits: first.digits}
+	mixed := receivedCode{requestID: second.requestID, digits: first.digits}
 
 	return errors.Join(isWrongCode(server.signInWith(ctx, mixed)), server.signInWith(ctx, second).Is(http.StatusCreated))
 }

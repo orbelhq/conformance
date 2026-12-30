@@ -40,9 +40,7 @@ func asksForARecentSignIn(ctx context.Context, own project, database *databases.
 			return err
 		}
 
-		return errors.Join(checkEach(member.accountChanges(ctx, code), func(answer api.Answer) error {
-			return answer.RefusesWith(http.StatusForbidden, "recent_login_required")
-		}), member.isSignedIn(ctx))
+		return errors.Join(checkEach(member.accountChanges(ctx, code), needsARecentSignIn), member.isSignedIn(ctx))
 	}))(ctx, own)
 }
 
@@ -78,6 +76,10 @@ func (s authServer) changesAllAtNineMinutes(ctx context.Context, database *datab
 	return member, errors.Join(err, signInErr, s.age(ctx, database, sessionStarts, 9))
 }
 
+func needsARecentSignIn(answer api.Answer) error {
+	return answer.RefusesWith(http.StatusForbidden, "recent_login_required")
+}
+
 func changesNothingForAStranger(ctx context.Context, server authServer) error {
 	member, code, err := server.receiveNewEmailCode(ctx)
 	if err != nil {
@@ -92,7 +94,7 @@ func changesNothingForAStranger(ctx context.Context, server authServer) error {
 }
 
 // accountChanges asks for each change that needs a recent sign in. No check expects one to succeed.
-func (u user) accountChanges(ctx context.Context, code emailedCode) map[string]api.Answer {
+func (u user) accountChanges(ctx context.Context, code receivedCode) map[string]api.Answer {
 	return map[string]api.Answer{
 		"the password":                 u.chooseReplacementPassword(ctx),
 		"the email":                    u.askForNewEmail(ctx, thirdEmail),

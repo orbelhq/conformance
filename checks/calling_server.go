@@ -30,19 +30,19 @@ func onCallingServer(
 	return onCallingServerWith(privateHosts, services, run)
 }
 
+const privateHostsSetting = "ALLOWED_PRIVATE_HOSTS"
+
 func privateHosts(hosts ...string) program.Settings {
-	return program.Settings{"ALLOWED_PRIVATE_HOSTS": strings.Join(hosts, ",")}
+	return program.Settings{privateHostsSetting: strings.Join(hosts, ",")}
 }
 
 // withPrivateHost adds a host to those that these settings already allow.
 func withPrivateHost(settings program.Settings, host string) program.Settings {
-	const name = "ALLOWED_PRIVATE_HOSTS"
-
-	added := program.Settings{name: host}
+	added := program.Settings{privateHostsSetting: host}
 	maps.Copy(added, settings)
 
-	if settings[name] != "" {
-		added[name] = settings[name] + "," + host
+	if settings[privateHostsSetting] != "" {
+		added[privateHostsSetting] = settings[privateHostsSetting] + "," + host
 	}
 
 	return added

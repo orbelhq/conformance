@@ -32,12 +32,7 @@ func sharedStores() []Check {
 type twoPriceServersCheck func(ctx context.Context, one, other priceServer) error
 
 func onTwoPriceServersInEachDatabase(check Check, run twoPriceServersCheck) []Check {
-	all := onEachDatabase(check, run.onProject(nil))
-	for number, one := range all {
-		all[number].Run = onCacheWitness(one.Run)
-	}
-
-	return all
+	return eachOn(onCacheWitness, onEachDatabase(check, run.onProject(nil)))
 }
 
 func (s remoteStore) onTwoPriceServers(setting string, check Check, run twoPriceServersCheck) Check {

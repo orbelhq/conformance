@@ -44,6 +44,15 @@ func quoted(text string) string {
 	return string(written)
 }
 
+// eachOn runs each of these checks on the witness that `on` gives.
+func eachOn(on func(func(context.Context, Witness) error) func(context.Context, Witness) error, all []Check) []Check {
+	for number, one := range all {
+		all[number].Run = on(one.Run)
+	}
+
+	return all
+}
+
 // onWitnessIn gives a check another witness, which has its own folder in the first one and its own tables, so a
 // database of its own.
 func onWitnessIn(folder string, run func(context.Context, Witness) error) func(context.Context, Witness) error {

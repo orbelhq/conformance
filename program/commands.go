@@ -13,6 +13,11 @@ func Serve(ctx context.Context) *exec.Cmd {
 	return exec.CommandContext(ctx, "./program", "serve")
 }
 
+// Work does the background work, until the program is stopped.
+func Work(ctx context.Context) *exec.Cmd {
+	return exec.CommandContext(ctx, "./program", "worker")
+}
+
 // Migrate brings the database up to date.
 func Migrate(ctx context.Context) *exec.Cmd {
 	return exec.CommandContext(ctx, "./program", "migrate")

@@ -53,12 +53,7 @@ func withAccountServer(
 }
 
 func onEachDatabaseWithAccounts(check Check, run func(context.Context, project) error) []Check {
-	all := onEachDatabase(check, run)
-	for number, one := range all {
-		all[number].Run = onAccountWitness(one.Run)
-	}
-
-	return all
+	return eachOn(onAccountWitness, onEachDatabase(check, run))
 }
 
 // withMember gives a check a signed in user whom every guard refuses.

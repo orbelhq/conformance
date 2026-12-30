@@ -66,12 +66,7 @@ func onOrderServer(run func(context.Context, orderServer) error) func(context.Co
 }
 
 func onEachDatabaseWithOrders(check Check, run func(context.Context, orderServer) error) []Check {
-	all := onEachDatabase(check, onOrderProject(nil, run))
-	for number, one := range all {
-		all[number].Run = onOrderWitness(one.Run)
-	}
-
-	return all
+	return eachOn(onOrderWitness, onEachDatabase(check, onOrderProject(nil, run)))
 }
 
 // receivesASignedWebhook sends unusual spaces, because the signature is made from the bytes, not from the values.

@@ -56,7 +56,7 @@ func All() []Check {
 		requestOrder(), middlewares(), stepDurations(), silentDatabases(),
 		storeSettings(), cacheActivation(), caches(), cacheOutages(), comfortLocks(), sharedStores(),
 		redisSessions(), sessionStoreChanges(), redisLimits(), redisIdempotency(),
-		receivedWebhooks(),
+		receivedWebhooks(), sentWebhooks(),
 	)
 }
 

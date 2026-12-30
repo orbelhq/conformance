@@ -20,6 +20,11 @@ func (p Program) productionSettings(ctx context.Context, folder string) (Setting
 		return nil, err
 	}
 
+	workerPort, err := p.ports.take(ctx)
+	if err != nil {
+		return nil, err
+	}
+
 	database, err := EmptySQLite(folder, "app.db")
 	if err != nil {
 		return nil, err
@@ -28,6 +33,7 @@ func (p Program) productionSettings(ctx context.Context, folder string) (Setting
 	return Settings{
 		"DATABASE_URL":        database,
 		"METRICS_PORT":        metricsPort,
+		"METRICS_WORKER_PORT": workerPort,
 		"PORT":                port,
 		"REQUESTS_PER_MINUTE": "1000000",
 		"TRUSTED_PROXIES":     "none",

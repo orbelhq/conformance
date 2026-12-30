@@ -1,0 +1,137 @@
+package checks
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"net/http"
+	"strconv"
+	"time"
+)
+
+func triesAgainWithTheSameNumber(ctx context.Context, publisher webhookPublisher, receiver *webhookReceiver) error {
+	err := errors.Join(
+		publisher.subscribeAll(ctx, receiver, "/busy"),
+		publisher.announce(ctx, "Hello").Is(http.StatusNoContent),
+	)
+	if err != nil {
+		return err
+	}
+
+	return publisher.whileWorkerRuns(ctx, func() error {
+		received, err := receiver.waitFor(ctx, "/busy", 2)
+		if err != nil {
+			return err
+		}
+
+		return errors.Join(
+			received[0].isTriedAgainBy(received[1]), received[0].hasTheRightTime(), received[1].hasTheRightTime(),
+		)
+	})
+}
+
+// isTriedAgainBy a second webhook, not before the 4 seconds that the subscriber asked for.
+func (d delivery) isTriedAgainBy(second delivery) error {
+	if d.id == "" || d.id != second.id || d.body != second.body {
+		return fmt.Errorf("the second try has another number or another body: %q then %q", d.id, second.id)
+	}
+
+	if waited := second.at.Sub(d.at); waited < 4*time.Second {
+		return fmt.Errorf("the second try came after %s, and the subscriber asked for 4 seconds", waited)
+	}
+
+	return nil
+}
+
+// hasTheRightTime when the time that is signed is the one of this try.
+func (d delivery) hasTheRightTime() error {
+	seconds, err := strconv.ParseInt(d.timestamp, 10, 64)
+	if err != nil {
+		return err
+	}
+
+	if late := d.at.Sub(time.Unix(seconds, 0)); late < -time.Second || late > 3*time.Second {
+		return fmt.Errorf("a webhook arrived %s after the time that it gives", late)
+	}
+
+	return nil
+}
+
+func givesUpAfter15Seconds(ctx context.Context, witness Witness) error {
+	waited := make(chan time.Duration, 1)
+	silent := func(_ http.ResponseWriter, request *http.Request) {
+		started := time.Now()
+
+		<-request.Context().Done()
+
+		select {
+		case waited <- time.Since(started):
+		default:
+		}
+	}
+
+	return onPublisherWitness(map[string]http.HandlerFunc{"/silent": silent},
+		func(ctx context.Context, publisher webhookPublisher, receiver *webhookReceiver) error {
+			err := errors.Join(
+				publisher.subscribeAll(ctx, receiver, "/before", "/silent", "/after"),
+				publisher.announce(ctx, "Hello").Is(http.StatusNoContent),
+			)
+			if err != nil {
+				return err
+			}
+
+			return publisher.whileWorkerRuns(ctx, func() error {
+				if err := receiver.receivesOneOnEach(ctx, "/before", "/silent", "/after"); err != nil {
+					return err
+				}
+
+				if len(waited) != 0 {
+					return errors.New("the silent subscriber delayed another one")
+				}
+
+				return endsAfter15Seconds(waited)
+			})
+		})(ctx, witness)
+}
+
+func (r *webhookReceiver) receivesOneOnEach(ctx context.Context, paths ...string) error {
+	for _, path := range paths {
+		if _, err := r.waitFor(ctx, path, 1); err != nil {
+			return err
+		}
+	}
+
+	return nil
+}
+
+func endsAfter15Seconds(waited <-chan time.Duration) error {
+	select {
+	case duration := <-waited:
+		if duration < 13*time.Second || duration > 18*time.Second {
+			return fmt.Errorf("the call ended after %s, expected 15 seconds", duration)
+		}
+
+		return nil
+	case <-time.After(time.Minute):
+		return errors.New("the call did not end")
+	}
+}
+
+func stopsWhenTheSubscriberIsGone(ctx context.Context, publisher webhookPublisher, receiver *webhookReceiver) error {
+	subscriber, err := publisher.subscribe(ctx, receiver.server.URL+"/gone")
+	if err != nil {
+		return err
+	}
+
+	if err := publisher.announce(ctx, "Hello").Is(http.StatusNoContent); err != nil {
+		return err
+	}
+
+	return publisher.whileWorkerRuns(ctx, func() error {
+		stopped := askUntilRight(ctx, func() error { return publisher.isNoLongerActive(ctx, subscriber) })
+
+		time.Sleep(quietTime)
+
+		return errors.Join(stopped, receiver.hasReceived("/gone", 1))
+	})
+}

@@ -49,6 +49,7 @@ func webhookSecrets() program.Settings {
 		"CARD_WEBHOOK_SECRET":   cardService().standardSecret(),
 		"WALLET_WEBHOOK_SECRET": walletService().standardSecret(),
 		"BANK_WEBHOOK_SECRET":   bankService().secret,
+		"WEBHOOK_SENDING_KEY":   "the-key-of-the-webhooks-that-the-project-sends",
 	}
 }
 

@@ -66,6 +66,24 @@ func (p Program) Launch(ctx context.Context, changes Settings) (*Server, error) 
 	return prepared.startOrClean(ctx, keptOutput(Serve))
 }
 
+// StartWorker starts the background work on the database as it is, and does not wait. It has no API: only its metrics
+// have an address.
+func (p Program) StartWorker(ctx context.Context, changes Settings) (*Server, error) {
+	prepared, err := p.prepare(ctx, changes)
+	if err != nil {
+		return nil, err
+	}
+
+	worker, err := prepared.startOrClean(ctx, keptOutput(Work))
+	if err != nil {
+		return nil, err
+	}
+
+	worker.Address, worker.Metrics = "", "127.0.0.1:"+prepared.settings["METRICS_WORKER_PORT"]
+
+	return worker, nil
+}
+
 // Run runs another command of the program, such as `migrate`, until it ends.
 func (p Program) Run(ctx context.Context, changes Settings, command Command) (Result, error) {
 	prepared, err := p.prepare(ctx, changes)

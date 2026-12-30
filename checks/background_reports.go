@@ -15,7 +15,9 @@ import (
 func backgroundReports() []Check {
 	return []Check{
 		{Says: "sends to SENTRY_DSN the first failure of a job, and not the next one",
-			Rules: []string{"O23"}, Step: 9, Run: onWitnessInJobs(onSQLiteProject(reportsOnlyTheFirstFailure))},
+			Rules: []string{"O23"}, Step: 9, Run: onFragileNote(printerJammed, reportsOnlyTheFirstFailure)},
+		{Says: "sends nothing to SENTRY_DSN when a refusal of the business sets a job aside",
+			Rules: []string{"O23", "F10"}, Step: 9, Run: onFragileNote(printerLocked, reportsNoRefusal)},
 		{Says: "sends to SENTRY_DSN the first failure of a job, then the one that sets it aside",
 			Rules: []string{"O23", "F9"}, Step: 10, Run: reportsTheLastFailure},
 		{Says: "sends the spans of a job in the trace of the request that caused it",
@@ -23,28 +25,44 @@ func backgroundReports() []Check {
 	}
 }
 
-// reportsOnlyTheFirstFailure jams the printer: the only job that uses it fails, and the core tries it again.
-func reportsOnlyTheFirstFailure(ctx context.Context, own project) error {
-	service := startFailureService()
-	defer service.server.Close()
+// onFragileNote gives a check a worker whose only job that uses the printer cannot succeed.
+func onFragileNote(
+	printer string, run func(context.Context, *program.Server, *failureService) error,
+) func(context.Context, Witness) error {
+	return onWitnessInJobs(onSQLiteProject(func(ctx context.Context, own project) error {
+		service := startFailureService()
+		defer service.server.Close()
 
-	return own.withServer(ctx, service.settings(), func(ctx context.Context, running projectServer) error {
-		server := noteServer{running.project, running.client}
+		return own.withServer(ctx, service.settings(), func(ctx context.Context, running projectServer) error {
+			server := noteServer{running.project, running.client}
 
-		_, err := server.placeOrder(ctx, fragileNote)
-		if err = errors.Join(err, server.changePrinter(ctx, printerJammed)); err != nil {
-			return err
-		}
+			_, err := server.placeOrder(ctx, fragileNote)
+			if err = errors.Join(err, server.changePrinter(ctx, printer)); err != nil {
+				return err
+			}
 
-		return server.whileRuns(ctx, program.Work, func(worker *program.Server) error {
-			return errors.Join(
-				askUntilRight(ctx, func() error { return service.receivedExactly(1) }),
-				triesAJobAgain(ctx, worker),
-				sleep(ctx, quietTime),
-				service.receivedExactly(1),
-			)
+			return server.whileRuns(ctx, program.Work, func(worker *program.Server) error {
+				return run(ctx, worker, service)
+			})
 		})
-	})
+	}))
+}
+
+func reportsOnlyTheFirstFailure(ctx context.Context, worker *program.Server, service *failureService) error {
+	return errors.Join(
+		askUntilRight(ctx, func() error { return service.receivedExactly(1) }),
+		triesAJobAgain(ctx, worker),
+		sleep(ctx, quietTime),
+		service.receivedExactly(1),
+	)
+}
+
+func reportsNoRefusal(ctx context.Context, worker *program.Server, service *failureService) error {
+	return errors.Join(
+		waitForLine(ctx, worker, "job.set_aside", "error"),
+		sleep(ctx, quietTime),
+		service.receivedExactly(0),
+	)
 }
 
 // triesAJobAgain waits for a second failure in the logs.

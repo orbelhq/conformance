@@ -928,6 +928,10 @@ The checks give the settings of the witness `emails`, with the same mail server.
 the value of `SERVICE_NAME`, the number `10` in digits, and only one group of 8 digits: the code. The e-mail that tells the
 old email about a change holds no group of 8 digits.
 
+The folder `auth/pins` holds another project, which works when it is copied alone: it has its own `program`, `migrations`
+and `ages`. It is the project `auth` with a second line in `SignInMethods`, `SignInMethod::pin()`. The witness `auth`
+itself has no PIN.
+
 The folder `auth/faults` holds other projects, each with its own `program` and its own `migrations`. Each one is the project
 `auth` with one difference, and must refuse to start. When the compiler of the language refuses one of them, `program` ends
 with this refusal.

@@ -32,6 +32,23 @@ func keepsTheKeyOfACall(ctx context.Context, caller backgroundCaller) error {
 	})
 }
 
+func givesNoKeyToARead(ctx context.Context, caller backgroundCaller) error {
+	service := caller.services[0]
+
+	return caller.whileWorkerRuns(ctx, func() error {
+		err := caller.callAndWait(ctx, requestedCall{method: http.MethodGet, url: service.URL})
+		if err != nil {
+			return err
+		}
+
+		if key := service.calls()[0].key(); key != "" {
+			return fmt.Errorf("the service received a GET with the key %q", key)
+		}
+
+		return nil
+	})
+}
+
 func (c backgroundCaller) keepsTheKeyOfTheProject(ctx context.Context) error {
 	service := c.services[0]
 

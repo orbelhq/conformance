@@ -19,6 +19,8 @@ func backgroundCalls() []Check {
 			Rules: []string{"V6"}, Step: 10, Run: onBackgroundCalls(2, countsTheCallsToEachService)},
 		{Says: "gives a call the same Idempotency-Key after the death of a worker",
 			Rules: []string{"V6", "F7"}, Step: 10, Run: onBackgroundCalls(1, keepsTheKeyAfterADeath)},
+		{Says: "gives no Idempotency-Key to a call of a background job that only reads",
+			Rules: []string{"V6", "B22"}, Step: 10, Run: onBackgroundCalls(1, givesNoKeyToARead)},
 		{Says: "calls a service once for each try of a job",
 			Rules: []string{"B23", "F9"}, Step: 10, Run: onBackgroundCalls(12, callsOnceForEachTry)},
 		{Says: "waits as long as the service asks before another try",
@@ -26,7 +28,9 @@ func backgroundCalls() []Check {
 		{Says: "sets aside at once the job that a service refuses, and tries the others again",
 			Rules: []string{"F9", "F10", "F11"}, Step: 10, Run: onBackgroundCalls(13, setsRefusedCallsAside)},
 		{Says: "gives a call of a background job the time and the size that the project asks",
-			Rules: []string{"B40"}, Step: 10, Run: onBackgroundCalls(3, givesMoreToLongCalls)},
+			Rules: []string{"B40"}, Step: 10, Run: onBackgroundCalls(1, givesMoreToLongCalls)},
+		{Says: "sets aside at once the job whose service gives an answer that is too large",
+			Rules: []string{"B40", "F11"}, Step: 10, Run: onBackgroundCalls(2, setsTooLargeAnswersAside)},
 		{Says: "keeps the jobs of a service that it no longer calls until the end of the pause",
 			Rules: []string{"B25", "F9"}, Step: 10, Run: onBackgroundCalls(1, waitsForTheEndOfThePause)},
 	}
@@ -120,32 +124,38 @@ func areCalledTwice(ctx context.Context, services []*calledService) error {
 	return nil
 }
 
-// givesMoreToLongCalls asks for 30 seconds and 3 MB in two jobs, and for nothing in another one. No rule says whether
-// an answer that is too large is asked again.
+// givesMoreToLongCalls has a service that needs more than 10 seconds, for an answer of more than 1 MB.
 func givesMoreToLongCalls(ctx context.Context, caller backgroundCaller) error {
-	const megabyte = 1 << 20
-
 	long := caller.services[0].willAnswerBody(strings.Repeat("a", 2*megabyte)).willWait(12 * time.Second)
-	tooLong := caller.services[1].willAnswerBody(strings.Repeat("a", 3*megabyte+1))
-	usual := caller.services[2].willAnswerBody(strings.Repeat("a", megabyte+1))
 
 	kept, err := caller.request(ctx, requestedCall{method: http.MethodPost, url: long.URL, isLong: true})
-	refused, refusedErr := caller.request(ctx, requestedCall{method: http.MethodPost, url: tooLong.URL, isLong: true})
-	other, otherErr := caller.request(ctx, requestedCall{method: http.MethodPost, url: usual.URL})
-
-	if err = errors.Join(err, refusedErr, otherErr); err != nil {
+	if err != nil {
 		return err
 	}
 
 	return caller.whileWorkerRuns(ctx, func() error {
-		err := errors.Join(
-			caller.waitForAnswers(ctx, kept, answersView{1, 2 * megabyte}),
-			tooLong.waitForCalls(ctx, 1), usual.waitForCalls(ctx, 1), sleep(ctx, quietTime),
-		)
+		return errors.Join(caller.waitForAnswers(ctx, kept, answersView{1, 2 * megabyte}), long.receivedExactly(1))
+	})
+}
 
+// setsTooLargeAnswersAside passes the limit of each action by one byte: the one that it asks for, and the usual one.
+func setsTooLargeAnswersAside(ctx context.Context, caller backgroundCaller) error {
+	overAskedSize := caller.services[0].willAnswerBody(strings.Repeat("a", 3*megabyte+1))
+	overUsualSize := caller.services[1].willAnswerBody(strings.Repeat("a", megabyte+1))
+
+	first, err := caller.request(ctx, requestedCall{method: http.MethodPost, url: overAskedSize.URL, isLong: true})
+	second, secondErr := caller.request(ctx, requestedCall{method: http.MethodPost, url: overUsualSize.URL})
+
+	if err = errors.Join(err, secondErr); err != nil {
+		return err
+	}
+
+	return caller.whileRuns(ctx, program.Work, func(worker *program.Server) error {
 		return errors.Join(
-			err, long.receivedExactly(1),
-			caller.hasAnswers(ctx, refused, answersView{}), caller.hasAnswers(ctx, other, answersView{}),
+			waitUntilJobsAre(ctx, worker.Metrics, 0, 2),
+			overAskedSize.receivedExactly(1), overUsualSize.receivedExactly(1),
+			caller.showsJobsOf(ctx, "SendLongCall"), caller.showsJobsOf(ctx, "SendCall"),
+			caller.hasAnswers(ctx, first, answersView{}), caller.hasAnswers(ctx, second, answersView{}),
 		)
 	})
 }

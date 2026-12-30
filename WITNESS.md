@@ -47,8 +47,8 @@ and those named below.
   the time when it is closed. This action receives another input, or gives another answer.
 - In `faults/scattered-middlewares`, two domains, `Doors` and `Windows`, each write a global middleware in
   their own file of routes. The refusal names both files.
-- The folders `accounts`, `request-order` and `cache` are three other witnesses, with their own `program` and their own
-  `migrations`. They are described at the end.
+- The folders `accounts`, `request-order`, `cache` and `webhooks` are other witnesses, with their own `program` and
+  their own `migrations`. They are described at the end.
   The first witness has no users.
 - Several servers run at the same time from the same directory: `program` writes nothing in it.
 
@@ -382,3 +382,29 @@ saves the price, and beside it asks the cache to forget what `GET /v1/prices/{pr
 | `POST /v1/prices/{priceId}/changes` | Receives `amount`, required, and `seconds`, from 0 to 10, 0 when it is absent. Saves the price, waits, then answers 204. It has the usual transaction, which ends after the wait |
 | `POST /v1/prices/{priceId}/refused-changes` | Receives `amount`, required. Does the same without waiting, then refuses with the conflict `price_refused` |
 | `POST /v1/price-imports` | Receives `seconds`, from 0 to 10, required. Outside a transaction, takes the lock `price-import` of the core for 4 seconds, does its work, releases the lock, then answers 204. The work waits for `seconds`, even when the lock ends before |
+
+## The witness that receives webhooks
+
+Its folder is `webhooks`. It has no users, and each route is public. Its folder `migrations` also holds the file that
+`orbel add webhooks` writes, `…_create_received_webhooks.sql`. The checks give `CARD_WEBHOOK_SECRET`,
+`WALLET_WEBHOOK_SECRET` and `BANK_WEBHOOK_SECRET`.
+
+An `Order` is an aggregate with `paid`, a whole number that starts at 0, and a confirmation. Its `id` is an identifier of
+the core.
+
+| Address | What it does |
+| --- | --- |
+| `POST /v1/orders` | Receives nothing. Places an order that is not confirmed, and answers 201 with its `id` and `paid` |
+| `GET /v1/orders/{orderId}` | Answers with `id` and `paid` |
+| `POST /v1/orders/{orderId}/confirm` | Confirms the order. Answers 204 |
+
+Three services send a webhook when an order receives a payment. Each address declares one type, `payment.succeeded`, and
+gives it to the same action, which receives `orderId`, required, and `amount`, required, from 1 to 1000000. The action
+adds the amount to `paid`. An order that is not confirmed refuses it with the conflict `order_not_confirmed`. A webhook
+that is received answers 204.
+
+| Address | Its secret | How the service signs |
+| --- | --- | --- |
+| `POST /v1/webhooks/cards` | `CARD_WEBHOOK_SECRET` | Standard Webhooks |
+| `POST /v1/webhooks/wallets` | `WALLET_WEBHOOK_SECRET` | Standard Webhooks |
+| `POST /v1/webhooks/bank` | `BANK_WEBHOOK_SECRET` | `BankSignature`, a class of the project, as in the page « Briques communes »: the header `Bank-Timestamp` holds the time in seconds, and `Bank-Signature` the HMAC-SHA256, in hexadecimal, of this time, a dot, and the body. The secret is the key as it is written. The body holds `id`, the number of the message, then `type` and `data` |

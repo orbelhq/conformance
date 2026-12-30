@@ -67,7 +67,8 @@ func All() []Check {
 		listeners(), failedJobs(), interruptedJobs(), sharedPlaces(), workerHealth(), listenerChanges(),
 		scheduledTasks(), scheduledTimes(),
 		metricPorts(), metricsAtStart(), processMetrics(), requestMetrics(),
-		jobMetrics(), connectionMetrics(), logMetrics(), failureReports(),
+		jobMetrics(), connectionMetrics(), logMetrics(),
+		failureReports(), traces(), tracedCalls(), observationServices(),
 	)
 }
 

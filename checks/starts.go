@@ -55,7 +55,10 @@ func refusesAWrongSetting(ctx context.Context, witness Witness) error {
 			[]string{"DATABASE_URL", "sqlite", "mysql", "postgresql"},
 		},
 		"failures sent to a word": {program.Settings{"SENTRY_DSN": "glitchtip"}, []string{"SENTRY_DSN"}},
-		"proxy that is a word":    {program.Settings{"TRUSTED_PROXIES": "proxy"}, []string{"TRUSTED_PROXIES", "none"}},
+		"traces sent to a word": {
+			program.Settings{"OTEL_EXPORTER_OTLP_ENDPOINT": "tempo"}, []string{"OTEL_EXPORTER_OTLP_ENDPOINT"},
+		},
+		"proxy that is a word": {program.Settings{"TRUSTED_PROXIES": "proxy"}, []string{"TRUSTED_PROXIES", "none"}},
 	}, func(expected startRefusal) error {
 		return expected.check(ctx, witness)
 	})

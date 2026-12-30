@@ -10,6 +10,7 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"slices"
 	"strings"
 	"sync"
 )
@@ -31,6 +32,13 @@ type Report struct {
 	// Text is all that was sent: the address, the headers, then the body.
 	Text     string
 	Failures []Failure
+	// Others are the types of what is not a failure, such as `session`.
+	Others []string
+}
+
+// HoldsSession is true for a report that counts the requests: the libraries of Sentry add it by themselves.
+func (r Report) HoldsSession() bool {
+	return slices.Contains(r.Others, "session") || slices.Contains(r.Others, "sessions")
 }
 
 // Count gives the number of failures that mention this message. Every failure mentions an empty one.
@@ -102,9 +110,9 @@ func readReport(request *http.Request) (Report, error) {
 		return Report{}, errors.New("the key of SENTRY_DSN is not in the report")
 	}
 
-	failures, err := parseEnvelope(content)
+	failures, others, err := parseEnvelope(content)
 
-	return Report{fmt.Sprintln(request.URL, request.Header) + string(content), failures}, err
+	return Report{fmt.Sprintln(request.URL, request.Header) + string(content), failures, others}, err
 }
 
 func decompressed(request *http.Request) (io.Reader, error) {

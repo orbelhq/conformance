@@ -9,6 +9,7 @@ import (
 	"net/http/httptest"
 	"strings"
 	"sync/atomic"
+	"time"
 
 	"github.com/orbelhq/conformance/api"
 	"github.com/orbelhq/conformance/program"
@@ -35,13 +36,31 @@ type privateService struct {
 }
 
 func startPrivateService() *privateService {
-	opened := &privateService{server: httptest.NewUnstartedServer(http.NotFoundHandler())}
-	opened.server.Config.ConnState = func(_ net.Conn, state http.ConnState) {
+	return startCounting(httptest.NewUnstartedServer(http.NotFoundHandler()))
+}
+
+// startPrivateServiceOn is the same, at an address that the check chose.
+func startPrivateServiceOn(ctx context.Context, address string) (*privateService, error) {
+	listener, err := (&net.ListenConfig{}).Listen(ctx, "tcp", address)
+	if err != nil {
+		return nil, err
+	}
+
+	return startCounting(&httptest.Server{
+		Listener: listener,
+		Config:   &http.Server{Handler: http.NotFoundHandler(), ReadHeaderTimeout: time.Second},
+	}), nil
+}
+
+// startCounting starts a server that counts its connections.
+func startCounting(server *httptest.Server) *privateService {
+	opened := &privateService{server: server}
+	server.Config.ConnState = func(_ net.Conn, state http.ConnState) {
 		if state == http.StateNew {
 			opened.connections.Add(1)
 		}
 	}
-	opened.server.Start()
+	server.Start()
 
 	return opened
 }
@@ -52,7 +71,7 @@ func (s *privateService) port() string {
 
 func (s *privateService) receivedNothing() error {
 	if visits := s.connections.Load(); visits != 0 {
-		return fmt.Errorf("the core connected %d times to a private address", visits)
+		return fmt.Errorf("the core connected %d times to a service that nobody declared", visits)
 	}
 
 	return nil

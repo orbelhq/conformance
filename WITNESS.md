@@ -970,6 +970,17 @@ The folder `auth/new-accounts` holds a fifth project, which works when it is cop
 without a password, with the email that it receives. A user who came with a phone has no email. When another user has this
 email already, `create` lets the refusal of the project through.
 
+The folder `auth/passkeys` holds a sixth project, which works when it is copied alone too. It is the project `auth` with a
+second line in `SignInMethods`, `SignInMethod::passkey()`. The checks give `PASSKEY_DOMAIN`, `ALLOWED_ORIGINS` and
+`PASSKEY_ANDROID_CERTIFICATES`, or none of them with `ENVIRONMENT=local`. Without this last setting, `PASSKEY_DOMAIN` that
+is absent, or that holds an address, must stop the start. `ages` holds one more file for PostgreSQL,
+`passkey-challenges.sql`: it makes every request to sign with a passkey one minute older, to add it or to sign in.
+
+The folder `auth/passkeys-with-mfa` is the project `auth/passkeys` with a third line,
+`SignInMethod::mfa()->exceptAfter(SignInWithPasskey::class)`, and with what `orbel add auth --with mfa` writes. Its folder
+`migrations` holds the files of `auth/passkeys`, with the same names, and others after them: one check starts the first
+project, then this one on the same database.
+
 The folder `auth/faults` holds other projects, each with its own `program` and its own `migrations`. Each one is the
 project `auth`, or `auth/sms` for the last three, with one difference, and must refuse to start. When the compiler of
 the language refuses one of them, `program` ends with this refusal.

@@ -119,3 +119,14 @@ func (u user) createNote(ctx context.Context) (address, ownerID string, err erro
 
 	return notes + "/" + note.ID, note.OwnerID, err
 }
+
+// listOf gives the first page of a list, as this user sees it.
+func listOf[Item any](ctx context.Context, u user, path string) ([]Item, error) {
+	var page struct {
+		Items []Item `json:"items"`
+	}
+
+	err := u.send(ctx, http.MethodGet, path, "").Read(http.StatusOK, &page)
+
+	return page.Items, err
+}

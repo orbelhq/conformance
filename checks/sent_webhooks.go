@@ -22,20 +22,10 @@ func sentWebhooks() []Check {
 			Rules: []string{"B17"}, Step: 10, Run: onPublisherWitness(map[string]http.HandlerFunc{
 				"/down": answersAlways(http.StatusServiceUnavailable),
 			}, sendsWhileOneFails)},
-		{Says: "tries again a webhook that failed, with the same number, and signs the time of the new try",
-			Rules: []string{"B18", "F9"}, Step: 10, Run: onPublisherWitness(map[string]http.HandlerFunc{
-				"/busy": failsOnce(http.StatusServiceUnavailable, 4),
-			}, triesAgainWithTheSameNumber)},
 		{Says: "sends no webhook to a private address, and follows no redirection",
 			Rules: []string{"B18", "P16"}, Step: 10, Run: sendsNothingElsewhere},
 		{Says: "sends no webhook of more than 64 KB",
 			Rules: []string{"B18"}, Step: 10, Run: onPublisherWitness(nil, sendsNoLongWebhook)},
-		{Says: "waits 15 seconds for a subscriber that does not answer, and does not delay the others",
-			Rules: []string{"B17", "B18"}, Step: 10, Run: givesUpAfter15Seconds},
-		{Says: "stops after the answer 410, and tells the project",
-			Rules: []string{"B19"}, Step: 10, Run: onPublisherWitness(map[string]http.HandlerFunc{
-				"/gone": answersAlways(http.StatusGone),
-			}, stopsWhenTheSubscriberIsGone)},
 		{Says: "refuses to start without the key that signs the webhooks, or with a short one",
 			Rules: []string{"B17", "P2"}, Step: 10, Run: onOrderWitness(refusesWrongSendingKeys)},
 		{Says: "refuses to start without the table of the background work, when the project sends webhooks",

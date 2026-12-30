@@ -20,6 +20,8 @@ func webhookSignatures() []Check {
 			Rules: []string{"B20"}, Step: 10, Run: onPublisherWitness(nil, signsWithTheNewAndThePreviousSecret)},
 		{Says: "signs with both keys while the project changes WEBHOOK_SENDING_KEY",
 			Rules: []string{"B20", "G8"}, Step: 10, Run: onPublisherWitness(nil, signsWithTheNewAndTheOldKey)},
+		{Says: "signs with both secrets and both keys, when they change at the same time",
+			Rules: []string{"B20", "G8"}, Step: 10, Run: onPublisherWitness(nil, signsWithBothSecretsAndBothKeys)},
 	}
 }
 
@@ -148,19 +150,19 @@ func signsWithTheNewAndThePreviousSecret(
 	})
 }
 
+const nextKey = "the-next-key-of-the-webhooks-of-the-project"
+
 func signsWithTheNewAndTheOldKey(ctx context.Context, publisher webhookPublisher, receiver *webhookReceiver) error {
 	subscriber, old, err := publisher.subscribeAndReadSecret(ctx, receiver.server.URL+"/subscriber")
 	if err != nil {
 		return err
 	}
 
-	const newKey = "the-next-key-of-the-webhooks-of-the-project"
-
 	oldKey := publisher.project.settings["WEBHOOK_SENDING_KEY"]
 
 	var next string
 
-	bothKeys := publisher.restart(ctx, newKey+","+oldKey, func(ctx context.Context, changing webhookPublisher) error {
+	bothKeys := publisher.restart(ctx, nextKey+","+oldKey, func(ctx context.Context, changing webhookPublisher) error {
 		next, err = changing.secretOf(ctx, subscriber)
 		if err = errors.Join(err, changing.announce(ctx, "Hello").Is(http.StatusNoContent)); err != nil {
 			return err
@@ -179,13 +181,56 @@ func signsWithTheNewAndTheOldKey(ctx context.Context, publisher webhookPublisher
 		return bothKeys
 	}
 
-	return publisher.restart(ctx, newKey, func(ctx context.Context, changed webhookPublisher) error {
+	return publisher.restart(ctx, nextKey, func(ctx context.Context, changed webhookPublisher) error {
 		shown, err := changed.secretOf(ctx, subscriber)
 		if err == nil && (shown != next || shown == old) {
 			err = errors.New("while the key changes, the secret of a subscriber does not come from the new key alone")
 		}
 
 		return err
+	})
+}
+
+// signsWithBothSecretsAndBothKeys reads the first secret of the next key on another server, before the secret changes.
+func signsWithBothSecretsAndBothKeys(
+	ctx context.Context,
+	publisher webhookPublisher,
+	receiver *webhookReceiver,
+) error {
+	bothKeys := nextKey + "," + publisher.project.settings["WEBHOOK_SENDING_KEY"]
+
+	subscriber, first, err := publisher.subscribeAndReadSecret(ctx, receiver.server.URL+"/subscriber")
+	if err != nil {
+		return err
+	}
+
+	var firstWithNextKey string
+
+	err = publisher.restart(ctx, nextKey, func(ctx context.Context, changed webhookPublisher) error {
+		firstWithNextKey, err = changed.secretOf(ctx, subscriber)
+
+		return err
+	})
+
+	second, secondErr := publisher.renewSecretOf(ctx, subscriber)
+	if err = errors.Join(err, secondErr); err != nil {
+		return err
+	}
+
+	return publisher.restart(ctx, bothKeys, func(ctx context.Context, changing webhookPublisher) error {
+		secondWithNextKey, err := changing.secretOf(ctx, subscriber)
+		if err = errors.Join(err, changing.announce(ctx, "Hello").Is(http.StatusNoContent)); err != nil {
+			return err
+		}
+
+		return changing.whileWorkerRuns(ctx, func() error {
+			received, err := receiver.waitFor(ctx, "/subscriber", 1)
+			if err != nil {
+				return err
+			}
+
+			return received[0].isSignedWithEach(first, second, firstWithNextKey, secondWithNextKey)
+		})
 	})
 }
 

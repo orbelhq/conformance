@@ -116,11 +116,7 @@ func (s preparedStart) start(ctx context.Context, to commandOutput) (*Server, er
 		exited:  make(chan struct{}),
 	}
 
-	go func() {
-		defer close(server.exited)
-
-		server.result = command.Wait()
-	}()
+	go server.waitForEnd()
 
 	return server, nil
 }

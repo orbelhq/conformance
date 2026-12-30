@@ -105,7 +105,8 @@ func (r *webhookReceiver) hasReceived(path string, count int) error {
 	return nil
 }
 
-// failsOnce gives this status to the first webhook, then 204. The sender may come back after this count of seconds.
+// failsOnce gives this status to the first webhook, then 204. It says after how many seconds the
+// sender may come back, unless this count is 0.
 func failsOnce(status, seconds int) http.HandlerFunc {
 	var first sync.Once
 
@@ -114,7 +115,10 @@ func failsOnce(status, seconds int) http.HandlerFunc {
 
 		first.Do(func() {
 			given = status
-			answer.Header().Set("Retry-After", strconv.Itoa(seconds))
+
+			if seconds > 0 {
+				answer.Header().Set("Retry-After", strconv.Itoa(seconds))
+			}
 		})
 		answer.WriteHeader(given)
 	}

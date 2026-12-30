@@ -20,6 +20,8 @@ func callersWithAPIKeys() []Check {
 			Rules: []string{"J7", "J8"}, Step: 10, Run: onAPIKeyServer(nil, opensRoutesThatAcceptKeys)},
 		{Says: "refuses an API key on every other route, those of the sessions and of the keys included",
 			Rules: []string{"J7", "J11"}, Step: 10, Run: onAPIKeyServer(nil, refusesKeysElsewhere)},
+		{Says: "ignores an API key on a public route",
+			Rules: []string{"J11"}, Step: 10, Run: onAPIKeyServer(nil, ignoresKeysOnPublicRoutes)},
 		{Says: "refuses a text that is almost an API key, and a key that comes in another place",
 			Rules: []string{"J7", "H25"}, Step: 10, Run: onAPIKeyServer(nil, refusesWhatIsNotAKey)},
 		{Says: "gives an API key the rights that its user has now",
@@ -32,7 +34,9 @@ func callersWithAPIKeys() []Check {
 		{Says: "has no address for the API keys when no route accepts one",
 			Rules: []string{"J7"}, Step: 10, Run: onAccountServer(nil, withMember(hasNoAPIKeyAddresses))},
 		{Says: "refuses to start without API_KEY_PREFIX when a route accepts an API key",
-			Rules: []string{"J9", "P2"}, Step: 10, Run: onAPIKeyWitness(startRefusal{says: []string{"API_KEY_PREFIX"}}.check)},
+			Rules: []string{"J9", "P2"}, Step: 10, Run: onAPIKeyWitness(startRefusal{
+				program.Settings{"ENCRYPTION_KEY": encryptionKey("k")}, []string{"API_KEY_PREFIX"},
+			}.check)},
 		{Says: "refuses to start with a wrong API_KEY_PREFIX",
 			Rules: []string{"J9", "L9"}, Step: 10, Run: onAPIKeyWitness(refusesWrongPrefixes)},
 		{Says: "refuses to start without the table of the API keys, and gives the command that writes it",
@@ -51,7 +55,10 @@ func refusesWrongPrefixes(ctx context.Context, witness Witness) error {
 		"a line":         "acme_shop",
 		"another letter": "acmé",
 	}, func(prefix string) error {
-		return startRefusal{program.Settings{"API_KEY_PREFIX": prefix}, []string{"API_KEY_PREFIX"}}.check(ctx, witness)
+		settings := apiKeySettings()
+		settings["API_KEY_PREFIX"] = prefix
+
+		return startRefusal{settings, []string{"API_KEY_PREFIX"}}.check(ctx, witness)
 	})
 }
 
@@ -79,22 +86,44 @@ func refusesKeysElsewhere(ctx context.Context, server apiKeyServer) error {
 	}
 
 	caller := keyOwner{user{client: seller.client, token: key.Key}, seller.id}
-	refused := func(answer api.Answer) error {
-		return answer.RefusesWith(http.StatusForbidden, "caller_not_accepted")
-	}
-
 	return errors.Join(
-		refused(caller.send(ctx, http.MethodGet, privateProfile, "")),
-		refused(caller.send(ctx, http.MethodGet, sessions, "")),
-		refused(caller.send(ctx, http.MethodDelete, currentSession, "")),
-		refused(caller.send(ctx, http.MethodDelete, sessions+"/"+key.ID, "")),
-		refused(caller.requestKey(ctx, keyName)),
-		refused(caller.send(ctx, http.MethodGet, keys, "")),
-		refused(caller.send(ctx, http.MethodDelete, keys+"/"+key.ID, "")),
-		refused(caller.send(ctx, http.MethodDelete, keys, "")),
+		isCallerNotAccepted(caller.send(ctx, http.MethodGet, privateProfile, "")),
+		isCallerNotAccepted(caller.send(ctx, http.MethodGet, sessions, "")),
+		isCallerNotAccepted(caller.send(ctx, http.MethodDelete, currentSession, "")),
+		isCallerNotAccepted(caller.send(ctx, http.MethodDelete, sessions+"/"+key.ID, "")),
+		isCallerNotAccepted(caller.requestKey(ctx, keyName)),
+		isCallerNotAccepted(caller.send(ctx, http.MethodGet, keys, "")),
+		isCallerNotAccepted(caller.send(ctx, http.MethodDelete, keys+"/"+key.ID, "")),
+		isCallerNotAccepted(caller.send(ctx, http.MethodDelete, keys, "")),
 		seller.opensProfileWith(ctx, key.Key),
 		seller.isSignedIn(ctx),
 	)
+}
+
+// ignoresKeysOnPublicRoutes sends a right key, then the same one once it is over.
+func ignoresKeysOnPublicRoutes(ctx context.Context, server apiKeyServer) error {
+	seller, key, err := server.createSellerWithKey(ctx)
+	if err != nil {
+		return err
+	}
+
+	other, err := server.createKeyOwner(ctx, sellerRole)
+
+	return errors.Join(
+		err,
+		other.signsInWhileItSends(ctx, key.Key),
+		seller.send(ctx, http.MethodDelete, keys+"/"+key.ID, "").Is(http.StatusNoContent),
+		other.signsInWhileItSends(ctx, key.Key),
+	)
+}
+
+// signsInWhileItSends the key of somebody else: the session is the one of the sign in.
+func (o keyOwner) signsInWhileItSends(ctx context.Context, key string) error {
+	sender := user{client: o.client, token: key}
+
+	signedIn, err := o.withTokenOf(sender.send(ctx, http.MethodPost, sessions, "{"+field("userId", o.id)+"}"))
+
+	return errors.Join(err, o.opensProfileWith(ctx, signedIn.token))
 }
 
 func refusesWhatIsNotAKey(ctx context.Context, server apiKeyServer) error {
@@ -131,6 +160,10 @@ func refusesWhatIsNotAKey(ctx context.Context, server apiKeyServer) error {
 
 func isUnauthenticated(answer api.Answer) error {
 	return answer.RefusesWith(http.StatusUnauthorized, "unauthenticated")
+}
+
+func isCallerNotAccepted(answer api.Answer) error {
+	return answer.RefusesWith(http.StatusForbidden, "caller_not_accepted")
 }
 
 func followsTheRightsOfTheUser(ctx context.Context, server apiKeyServer) error {
@@ -176,13 +209,22 @@ func countsEachKey(ctx context.Context, server apiKeyServer) error {
 
 	answers := atOnce(9, func() api.Answer { return seller.sendWith(ctx, key.Key, http.MethodGet, profile) })
 
+	return errors.Join(
+		acceptsPerMinute(answers, 3),
+		seller.opensProfileWith(ctx, other.Key),
+		seller.opensProfileWith(ctx, seller.token),
+	)
+}
+
+// acceptsPerMinute reads the answers of more requests than a caller has. The minute of the core can end between them:
+// the caller then has a part of a second one.
+func acceptsPerMinute(answers []api.Answer, limit int) error {
 	accepted, err := countOf(answers, http.StatusOK, http.StatusTooManyRequests)
-	// The minute of the core can end in the middle: the key then has a second one.
-	if err == nil && accepted != 3 && accepted != 6 {
-		err = fmt.Errorf("%d requests of a key were accepted, expected 3", accepted)
+	if err == nil && (accepted < limit || accepted > 2*limit) {
+		err = fmt.Errorf("%d requests of a key were accepted, expected %d", accepted, limit)
 	}
 
-	return errors.Join(err, seller.opensProfileWith(ctx, other.Key), seller.opensProfileWith(ctx, seller.token))
+	return err
 }
 
 func hasNoAPIKeyAddresses(ctx context.Context, _ accountServer, member user) error {

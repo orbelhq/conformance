@@ -58,6 +58,7 @@ func All() []Check {
 		redisSessions(), sessionStoreChanges(), redisLimits(), redisIdempotency(),
 		receivedWebhooks(), sentWebhooks(), webhookTries(), webhookSignatures(),
 		callersWithAPIKeys(), apiKeyForms(), apiKeyEnds(), apiKeyMaximum(), apiKeysOfSuspendedUsers(), apiKeyLists(),
+		signedRequests(), refusedSignatures(), signatureReplays(), signingKeys(),
 	)
 }
 

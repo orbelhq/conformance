@@ -85,16 +85,16 @@ func (s webhookSender) signedByStandard(message webhookMessage) api.Request {
 func (s webhookSender) signedLikeTheBank(message webhookMessage) api.Request {
 	return api.Request{Method: http.MethodPost, Path: s.address, Body: message.body, Headers: map[string]string{
 		"Bank-Timestamp": message.timestamp(),
-		"Bank-Signature": hex.EncodeToString(digest(s.secret, message.timestamp()+"."+message.body)),
+		"Bank-Signature": hex.EncodeToString(hmacSHA256(s.secret, message.timestamp()+"."+message.body)),
 	}}
 }
 
 // standardSignature of a content, which is the number, the time and the body, with a dot between them.
 func standardSignature(key, content string) string {
-	return "v1," + base64.StdEncoding.EncodeToString(digest(key, content))
+	return "v1," + base64.StdEncoding.EncodeToString(hmacSHA256(key, content))
 }
 
-func digest(key, content string) []byte {
+func hmacSHA256(key, content string) []byte {
 	code := hmac.New(sha256.New, []byte(key))
 	code.Write([]byte(content))
 

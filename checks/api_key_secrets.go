@@ -47,36 +47,44 @@ func beginsKeysWithThePrefix(ctx context.Context, witness Witness) error {
 	})
 }
 
-// makesRandomKeys creates many keys: one checksum out of five begins with a zero.
 func makesRandomKeys(ctx context.Context, server apiKeyServer) error {
-	const (
-		keysToRead = 40
-		few        = 8
-	)
-
 	seller, err := server.createKeyOwner(ctx, sellerRole)
 	if err != nil {
 		return err
 	}
 
+	return areRandomKeys(func() (string, error) {
+		created, err := seller.createKey(ctx, keyName)
+
+		return created.Key, err
+	})
+}
+
+// areRandomKeys creates many keys, and checks their form: one checksum out of five begins with a zero.
+func areRandomKeys(create func() (string, error)) error {
+	const (
+		keysToRead = 40
+		few        = 8
+	)
+
 	form := regexp.MustCompile(`^acme_[0-9A-Za-z]{49}$`)
 	parts := map[string]bool{}
 
 	for range keysToRead {
-		created, err := seller.createKey(ctx, keyName)
+		key, err := create()
 		if err != nil {
 			return err
 		}
 
-		if !form.MatchString(created.Key) {
-			return fmt.Errorf("the key is %q, expected acme_ and 49 letters or digits", created.Key)
+		if !form.MatchString(key) {
+			return fmt.Errorf("the key is %q, expected acme_ and 49 letters or digits", key)
 		}
 
-		if err := hasRightChecksum(created.Key); err != nil {
+		if err := hasRightChecksum(key); err != nil {
 			return err
 		}
 
-		random := randomPartOf(created.Key)
+		random := randomPartOf(key)
 		parts["begins with "+random[:few]] = true
 		parts["ends with "+random[len(random)-few:]] = true
 	}

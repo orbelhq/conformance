@@ -83,7 +83,7 @@ func refusesEndedKeys(ctx context.Context, server apiKeyServer) error {
 		seller.send(ctx, http.MethodDelete, address, "").Is(http.StatusNoContent),
 		seller.isRefusedWith(ctx, key.Key),
 		seller.opensProfileWith(ctx, kept.Key),
-		seller.send(ctx, http.MethodDelete, keys, "").Is(http.StatusNoContent),
+		seller.send(ctx, http.MethodPost, revokeAllKeys, "").Is(http.StatusNoContent),
 		seller.isRefusedWith(ctx, kept.Key),
 		other.opensProfileWith(ctx, otherKey.Key),
 	)

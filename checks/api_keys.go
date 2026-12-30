@@ -94,7 +94,7 @@ func refusesKeysElsewhere(ctx context.Context, server apiKeyServer) error {
 		isCallerNotAccepted(caller.requestKey(ctx, keyName)),
 		isCallerNotAccepted(caller.send(ctx, http.MethodGet, keys, "")),
 		isCallerNotAccepted(caller.send(ctx, http.MethodDelete, keys+"/"+key.ID, "")),
-		isCallerNotAccepted(caller.send(ctx, http.MethodDelete, keys, "")),
+		isCallerNotAccepted(caller.send(ctx, http.MethodPost, revokeAllKeys, "")),
 		seller.opensProfileWith(ctx, key.Key),
 		seller.isSignedIn(ctx),
 	)

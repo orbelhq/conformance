@@ -13,6 +13,8 @@ import (
 
 const (
 	keys = "/v1/api-keys"
+	// revokeAllKeys ends every key of the caller.
+	revokeAllKeys = keys + "/revoke-all"
 	// profile accepts an API key.
 	profile = "/v1/profiles/current"
 	// privateProfile gives the same answer, and accepts only a session.

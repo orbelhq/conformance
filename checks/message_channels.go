@@ -1,0 +1,118 @@
+package checks
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"maps"
+	"slices"
+	"strings"
+
+	"github.com/orbelhq/conformance/program"
+)
+
+func messageChannels() []Check {
+	return []Check{
+		{Says: "refuses to start in production when no company carries a channel, and says where to write it",
+			Rules: []string{"B31", "B2"}, Step: 10, Run: onWitnessIn("notifications", refusesWithoutACompany)},
+		{Says: "shows a message in the terminal of a developer when no company carries it",
+			Rules: []string{"B35", "B2"}, Step: 10,
+			Run: onWitnessIn("notifications", func(ctx context.Context, witness Witness) error {
+				run := onSQLiteProject(startNotifier(onDeveloperMachine(), showsAMessage))
+
+				return run(ctx, faultyWitness(witness, "no-company"))
+			})},
+		{Says: "refuses to start without the setting of a company, on the machine of a developer too",
+			Rules: []string{"B2"}, Step: 10, Run: onWitnessIn("notifications", refusesWithoutACompanySetting)},
+		{Says: "refuses to start with a wrong line of the channels, on the machine of a developer too",
+			Rules: []string{"B31", "B38"}, Step: 10, Run: onWitnessIn("notifications", refusesWrongLines)},
+	}
+}
+
+// startWithCompanies gives every setting that the companies need: only what the check looks for is wrong. No company is
+// called.
+func startWithCompanies(more program.Settings) program.Settings {
+	settings := companySettings(slices.Repeat([]string{"127.0.0.1:9"}, 4))
+	maps.Copy(settings, more)
+
+	return settings
+}
+
+// refusesWithoutACompany wants one sentence with the file `Channels` and the call `sms(`. Each language has its own
+// capital letters for them.
+func refusesWithoutACompany(ctx context.Context, witness Witness) error {
+	refusal := startRefusal{settings: startWithCompanies(nil)}
+
+	output, err := refusal.output(ctx, faultyWitness(witness, "no-company"))
+	if err != nil {
+		return err
+	}
+
+	for line := range strings.Lines(output) {
+		sentence := strings.ToLower(sentenceOf(line))
+		if strings.Contains(sentence, "channels") && strings.Contains(sentence, "sms(") {
+			return nil
+		}
+	}
+
+	return fmt.Errorf("no sentence gives the file and the line to write: %.800s", output)
+}
+
+// sentenceOf leaves out the stack trace of a line of the logs. Another line is a sentence already.
+func sentenceOf(line string) string {
+	var written program.Line
+	if json.Unmarshal([]byte(line), &written) != nil {
+		return line
+	}
+
+	return fmt.Sprint(written["message"], " ", written["exception.message"])
+}
+
+func showsAMessage(ctx context.Context, server notifier) error {
+	return server.whileRuns(ctx, program.Work, func(worker *program.Server) error {
+		order, err := server.placeOrder(ctx, phoneNumber(anyCountry, 1))
+		if err = errors.Join(err, server.ship(ctx, order)); err != nil {
+			return err
+		}
+
+		return askUntilRight(ctx, func() error {
+			if !strings.Contains(worker.Output.Text(), "Your order "+order+" left.") {
+				return errors.New("the terminal of the worker does not show the message")
+			}
+
+			return server.showsNoJobOf(ctx, shippedNotification)
+		})
+	})
+}
+
+func refusesWithoutACompanySetting(ctx context.Context, witness Witness) error {
+	return refusesInEachEnvironment(func(more program.Settings) error {
+		settings := startWithCompanies(more)
+		delete(settings, "ALPHA_SMS_URL")
+
+		return startRefusal{settings, []string{"ALPHA_SMS_URL"}}.check(ctx, witness)
+	})
+}
+
+func refusesInEachEnvironment(refuses func(program.Settings) error) error {
+	return errors.Join(refuses(nil), refuses(onDeveloperMachine()))
+}
+
+func refusesWrongLines(ctx context.Context, witness Witness) error {
+	var failures []error
+
+	for _, folder := range []string{
+		"two-lines", "too-many-weights", "too-few-weights", "failover-and-weights", "failover-and-sticky",
+		"sticky-and-weights", "prefix-on-last-line", "wrong-company",
+	} {
+		err := refusesInEachEnvironment(func(more program.Settings) error {
+			return refusesFaultyWitness(folder, startRefusal{settings: startWithCompanies(more)})(ctx, witness)
+		})
+		if err != nil {
+			failures = append(failures, fmt.Errorf("%s: %w", folder, err))
+		}
+	}
+
+	return errors.Join(failures...)
+}

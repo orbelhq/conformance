@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"slices"
 	"strings"
 
 	"github.com/orbelhq/conformance/api"
@@ -18,7 +19,7 @@ const (
 func origins() []Check {
 	return []Check{
 		{Says: "lets no website call it without a setting", Rules: []string{"P15"}, Step: 6, Run: allowsNoSite},
-		{Says: "lets the websites of ALLOWED_ORIGINS call it, and no other one",
+		{Says: "lets the websites of ALLOWED_ORIGINS call it, with a fixed list of headers, and no other one",
 			Rules: []string{"P15"}, Step: 6,
 			Run: onServer(program.Settings{"ALLOWED_ORIGINS": "https://team.example.com," + ourSite}, allowsItsSites)},
 		{Says: "refuses to start with a website that is not well written",
@@ -65,7 +66,7 @@ func allowsItsSites(ctx context.Context, server *program.Server) error {
 
 	question := from(ourSite, http.MethodOptions)
 	question.Headers["Access-Control-Request-Method"] = http.MethodGet
-	question.Headers["Access-Control-Request-Headers"] = "authorization"
+	question.Headers["Access-Control-Request-Headers"] = strings.Join(sortedInLowercase(sentHeaders()), ",")
 	before := client.Send(ctx, question)
 
 	if before.Failure() == nil && before.Status >= http.StatusMultipleChoices {
@@ -77,7 +78,10 @@ func allowsItsSites(ctx context.Context, server *program.Server) error {
 		before.Failure(),
 		headerContains(before, allowedHeader, ourSite),
 		headerContains(before, "Access-Control-Allow-Methods", http.MethodGet),
-		headerContains(before, "Access-Control-Allow-Headers", "authorization"),
+		listsOnly(before, "Access-Control-Allow-Headers", sentHeaders()),
+		listsOnly(answer, "Access-Control-Expose-Headers", readHeaders()),
+		before.CheckHeader("Access-Control-Max-Age", "600"),
+		allowsNoOtherHeader(ctx, client),
 	)
 
 	for _, site := range []string{
@@ -87,6 +91,55 @@ func allowsItsSites(ctx context.Context, server *program.Server) error {
 	}
 
 	return errors.Join(failures...)
+}
+
+// sentHeaders are those that a website may send.
+func sentHeaders() []string {
+	return []string{
+		"Authorization", "Content-Type", "Idempotency-Key", "If-Match", "If-None-Match", "X-Request-Id", "traceparent",
+	}
+}
+
+// readHeaders are those that a website may read.
+func readHeaders() []string {
+	return []string{
+		"ETag", "Location", "Retry-After", "RateLimit", "RateLimit-Policy", "X-Request-Id", "Content-Disposition",
+		"Deprecation", "Sunset", "Link",
+	}
+}
+
+// listsOnly compares two lists of names of headers, in any order and with any capitals.
+func listsOnly(answer api.Answer, name string, expected []string) error {
+	written := strings.Join(answer.Headers.Values(name), ",")
+	listed := sortedInLowercase(strings.Split(strings.ReplaceAll(written, " ", ""), ","))
+	wanted := sortedInLowercase(expected)
+
+	if !slices.Equal(listed, wanted) {
+		return answer.Wrong("%s lists %q, expected %q", name, listed, wanted)
+	}
+
+	return nil
+}
+
+// sortedInLowercase writes names of headers as a browser does.
+func sortedInLowercase(names []string) []string {
+	return slices.Sorted(strings.SplitSeq(strings.ToLower(strings.Join(names, ",")), ","))
+}
+
+// allowsNoOtherHeader accepts any answer that does not allow the header.
+func allowsNoOtherHeader(ctx context.Context, client api.Client) error {
+	question := from(ourSite, http.MethodOptions)
+	question.Headers["Access-Control-Request-Method"] = http.MethodGet
+	question.Headers["Access-Control-Request-Headers"] = "x-other"
+
+	answer := client.Send(ctx, question)
+
+	allowed := strings.ToLower(strings.Join(answer.Headers.Values("Access-Control-Allow-Headers"), ","))
+	if strings.Contains(allowed, "x-other") || strings.Contains(allowed, "*") {
+		return answer.Wrong("a website may send the header X-Other")
+	}
+
+	return answer.Failure()
 }
 
 func headerContains(answer api.Answer, name, expected string) error {

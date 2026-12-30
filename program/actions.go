@@ -61,6 +61,16 @@ func WriteRefusedNote(ctx context.Context) *exec.Cmd {
 	return exec.CommandContext(ctx, "./program", "run", "WriteRefusedNote", "text=hello")
 }
 
+// WriteTaggedNote asks for an action that has an optional list, `tags`.
+func WriteTaggedNote(ctx context.Context) *exec.Cmd {
+	return exec.CommandContext(ctx, "./program", "run", "WriteTaggedNote", "text=hello")
+}
+
+// WriteSignedNote asks for an action that has an optional group of fields, `signature`.
+func WriteSignedNote(ctx context.Context) *exec.Cmd {
+	return exec.CommandContext(ctx, "./program", "run", "WriteSignedNote", "text=hello")
+}
+
 // Greet runs an action whose name is in two domains.
 func Greet(ctx context.Context) *exec.Cmd {
 	return exec.CommandContext(ctx, "./program", "run", "Greet")

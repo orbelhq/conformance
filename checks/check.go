@@ -54,7 +54,7 @@ func All() []Check {
 		accountStarts(), sessionTokens(), sessionsDuringPasswordChange(), sessionLists(),
 		passwords(), signInLimits(), guards(), encryption(), terminalActions(), securityEvents(),
 		requestOrder(), middlewares(), stepDurations(), silentDatabases(),
-		storeSettings(), cacheActivation(), caches(), cacheOutages(), comfortLocks(), sharedStores(),
+		storeSettings(), cacheActivation(), caches(), cacheOutages(), comfortLocks(), fullRedis(), sharedStores(),
 		redisSessions(), sessionStoreChanges(), redisLimits(), redisIdempotency(),
 		receivedWebhooks(), sentWebhooks(), webhookSignatures(),
 	)

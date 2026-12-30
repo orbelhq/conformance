@@ -85,6 +85,8 @@ and those named below.
   the time when it is closed. This action receives another input, or gives another answer.
 - In `faults/scattered-middlewares`, two domains, `Doors` and `Windows`, each write a global middleware in
   their own file of routes. The refusal names both files.
+- The folder `empty` is a project as `orbel new` gives it, with its own `program`: it has no domain, no address, and only the
+  migrations of `orbel new`.
 - The folders `accounts`, `request-order`, `cache`, `webhooks`, `api-keys`, `files`, `jobs`, `schedules`, `services`,
   `background-calls` and `notifications` are other witnesses, with their own
   `program` and their own `migrations`. They are described at the end.
@@ -508,6 +510,7 @@ expect a refusal without them.
 | `POST /v1/sessions` | Everybody | The action `SignIn`. Receives `userId`, required, and opens a session for it without a password, as in the witness `request-order`. The route says `limitSignInAttempts('userId')` |
 | `GET /v1/profiles/current` | A signed in user, or an API key | Answers with the `id` of the caller |
 | `GET /v1/private-profiles/current` | A signed in user | The same action |
+| `POST /v1/profiles/current/close` | A signed in user. The route says `recentLogin` | Answers 204, and changes nothing |
 | `POST /v1/admin-greetings` | The guard `AdminOnly`, with a session or an API key | Answers 204 |
 | `GET /v1/badge-profiles/current` | A signed in user, or a badge | The same action as `GET /v1/profiles/current` |
 | `POST /v1/badge-admin-greetings` | The guard `AdminOnly`, with a session or a badge | Answers 204 |

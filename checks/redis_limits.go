@@ -3,7 +3,6 @@ package checks
 import (
 	"context"
 	"errors"
-	"net/http"
 	"strconv"
 	"time"
 
@@ -107,7 +106,7 @@ func letServersMeet(ctx context.Context, servers ...api.Client) error {
 
 	var failures []error
 	for _, server := range servers {
-		failures = append(failures, server.Get(ctx, "/health/live").Is(http.StatusNoContent))
+		failures = append(failures, checkAlive(server.Get(ctx, "/health/live")))
 	}
 
 	return errors.Join(failures...)

@@ -11,20 +11,22 @@ import (
 )
 
 func passwords() []Check {
-	return []Check{
+	return append(commonPasswords(), []Check{
+		{Says: "refuses a password that is too short or too long",
+			Rules: []string{"J4"}, Step: 6, Run: onAccountServer(nil, withMember(refusesWrongLengths))},
+		{Says: "refuses a common password, whatever its capital letters",
+			Rules: []string{"J4"}, Step: 6, Run: onAccountServer(nil, withMember(refusesOtherCapitalLetters))},
 		{Says: "ends every session of a user when the action asks for it",
 			Rules: []string{"J3", "J32"}, Step: 6, Run: onAccountServer(nil, withMember(changesAPassword))},
 		{Says: "ends no session when the action refuses after it asked for it",
 			Rules: []string{"J3"}, Step: 6, Run: onAccountServer(nil, withMember(keepsSessionsWhenTheChangeIsRefused))},
-		{Says: "refuses a password that is too short, too long or well known",
-			Rules: []string{"J4"}, Step: 6, Run: onAccountServer(nil, withMember(refusesWeakPasswords))},
 		{Says: "verifies a password, and refuses an empty one",
 			Rules: []string{"J54"}, Step: 6, Run: onAccountServer(nil, withMember(verifiesPasswords))},
 		{Says: "takes as long to refuse a password when the user does not exist",
 			Rules: []string{"J54", "J5"}, Step: 6, Run: onAccountServer(nil, withMember(takesAsLongForAnUnknownUser))},
 		{Says: "generates random passwords that it accepts",
 			Rules: []string{"J54"}, Step: 6, Run: onAccountServer(nil, withMember(generatesPasswords))},
-	}
+	}...)
 }
 
 func changesAPassword(ctx context.Context, _ accountServer, member user) error {
@@ -132,35 +134,4 @@ func generatesPasswords(ctx context.Context, server accountServer, member user) 
 	}
 
 	return nil
-}
-
-func refusesWeakPasswords(ctx context.Context, _ accountServer, member user) error {
-	const shortest, longest = 12, 128
-
-	// The last four are in the list of the 100,000 most used passwords of the NCSC.
-	weak := []string{
-		"",
-		strings.Repeat("é", shortest-1),
-		strings.Repeat("é", longest+1),
-		"1q2w3e4r5t6y",
-		"qwerty123456",
-		"123456654321",
-		"blackpanther",
-	}
-
-	failures := make([]error, 0, len(weak))
-	for _, password := range weak {
-		failures = append(
-			failures,
-			member.changePassword(ctx, password).RefusesWith(http.StatusUnprocessableEntity, "weak_password"),
-		)
-	}
-
-	for _, length := range []int{shortest, longest} {
-		changed, err := member.replacePassword(ctx, string([]rune(strings.Repeat("ab7é", length))[:length]))
-		failures = append(failures, err)
-		member = changed
-	}
-
-	return errors.Join(failures...)
 }

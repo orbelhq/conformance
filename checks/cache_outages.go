@@ -12,8 +12,8 @@ import (
 
 func cacheOutages() []Check {
 	survives := func(store remoteStore, how string, silence func(*databases.TCPProxy)) Check {
-		run := func(ctx context.Context, server priceServer, proxy *databases.TCPProxy) error {
-			return server.survives(ctx, proxy, silence, store.failureEvent)
+		run := func(ctx context.Context, server priceServer, store proxiedStore) error {
+			return server.survives(ctx, store, silence)
 		}
 
 		return Check{
@@ -37,17 +37,17 @@ func cacheOutages() []Check {
 
 // throughAProxy puts a proxy before the store that this setting chooses.
 func throughAProxy(
-	store remoteStore, setting string, run func(context.Context, priceServer, *databases.TCPProxy) error,
+	store remoteStore, setting string, run func(context.Context, priceServer, proxiedStore) error,
 ) func(context.Context, Witness) error {
 	return store.behindAProxy(func(ctx context.Context, witness Witness, proxied proxiedStore) error {
 		return onPriceServer(proxied.chosenBy(setting), func(ctx context.Context, server priceServer) error {
-			return run(ctx, server, proxied.proxy)
+			return run(ctx, server, proxied)
 		})(ctx, witness)
 	})
 }
 
 func (s priceServer) survives(
-	ctx context.Context, proxy *databases.TCPProxy, silence func(*databases.TCPProxy), failureEvent string,
+	ctx context.Context, store proxiedStore, silence func(*databases.TCPProxy),
 ) error {
 	address, err := s.createPrice(ctx)
 	if err != nil {
@@ -63,12 +63,12 @@ func (s priceServer) survives(
 		return err
 	}
 
-	silence(proxy)
+	silence(store.proxy)
 
 	answers := errors.Join(s.answersAtOnce(ctx, others), s.answersWhileItsCacheRests(ctx, address))
-	warning := logsAWarning(ctx, s.process, failureEvent)
+	warning := logsAWarning(ctx, s.process, store.failureEvent)
 
-	proxy.Restore()
+	store.proxy.Restore()
 
 	return errors.Join(
 		answers, warning, eventually(ctx, "the cache", func() error { return s.keeps(ctx, address) }),

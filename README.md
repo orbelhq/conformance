@@ -42,3 +42,8 @@ The [shared checks](https://github.com/orbelhq/.github) and `go test ./...` must
 ## License
 
 Orbel is open source software licensed under the [MIT license](LICENSE).
+
+[commonpasswords/list.txt](commonpasswords/list.txt) holds the passwords of 12 to 128 characters of the list
+[100k-most-used-passwords-NCSC](https://github.com/danielmiessler/SecLists/blob/04314e6b06dc07e80da2f83175838c09f0bb0911/Passwords/Common-Credentials/100k-most-used-passwords-NCSC.txt)
+of SecLists, under [its MIT license](commonpasswords/LICENSE). The list comes from the National Cyber Security Centre of
+the United Kingdom.

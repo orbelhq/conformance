@@ -92,19 +92,19 @@ func keepsTheLockOfTheNextOwner(ctx context.Context, server priceServer) error {
 
 func refusesLocksWithout(
 	silence func(*databases.TCPProxy),
-) func(context.Context, priceServer, *databases.TCPProxy) error {
-	return func(ctx context.Context, server priceServer, proxy *databases.TCPProxy) error {
+) func(context.Context, priceServer, proxiedStore) error {
+	return func(ctx context.Context, server priceServer, redis proxiedStore) error {
 		if err := server.importPrices(ctx, 0).Is(http.StatusNoContent); err != nil {
 			return err
 		}
 
-		silence(proxy)
+		silence(redis.proxy)
 
 		refused := finishesWithin(silentStoreTimeout, func() error {
 			return errors.Join(isBusy(server.importPrices(ctx, 0)), isBusy(server.importPrices(ctx, 0)))
 		})
 
-		proxy.Restore()
+		redis.proxy.Restore()
 
 		return errors.Join(refused, eventually(ctx, "Redis", func() error {
 			return server.importPrices(ctx, 0).Is(http.StatusNoContent)

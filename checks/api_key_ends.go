@@ -13,8 +13,8 @@ func apiKeyEnds() []Check {
 	return append([]Check{
 		{Says: "gives an API key its name and an end, one year later unless its user says when",
 			Rules: []string{"J10", "H13"}, Step: 10, Run: onAPIKeyServer(nil, givesKeysAnEnd)},
-		{Says: "asks for a session of less than 10 minutes to create an API key",
-			Rules: []string{"J11"}, Step: 10, Run: onAPIKeyWitness(onPostgreSQLProject(asksForARecentSession))},
+		{Says: "asks for a session of less than 10 minutes to create an API key, and on a route that says so",
+			Rules: []string{"J11", "J30"}, Step: 10, Run: onAPIKeyWitness(onPostgreSQLProject(asksForARecentSession))},
 	}, onEachDatabaseWithAPIKeys(
 		Check{Says: "refuses an API key as soon as it ends, and no other one", Rules: []string{"J10", "D6"}, Step: 10},
 		refusesEndedKeys,

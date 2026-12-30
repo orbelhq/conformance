@@ -23,6 +23,8 @@ func starts() []Check {
 			Rules: []string{"P2"}, Step: 3, Run: treatsTheUnknownAsProduction},
 		{Says: "asks for no proxy on the machine of a developer",
 			Rules: []string{"P2"}, Step: 3, Run: startsLocallyWithoutProxies},
+		{Says: "starts a project that has no domain yet",
+			Rules: []string{"L23"}, Step: 6, Run: onWitnessIn("empty", onSQLiteProject(startsWithoutDomain))},
 		{Says: "answers no request before it has checked the project",
 			Rules: []string{"Y1"}, Step: 6, Run: stopsWithoutAnswering("closed-route")},
 		{Says: "never writes the password of the database",
@@ -30,6 +32,22 @@ func starts() []Check {
 		{Says: "answers on /health/live, and writes no log for it",
 			Rules: []string{"P10", "O3"}, Step: 3, Run: answersHealthChecks},
 	}
+}
+
+// startsWithoutDomain runs the project that `orbel new` gives, on a server and on the machine of a developer.
+func startsWithoutDomain(ctx context.Context, own project) error {
+	return checkEach(map[string]string{
+		"on a server": "production",
+		"locally":     "local",
+	}, func(environment string) error {
+		return own.withServer(ctx, program.Settings{"ENVIRONMENT": environment},
+			func(ctx context.Context, server projectServer) error {
+				return errors.Join(
+					checkAlive(server.client.Get(ctx, "/health/live")),
+					server.client.Get(ctx, "/").RefusesWith(http.StatusNotFound, "route_not_found"),
+				)
+			})
+	})
 }
 
 func refusesAMissingSetting(ctx context.Context, witness Witness) error {
@@ -93,10 +111,23 @@ func hidesTheDatabasePassword(ctx context.Context, witness Witness) error {
 	return err
 }
 
+// checkAlive accepts every status of success: the rules do not choose one for /health/live.
+func checkAlive(answer api.Answer) error {
+	if err := answer.Failure(); err != nil {
+		return err
+	}
+
+	if answer.Status < http.StatusOK || answer.Status >= http.StatusMultipleChoices {
+		return answer.Wrong("the status is %d, expected a success", answer.Status)
+	}
+
+	return nil
+}
+
 func answersHealthChecks(ctx context.Context, witness Witness) error {
 	answer := witness.API().Get(ctx, "/health/live")
-	if answer.Failure() != nil || answer.Status >= http.StatusMultipleChoices {
-		return errors.Join(answer.Failure(), answer.Wrong("the status is %d", answer.Status))
+	if err := checkAlive(answer); err != nil {
+		return err
 	}
 
 	// This one is written: once it is there, a line for the first one would be there too.

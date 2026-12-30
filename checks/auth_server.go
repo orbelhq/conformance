@@ -23,6 +23,7 @@ const (
 	unknownEmail   = "nobody@example.com"
 	nameOfService  = "Dinners"
 	authKey        = "the-key-of-the-codes-of-32-chars"
+	codeAges       = "ages/codes.sql"
 	lifetimeOfCode = 10 * time.Minute
 )
 
@@ -55,8 +56,7 @@ func withAuthServer(
 			return err
 		}
 
-		own.settings["AUTH_KEY"] = authKey
-		own.settings["SERVICE_NAME"] = nameOfService
+		maps.Copy(own.settings, authSettings())
 		maps.Copy(own.settings, settings)
 
 		return own.withMailServer(ctx, trustedMail(trusted), func(ctx context.Context, mailed serverWithMail) error {
@@ -70,6 +70,10 @@ func withAuthServer(
 	}
 }
 
+func authSettings() program.Settings {
+	return program.Settings{"AUTH_KEY": authKey, "SERVICE_NAME": nameOfService}
+}
+
 // whileCodesLeave runs the worker, which sends the e-mails.
 func whileCodesLeave(run func(context.Context, authServer) error) func(context.Context, authServer) error {
 	return func(ctx context.Context, server authServer) error {
@@ -78,7 +82,7 @@ func whileCodesLeave(run func(context.Context, authServer) error) func(context.C
 }
 
 func (s authServer) createUser(ctx context.Context, fields ...string) error {
-	return s.client.Post(ctx, "/v1/users", objectOf(fields...)).Is(http.StatusCreated)
+	return s.client.Post(ctx, users, objectOf(fields...)).Is(http.StatusCreated)
 }
 
 // codeRequest is the answer to a person who asks for a code.
@@ -94,16 +98,21 @@ func (s authServer) askForCode(ctx context.Context, path, email string) api.Answ
 	return s.client.Post(ctx, path, objectOf(field("email", email)))
 }
 
-// receiveCode asks for a code for `memberEmail`, and reads it in the e-mail that arrives next.
+// receiveCode asks for a code for `memberEmail`, and reads it.
 func (s authServer) receiveCode(ctx context.Context, path string) (emailedCode, error) {
-	received := len(s.triesFor(memberEmail))
+	return s.receiveCodeAt(ctx, memberEmail, func() api.Answer { return s.askForCode(ctx, path, memberEmail) })
+}
+
+// receiveCodeAt reads the code in the e-mail that arrives next at this address.
+func (s authServer) receiveCodeAt(ctx context.Context, email string, ask func() api.Answer) (emailedCode, error) {
+	received := len(s.triesFor(email))
 
 	var request codeRequest
-	if err := s.askForCode(ctx, path, memberEmail).Read(http.StatusAccepted, &request); err != nil {
+	if err := ask().Read(http.StatusAccepted, &request); err != nil {
 		return emailedCode{}, err
 	}
 
-	tries, err := s.waitForTries(ctx, received+1, memberEmail)
+	tries, err := s.waitForTries(ctx, received+1, email)
 	if err != nil {
 		return emailedCode{}, err
 	}
@@ -115,17 +124,22 @@ func (s authServer) receiveCode(ctx context.Context, path string) (emailedCode, 
 
 // codeIn gives the only group of 8 digits of an e-mail.
 func codeIn(sent smtp.Try) (string, error) {
-	message, err := sent.Read()
+	found, err := codesIn(sent)
 	if err != nil {
 		return "", err
 	}
 
-	found := regexp.MustCompile(`\b\d{8}\b`).FindAllString(message.Text, -1)
 	if len(found) != 1 {
-		return "", fmt.Errorf("the e-mail holds %d codes of 8 digits, expected one: %q", len(found), message.Text)
+		return "", fmt.Errorf("the e-mail holds the codes %q, expected only one", found)
 	}
 
 	return found[0], nil
+}
+
+func codesIn(sent smtp.Try) ([]string, error) {
+	message, err := sent.Read()
+
+	return regexp.MustCompile(`\b\d{8}\b`).FindAllString(message.Text, -1), err
 }
 
 // wrong gives another code of the same request.

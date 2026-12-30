@@ -27,6 +27,8 @@ func emailCodes() []Check {
 				Rules: []string{"J23"}, Step: 11, Run: onAuthServer(nil, refusesTheSixthTry)},
 			{Says: "refuses a code after 10 minutes, and not before",
 				Rules: []string{"J23"}, Step: 11, Run: onAuthWitness(onPostgreSQLProject(refusesAnOldCode))},
+			{Says: "keeps a code when the user asks for another one",
+				Rules: []string{"J23", "J24"}, Step: 11, Run: onAuthServer(nil, keepsTheFirstCode)},
 			{Says: "refuses a code with the id of another request",
 				Rules: []string{"J24"}, Step: 11, Run: onAuthServer(nil, tiesACodeToItsRequest)},
 			{Says: "refuses a code to sign in for a new password, and the other way round",
@@ -88,7 +90,6 @@ func (s authServer) sendWrongCodes(ctx context.Context, code emailedCode, times 
 	return errors.Join(failures...)
 }
 
-// refusesAnOldCode uses the first code before it asks for the second one: a core can keep only the last code of a user.
 func refusesAnOldCode(ctx context.Context, own project, database *databases.Database) error {
 	return withAuthServer(nil, whileCodesLeave(func(ctx context.Context, server authServer) error {
 		const minutes = int(lifetimeOfCode / time.Minute)
@@ -98,25 +99,30 @@ func refusesAnOldCode(ctx context.Context, own project, database *databases.Data
 			return err
 		}
 
-		err = errors.Join(server.ageCodes(ctx, database, minutes-1), server.signInWith(ctx, young).Is(http.StatusCreated))
+		err = errors.Join(
+			server.age(ctx, database, codeAges, minutes-1), server.signInWith(ctx, young).Is(http.StatusCreated),
+		)
 		old, oldErr := server.receiveCode(ctx, otps)
 
 		if err = errors.Join(err, oldErr); err != nil {
 			return err
 		}
 
-		return errors.Join(server.ageCodes(ctx, database, minutes), isWrongCode(server.signInWith(ctx, old)))
+		return errors.Join(server.age(ctx, database, codeAges, minutes), isWrongCode(server.signInWith(ctx, old)))
 	}))(ctx, own)
 }
 
-func (s authServer) ageCodes(ctx context.Context, database *databases.Database, minutes int) error {
-	for range minutes {
-		if err := s.runSQLFile(ctx, database, "ages/codes.sql"); err != nil {
-			return err
-		}
+func keepsTheFirstCode(ctx context.Context, server authServer) error {
+	first, err := server.receiveCode(ctx, otps)
+	second, secondErr := server.receiveCode(ctx, otps)
+
+	if err = errors.Join(err, secondErr); err != nil {
+		return err
 	}
 
-	return nil
+	return errors.Join(
+		server.signInWith(ctx, first).Is(http.StatusCreated), server.signInWith(ctx, second).Is(http.StatusCreated),
+	)
 }
 
 // tiesACodeToItsRequest gives the digits of the first code with the second request.

@@ -25,6 +25,18 @@ go run . -step 3 ../php-framework/tests/Witness
 It prints one line for each check, with the rules that ask for it. When a check fails, the next line says what came and
 what was expected, and the command ends with an error.
 
+### Play Google and Apple
+
+From the step 11, the checks play Google and Apple, whose addresses no setting changes. On the machine of the checks, their
+names must lead to this machine, and the suite must have the right to open the port 443, which nothing else uses:
+
+```bash
+echo '127.0.0.1 accounts.google.com www.googleapis.com appleid.apple.com' | sudo tee -a /etc/hosts
+```
+
+A container receives the same names with `--add-host`. Do it on a machine that only runs checks: while the line is there,
+nobody signs in with Google or Apple on it. One suite at a time can play them.
+
 ## What is checked
 
 [rules/rules.txt](rules/rules.txt) lists the 265 rules that a common test must prove, each with its step. The tests of

@@ -38,7 +38,7 @@ func authPackage() []Check {
 		authIdempotencyKeys(), devicePINs(), pinChanges(), secondProofs(), appSecrets(),
 		waitingSignIns(), firstApps(), mailboxProofs(), mfaChanges(),
 		smsStarts(), smsRequests(), smsCodes(), phoneChanges(), takenPhones(), smsSecrets(), newAccounts(), projectSignIns(),
-		passkeyChecks(),
+		passkeyChecks(), googleAndAppleChecks(),
 	)
 }
 
@@ -60,12 +60,16 @@ func onEachDatabaseWithAuth(check Check, run func(context.Context, authServer) e
 func withAuthServer(
 	settings program.Settings, run func(context.Context, authServer) error,
 ) func(context.Context, project) error {
-	return withEmptyAuthServer(settings, func(ctx context.Context, server authServer) error {
+	return withEmptyAuthServer(settings, afterCreatingTheMember(run))
+}
+
+func afterCreatingTheMember(run func(context.Context, authServer) error) func(context.Context, authServer) error {
+	return func(ctx context.Context, server authServer) error {
 		return errors.Join(
 			server.createUser(ctx, field("email", memberEmail), field("password", program.UserPassword)),
 			run(ctx, server),
 		)
-	})
+	}
 }
 
 // withEmptyAuthServer gives a server without `memberEmail`.
@@ -78,6 +82,14 @@ func withEmptyAuthServer(
 			return err
 		}
 
+		return withAuthServerTrusting(trusted, settings, run)(ctx, own)
+	}
+}
+
+func withAuthServerTrusting(
+	trusted smtp.Authority, settings program.Settings, run func(context.Context, authServer) error,
+) func(context.Context, project) error {
+	return func(ctx context.Context, own project) error {
 		maps.Copy(own.settings, authSettings())
 		maps.Copy(own.settings, settings)
 

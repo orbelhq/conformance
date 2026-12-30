@@ -37,7 +37,8 @@ type authServer struct {
 func authPackage() []Check {
 	return slices.Concat(
 		authStarts(), emailCodes(), codeRequests(), codeSecrets(), passwordResets(), emailChanges(), recentSignIns(),
-		authIdempotencyKeys(), devicePINs(), pinChanges(),
+		authIdempotencyKeys(), devicePINs(), pinChanges(), secondProofs(), appSecrets(),
+		waitingSignIns(), firstApps(), mailboxProofs(), mfaChanges(),
 	)
 }
 
@@ -59,6 +60,18 @@ func onEachDatabaseWithAuth(check Check, run func(context.Context, authServer) e
 func withAuthServer(
 	settings program.Settings, run func(context.Context, authServer) error,
 ) func(context.Context, project) error {
+	return withEmptyAuthServer(settings, func(ctx context.Context, server authServer) error {
+		return errors.Join(
+			server.createUser(ctx, field("email", memberEmail), field("password", program.UserPassword)),
+			run(ctx, server),
+		)
+	})
+}
+
+// withEmptyAuthServer gives a server without `memberEmail`.
+func withEmptyAuthServer(
+	settings program.Settings, run func(context.Context, authServer) error,
+) func(context.Context, project) error {
 	return func(ctx context.Context, own project) error {
 		trusted, err := smtp.NewAuthority()
 		if err != nil {
@@ -69,12 +82,7 @@ func withAuthServer(
 		maps.Copy(own.settings, settings)
 
 		return own.withMailServer(ctx, trustedMail(trusted), func(ctx context.Context, mailed serverWithMail) error {
-			server := authServer{mailed}
-
-			return errors.Join(
-				server.createUser(ctx, field("email", memberEmail), field("password", program.UserPassword)),
-				run(ctx, server),
-			)
+			return run(ctx, authServer{mailed})
 		})
 	}
 }
@@ -91,7 +99,13 @@ func whileCodesLeave(run func(context.Context, authServer) error) func(context.C
 }
 
 func (s authServer) createUser(ctx context.Context, fields ...string) error {
-	return s.client.Post(ctx, users, objectOf(fields...)).Is(http.StatusCreated)
+	_, err := s.createIdentifiedUser(ctx, fields...)
+
+	return err
+}
+
+func (s authServer) createIdentifiedUser(ctx context.Context, fields ...string) (string, error) {
+	return textOf(s.client.Post(ctx, users, objectOf(fields...)), http.StatusCreated, "id")
 }
 
 // codeRequest is the answer to a person who asks for a code.

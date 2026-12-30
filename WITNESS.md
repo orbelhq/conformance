@@ -932,6 +932,16 @@ The folder `auth/pins` holds another project, which works when it is copied alon
 and `ages`. It is the project `auth` with a second line in `SignInMethods`, `SignInMethod::pin()`. The witness `auth`
 itself has no PIN.
 
+The folder `auth/mfa` holds a third project, which works when it is copied alone too. It is the project `auth/pins` with a
+third line, `SignInMethod::mfa()->exceptAfter(SignInWithPin::class)`, and with what `orbel add auth --with mfa` writes.
+
+- Its folder `migrations` holds the files of `auth/pins`, with the same names, and others after them: one check starts
+  `auth/pins`, then `auth/mfa` on the same database.
+- `POST /v1/users/{userId}/reset-mfa` is public, and names the action `ResetMfa` of the package. It answers 200 with
+  the `enrollmentCode` that this action gives.
+- `ages` holds two more files for PostgreSQL. `waiting-sign-ins.sql` makes every sign in that waits one minute older, and
+  `enrollment-codes.sql` makes every code of the team one hour older.
+
 The folder `auth/faults` holds other projects, each with its own `program` and its own `migrations`. Each one is the project
 `auth` with one difference, and must refuse to start. When the compiler of the language refuses one of them, `program` ends
 with this refusal.
@@ -941,4 +951,5 @@ with this refusal.
 | `method-written-twice` | `SignInMethods` holds the same line twice |
 | `no-user-provider` | No class follows `UserProvider` |
 | `two-user-providers` | Two classes follow it: `AuthUserProvider` and `OtherUserProvider` |
+| `mfa-exemption-without-route` | A second line, `SignInMethod::mfa()->exceptAfter(SignInWithPin::class)`, and no `SignInMethod::pin()` |
 | `no-user-creator` | The line is `SignInMethod::emailOtp()->createsAccount()` |

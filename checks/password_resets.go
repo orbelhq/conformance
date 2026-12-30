@@ -39,7 +39,11 @@ func (s authServer) member() user {
 }
 
 func (u user) chooseReplacementPassword(ctx context.Context) api.Answer {
-	return u.send(ctx, http.MethodPost, packagePasswordChange, objectOf(field("newPassword", replacementPassword)))
+	return u.choosePassword(ctx, replacementPassword)
+}
+
+func (u user) choosePassword(ctx context.Context, next string) api.Answer {
+	return u.send(ctx, http.MethodPost, packagePasswordChange, objectOf(field("newPassword", next)))
 }
 
 func choosesAFirstPassword(ctx context.Context, server authServer) error {

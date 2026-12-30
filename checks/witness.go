@@ -5,6 +5,8 @@ import (
 	"encoding/json"
 	"path/filepath"
 	"strings"
+
+	"github.com/orbelhq/conformance/api"
 )
 
 // The addresses of the witness. WITNESS.md describes them.
@@ -47,6 +49,22 @@ func quoted(text string) string {
 	}
 
 	return string(written)
+}
+
+// textOf reads one field of the JSON object of an answer, which must be a text that is not empty.
+func textOf(answer api.Answer, status int, name string) (string, error) {
+	var fields map[string]any
+
+	if err := answer.Read(status, &fields); err != nil {
+		return "", err
+	}
+
+	text, isText := fields[name].(string)
+	if !isText || text == "" {
+		return "", answer.Wrong("the answer has no text in %q", name)
+	}
+
+	return text, nil
 }
 
 // eachOn runs each of these checks on the witness that `on` gives.

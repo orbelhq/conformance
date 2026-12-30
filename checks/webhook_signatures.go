@@ -26,13 +26,7 @@ func webhookSignatures() []Check {
 }
 
 func (p webhookPublisher) secretOf(ctx context.Context, subscriber string) (string, error) {
-	var shown struct {
-		Secret string `json:"secret"`
-	}
-
-	err := p.client.Post(ctx, subscribers+"/"+subscriber+"/show-secret", "").Read(http.StatusOK, &shown)
-
-	return shown.Secret, err
+	return textOf(p.client.Post(ctx, subscribers+"/"+subscriber+"/show-secret", ""), http.StatusOK, "secret")
 }
 
 // renewSecretOf gives the new secret of a subscriber.

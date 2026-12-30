@@ -987,6 +987,25 @@ The folder `auth/passkeys-as-only-line` holds an eighth project, which works whe
 user, ends every session of the user with the class `Sessions`, and answers 204. It never opens one: it is not a way to
 sign in. The project must start, because the password opens the first session.
 
+The folder `auth/google-and-apple` holds a ninth project, which works when it is copied alone too. It is the project
+`auth` with three lines in `SignInMethods`: `emailOtp()`, `google()->createsAccount()` and `apple()->createsAccount()`. Its
+class `AuthUserCreator` is the one of `auth/new-accounts`: a user can have no email. `ages` holds one more file for
+PostgreSQL, `id-token-nonces.sql`, which makes every nonce one minute older.
+
+- The checks give `GOOGLE_CLIENT_IDS`, `APPLE_CLIENT_IDS`, `APPLE_TEAM_ID`, `APPLE_KEY_ID` and `APPLE_PRIVATE_KEY`, which
+  holds the whole file `.p8`, with its lines. The start must refuse the absence of each one, except the three last ones
+  with `ENVIRONMENT=local`.
+- No setting changes the address of Google or of Apple. The names `accounts.google.com`, `www.googleapis.com` and
+  `appleid.apple.com` lead to the machine of the checks, as the [README](README.md#play-google-and-apple) says, and
+  `ALLOWED_PRIVATE_HOSTS` names them with the port 443. The checks answer there at the real addresses:
+  `https://www.googleapis.com/oauth2/v3/certs` and `https://appleid.apple.com/auth/keys` for the keys, and
+  `/.well-known/openid-configuration` of both issuers for the discovery document of OpenID Connect. `SSL_CERT_FILE` holds the authority of their certificates.
+
+The folder `auth/google-for-known-users` holds a tenth project, which works when it is copied alone too. It is the project
+`auth/google-and-apple` with `SignInMethod::google()` as its only line, without `createsAccount()`, and without
+`AuthUserCreator`. Its routes are `POST /v1/sessions` to `SignIn`, `POST /v1/users` to `CreateUser`, and
+`POST /v1/users/{userId}/suspend` to `SuspendUser`.
+
 The folder `auth/faults` holds other projects, each with its own `program` and its own `migrations`. Each one is the
 project `auth` with one difference, and must refuse to start. Those named `sms-…` are the project `auth/sms`, and those
 named `passkey-…` are `auth/passkeys-as-only-line`. When the compiler of the language refuses one of them, `program` ends

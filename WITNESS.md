@@ -45,6 +45,8 @@ and those named below.
 - `./program serve --with-worker` does what `serve` does, and the background work too.
 - `./program jobs` lists what waits and what is set aside, with the name of each action. `./program jobs retry --all`
   tries again everything that is set aside.
+- One check gives `METRICS_HOST`, to `serve` and to `worker`. Another one gives neither `METRICS_PORT` nor
+  `METRICS_WORKER_PORT`: the core then takes 9464 and 9465, which must be free.
 - Some checks give more settings: `DATABASE_REPLICA_URL`, `DATABASE_CONNECTIONS`, `CACHE_STORE`, `RATE_LIMIT_STORE`,
   `LOCK_STORE`, `IDEMPOTENCY_STORE`, `REDIS_URL`, `MEMCACHED_URL`, `ALLOWED_PRIVATE_HOSTS`, `LOG_HIDDEN_FIELDS` and
   `ALLOWED_ORIGINS`. `program` gives them to the core as they are, and adds none.

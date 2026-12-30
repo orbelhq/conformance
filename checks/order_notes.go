@@ -82,6 +82,11 @@ func (s noteServer) addNote(ctx context.Context, order, text string) error {
 	return s.client.Post(ctx, orders+"/"+order+"/notes", "{"+field("text", text)+"}").Is(http.StatusNoContent)
 }
 
+func (s noteServer) addRefusedNote(ctx context.Context, order string) error {
+	return s.client.Post(ctx, orders+"/"+order+"/notes", `{"text":"refused","isRefused":true}`).
+		RefusesWith(http.StatusConflict, "note_refused")
+}
+
 func (s noteServer) changePrinter(ctx context.Context, state string) error {
 	return s.client.Post(ctx, "/v1/printer-states", "{"+field("state", state)+"}").Is(http.StatusNoContent)
 }

@@ -5,11 +5,10 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
-	"regexp"
-	"strconv"
 	"time"
 
 	"github.com/orbelhq/conformance/api"
+	"github.com/orbelhq/conformance/metrics"
 	"github.com/orbelhq/conformance/program"
 )
 
@@ -82,8 +81,6 @@ func measuresTheOldestJob(ctx context.Context, server noteServer) error {
 	}
 
 	return server.whileRuns(ctx, program.Work, func(worker *program.Server) error {
-		workerClient := api.Client{Address: worker.Metrics}
-
 		err := errors.Join(server.waitUntilPrinted(ctx, free, "free,more"), server.waitUntilCounted(ctx, held, 1))
 
 		time.Sleep(2 * quietTime)
@@ -91,26 +88,21 @@ func measuresTheOldestJob(ctx context.Context, server noteServer) error {
 		return errors.Join(
 			err,
 			server.addNote(ctx, held, "next"),
-			oldestJobWaits(ctx, workerClient, 2*quietTime, time.Since(started)+time.Second),
+			oldestJobWaits(ctx, worker, 2*quietTime, time.Since(started)+time.Second),
 			server.changePrinter(ctx, printerReady),
 			server.waitUntilPrinted(ctx, held, fragileNote+",next"),
-			askUntilRight(ctx, func() error { return oldestJobWaits(ctx, workerClient, 0, 0) }),
+			askUntilRight(ctx, func() error { return oldestJobWaits(ctx, worker, 0, 0) }),
 		)
 	})
 }
 
-func oldestJobWaits(ctx context.Context, worker api.Client, shortest, longest time.Duration) error {
-	answer := worker.Get(ctx, "/metrics")
-	if err := answer.Is(http.StatusOK); err != nil {
+func oldestJobWaits(ctx context.Context, worker *program.Server, shortest, longest time.Duration) error {
+	page, err := metrics.Read(ctx, worker.Metrics)
+	if err != nil {
 		return err
 	}
 
-	found := regexp.MustCompile(`(?m)^orbel_events_oldest_pending_seconds ([0-9.e+]+)$`).FindStringSubmatch(answer.Body)
-	if found == nil {
-		return answer.Wrong("the measure orbel_events_oldest_pending_seconds is missing")
-	}
-
-	seconds, err := strconv.ParseFloat(found[1], 64)
+	seconds, err := page.Value("orbel_events_oldest_pending_seconds", nil)
 	if err == nil && (seconds < shortest.Seconds() || seconds > longest.Seconds()) {
 		err = fmt.Errorf("the oldest job waits for %g seconds, expected %s to %s", seconds, shortest, longest)
 	}

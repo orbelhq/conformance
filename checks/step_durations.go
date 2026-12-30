@@ -7,13 +7,11 @@ import (
 	"maps"
 	"math"
 	"net/http"
-	"regexp"
 	"slices"
-	"strconv"
 	"strings"
 	"time"
 
-	"github.com/orbelhq/conformance/api"
+	"github.com/orbelhq/conformance/metrics"
 	"github.com/orbelhq/conformance/program"
 )
 
@@ -188,41 +186,24 @@ func exposesStepMetrics(ctx context.Context, server checkpointServer) error {
 		return err
 	}
 
-	answer := api.Client{Address: server.process.Metrics}.Get(ctx, "/metrics")
-	if err := answer.Is(http.StatusOK); err != nil {
+	page, err := metrics.Read(ctx, server.process.Metrics)
+	if err != nil {
 		return err
 	}
 
 	failures := make([]error, 0, len(stepNames()))
 
 	for _, step := range stepNames() {
-		count := stepMetric(answer.Body, "orbel_step_duration_seconds_count", step)
-		seconds := stepMetric(answer.Body, "orbel_step_duration_seconds_sum", step)
+		labels := metrics.Labels{"http_route": slowCheckpoints, "step": step}
+		seconds, err := page.Value("orbel_step_duration_seconds_sum", labels)
 		isSlow := step == "action" || step == "middlewares"
 
-		if count != requests || isSlow != (seconds >= requests*slowPart.Seconds()) {
-			failures = append(failures, fmt.Errorf("the step %s has a count of %v and a sum of %v s", step, count, seconds))
+		if err == nil && isSlow != (seconds >= requests*slowPart.Seconds()) {
+			err = fmt.Errorf("the step %s lasted %g s", step, seconds)
 		}
+
+		failures = append(failures, err, page.Is(requests, "orbel_step_duration_seconds_count", labels))
 	}
 
 	return errors.Join(failures...)
-}
-
-// stepMetric gives the value of a metric for one step of the slow route, and -1 when it is absent.
-func stepMetric(metrics, name, step string) float64 {
-	const absent = -1
-
-	for line := range strings.Lines(metrics) {
-		found := regexp.MustCompile(`^(\w+)\{(.*)\} (\S+)`).FindStringSubmatch(line)
-		if found == nil || found[1] != name || !strings.Contains(found[2], `http_route="`+slowCheckpoints+`"`) ||
-			!strings.Contains(found[2], `step="`+step+`"`) {
-			continue
-		}
-
-		if value, err := strconv.ParseFloat(found[3], 64); err == nil {
-			return value
-		}
-	}
-
-	return absent
 }

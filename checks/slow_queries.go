@@ -2,6 +2,7 @@ package checks
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"net/http"
 	"slices"
@@ -10,6 +11,7 @@ import (
 
 	"github.com/orbelhq/conformance/api"
 	"github.com/orbelhq/conformance/databases"
+	"github.com/orbelhq/conformance/metrics"
 	"github.com/orbelhq/conformance/program"
 )
 
@@ -42,19 +44,19 @@ func measuresStatements(ctx context.Context, witness Witness) error {
 		return err
 	}
 
-	answer := api.Client{Address: witness.Server.Metrics}.Get(ctx, "/metrics")
-	if err := answer.Is(http.StatusOK); err != nil {
+	page, err := metrics.Read(ctx, witness.Server.Metrics)
+	if err != nil {
 		return err
 	}
 
-	for line := range strings.Lines(answer.Body) {
-		isMeasure := strings.HasPrefix(line, "db_client_operation_duration_seconds_count{")
-		if isMeasure && strings.Contains(line, `db_operation_name="INSERT"`) && strings.Contains(line, "db_system_name=") {
+	written := page.All("db_client_operation_duration_seconds_count", metrics.Labels{"db_operation_name": "INSERT"})
+	for _, one := range written {
+		if one.Value > 0 && one.Labels["db_system_name"] != "" {
 			return nil
 		}
 	}
 
-	return answer.Wrong("no db_client_operation_duration_seconds for an INSERT")
+	return errors.New("no db_client_operation_duration_seconds for an INSERT")
 }
 
 // writesASlowStatement makes the core wait for a parcel that another program keeps.

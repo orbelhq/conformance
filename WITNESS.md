@@ -78,6 +78,9 @@ and those named below.
   receives the sessions and opens one. The route is public, and says `limitSignInAttempts`.
 - When the compiler of the language refuses one of these two last faults, `program` ends with this refusal, which names
   the class.
+- In `faults/inner-class`, the action `OpenDoor`, at `POST /v1/doors`, receives the class `DoorKeeper`, which asks to receive
+  the class with which the core finds who calls. The core builds this class and uses it at each request, but keeps it for
+  itself. When the compiler of the language refuses it, `program` ends with this refusal, which names `DoorKeeper`.
 - In `faults/feature-input` and `faults/feature-answer`, `GET /v1/quotes` is behind a feature and names another action for
   the time when it is closed. This action receives another input, or gives another answer.
 - In `faults/scattered-middlewares`, two domains, `Doors` and `Windows`, each write a global middleware in
@@ -484,6 +487,8 @@ expect a refusal without them.
 
 - A user has a `role`: `seller` or `admin`. The guard `AdminOnly` reads it at each request, and lets the role
   `admin` in.
+- The project recognizes a badge by itself, with its class `BadgeCallers`, which keeps the contract `Callers` of the core.
+  A badge arrives in `Authorization: Badge`, then the `id` of a user of the project. With any other text, the class recognizes nobody.
 - `ages` holds files of SQL for PostgreSQL, written for the tables of the core. A check runs `session-store.sql` after
   `migrate` and before the server starts: a session that is older than this moment is over. It runs each of the two others
   several times while the server runs, and their effects add up. The core must then follow what the database says.
@@ -504,12 +509,15 @@ expect a refusal without them.
 | `GET /v1/profiles/current` | A signed in user, or an API key | Answers with the `id` of the caller |
 | `GET /v1/private-profiles/current` | A signed in user | The same action |
 | `POST /v1/admin-greetings` | The guard `AdminOnly`, with a session or an API key | Answers 204 |
+| `GET /v1/badge-profiles/current` | A signed in user, or a badge | The same action as `GET /v1/profiles/current` |
+| `POST /v1/badge-admin-greetings` | The guard `AdminOnly`, with a session or a badge | Answers 204 |
 | `POST /v1/transfers` | A signed in user, or a signed request | Receives `amount`, an integer, required. Stores a transfer of the caller, then answers 201 with its `id` and `amount`. An amount under 1 is refused with the conflict `empty_transfer`, inside the transaction |
 | `GET /v1/transfers` | A signed in user, or a signed request | A page of the transfers of the caller, with the same fields |
 | `GET /v1/transfers/{transferId}` | A signed in user, or a signed request | One transfer of the caller |
 
 The four addresses of `/v1/api-keys` come from the core, because some routes accept a program. The routes of the
-transfers say `accepts(SignedRequests)`, and the two that accept an API key say `accepts(ApiKeys)`.
+transfers say `accepts(SignedRequests)`, the two that accept an API key say
+`accepts(ApiKeys)`, and the two that accept a badge say `accepts(BadgeCallers)`.
 
 ## The witness that stores files
 

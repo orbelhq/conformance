@@ -140,18 +140,7 @@ func (o keyOwner) createKey(ctx context.Context, name string, more ...string) (n
 
 // opensProfileWith checks that a session or a key opens the profile of this user.
 func (o keyOwner) opensProfileWith(ctx context.Context, token string) error {
-	var shown struct {
-		ID string `json:"id"`
-	}
-
-	answer := o.sendWith(ctx, token, http.MethodGet, profile)
-
-	err := answer.Read(http.StatusOK, &shown)
-	if err == nil && shown.ID != o.id {
-		err = answer.Wrong("the caller is not the user %q", o.id)
-	}
-
-	return err
+	return o.opensProfileAt(ctx, profile, "Bearer "+token)
 }
 
 func (o keyOwner) isRefusedWith(ctx context.Context, token string) error {

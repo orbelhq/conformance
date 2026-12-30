@@ -38,8 +38,8 @@ func stepDurations() []Check {
 
 func stepNames() []string {
 	return []string{
-		"route", "caller", "default_limit", "middlewares", "guards", "input", "route_limits", "transaction", "action",
-		"response", "send",
+		"queue", "route", "caller", "default_limit", "middlewares", "guards", "input", "route_limits", "transaction",
+		"action", "response", "send",
 	}
 }
 

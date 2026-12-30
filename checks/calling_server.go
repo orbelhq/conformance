@@ -52,9 +52,24 @@ func onCallingServerWith(
 	settings func(hosts ...string) program.Settings, services int, run func(context.Context, callingServer) error,
 ) func(context.Context, Witness) error {
 	return func(ctx context.Context, witness Witness) error {
-		opened, hosts := startCalledServices(services)
+		opened, _ := startCalledServices(services)
 		defer closeAll(opened)
 
+		return callingServices(opened, settings, run)(ctx, witness)
+	}
+}
+
+// callingServices starts the witness `services` with the addresses of these services.
+func callingServices(
+	opened []*calledService, settings func(hosts ...string) program.Settings,
+	run func(context.Context, callingServer) error,
+) func(context.Context, Witness) error {
+	hosts := make([]string, 0, len(opened))
+	for _, service := range opened {
+		hosts = append(hosts, service.Listener.Addr().String())
+	}
+
+	return func(ctx context.Context, witness Witness) error {
 		return onWitnessIn("services", onNewSQLiteServer(
 			settings(hosts...), func(ctx context.Context, process *program.Server) error {
 				return run(ctx, callingServer{process, api.Client{Address: process.Address}, opened})

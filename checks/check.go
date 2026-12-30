@@ -59,7 +59,7 @@ func All() []Check {
 		requestOrder(), middlewares(), stepDurations(), busyServers(), silentDatabases(),
 		storeSettings(), cacheActivation(), caches(), keptViews(), cacheOutages(), comfortLocks(), fullRedis(),
 		sharedStores(), redisSessions(), sessionStoreChanges(), redisLimits(), redisIdempotency(),
-		receivedWebhooks(), sentWebhooks(), webhookTries(), webhookSignatures(),
+		receivedWebhooks(), webhookPayments(), sentWebhooks(), webhookTries(), webhookSignatures(),
 		callersWithAPIKeys(), apiKeyForms(), apiKeyEnds(), apiKeyMaximum(), apiKeysOfSuspendedUsers(), apiKeyLists(),
 		signedRequests(), refusedSignatures(), signatureReplays(), signingKeys(),
 		uploads(), refusedUploads(), simultaneousUploads(), downloads(), publicFiles(), erasedFiles(), lostFiles(),

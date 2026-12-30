@@ -49,6 +49,9 @@ and those named below.
   tries again everything that is set aside.
 - Some checks give `SENTRY_DSN`, with `ALLOWED_PRIVATE_HOSTS` that names its host. The service that answers there reads
   the envelopes of Sentry, at `/api/42/envelope/`, not compressed or with `gzip` or `deflate`.
+- When this service fails, or does not answer, the checks wait one minute at most for the line `sentry.failed`, at the
+  level `warn`. For the traces, it is `otlp.failed`. The whole program writes each one once per minute at most, and never
+  the key of `SENTRY_DSN`.
 - Some checks give `OTEL_EXPORTER_OTLP_ENDPOINT`, the address of a service that reads the traces at `/v1/traces`, in
   protobuf or in JSON, with or without `gzip`. One check listens on the ports 4317 and 4318, which must be free, and gives
   no setting.
@@ -517,25 +520,37 @@ Its folder is `webhooks`. It has no users, and each route is public. Its folder 
 `orbel add webhooks` and `orbel add jobs` write, `…_create_received_webhooks.sql` and `…_create_background_jobs.sql`.
 The checks give `CARD_WEBHOOK_SECRET`, `WALLET_WEBHOOK_SECRET`, `BANK_WEBHOOK_SECRET` and `WEBHOOK_SENDING_KEY`.
 
-An `Order` is an aggregate with `paid`, a whole number that starts at 0, and a confirmation. Its `id` is an identifier of
+An `Order` is an aggregate with `paid`, a whole number that starts at 0, a confirmation, and what it keeps of its last
+payment: `method`, a text, empty at the start, and `tip`, a `Decimal`, 0 at the start. Its `id` is an identifier of
 the core.
 
 | Address | What it does |
 | --- | --- |
-| `POST /v1/orders` | Receives nothing. Places an order that is not confirmed, and answers 201 with its `id` and `paid` |
-| `GET /v1/orders/{orderId}` | Answers with `id` and `paid` |
+| `POST /v1/orders` | Receives nothing. Places an order that is not confirmed, and answers 201 with its `id`, `paid`, `method` and `tip` |
+| `GET /v1/orders/{orderId}` | Answers with `id`, `paid`, `method` and `tip` |
 | `POST /v1/orders/{orderId}/confirm` | Confirms the order. Answers 204 |
 
 Three services send a webhook when an order receives a payment. Each address declares one type, `payment.succeeded`, and
-gives it to the same action, which receives `orderId`, required, and `amount`, required, from 1 to 1000000. The action
-adds the amount to `paid`. An order that is not confirmed refuses it with the conflict `order_not_confirmed`. A webhook
+gives it to the same action. It receives `orderId`, required, `amount`, required, from 1 to 1000000, `method`, a text that
+is `card` when it is absent, and `tip`, a `Decimal` that is 0 when it is absent. The action adds the amount to `paid`, and
+keeps the two others. An order that is not confirmed refuses it with the conflict `order_not_confirmed`. A webhook
 that is received answers 204.
 
 | Address | Its secret | How the service signs |
 | --- | --- | --- |
 | `POST /v1/webhooks/cards` | `CARD_WEBHOOK_SECRET` | Standard Webhooks |
 | `POST /v1/webhooks/wallets` | `WALLET_WEBHOOK_SECRET` | Standard Webhooks |
-| `POST /v1/webhooks/bank` | `BANK_WEBHOOK_SECRET` | `BankSignature`, a class of the project, as in the page « Briques communes »: the header `Bank-Timestamp` holds the time in seconds, and `Bank-Signature` the HMAC-SHA256, in hexadecimal, of this time, a dot, and the body. The secret is the key as it is written. The body holds `id`, the number of the message, then `type` and `data` |
+| `POST /v1/webhooks/bank` | `BANK_WEBHOOK_SECRET` | `BankSignature`, a class of the project, as in the page « Briques communes »: the header `Bank-Timestamp` holds the time in seconds, and `Bank-Signature` the HMAC-SHA256, in hexadecimal, of this time, a dot, and the body. The secret is the key as it is written. The body holds `id`, the number of the message, then `type` and `data`. The class reads it with the JSON of the webhook that the core gives, which keeps every digit |
+
+The folder `faults`, in the folder of this witness, holds three other projects, each with its own `program` and its own
+`migrations`. Each one is this witness with one difference in the line of `/v1/webhooks/cards`, and must refuse to start.
+The refusal names this address. When the compiler of the language refuses one of them, `program` ends with this refusal.
+
+| Folder | Difference |
+| --- | --- |
+| `no-type` | The line declares no type |
+| `type-written-twice` | The line declares `payment.succeeded` twice |
+| `value-in-address` | The address is `/v1/webhooks/cards/{shop}` |
 
 `ages/received-webhooks.sql`, in the folder of this witness, holds SQL for PostgreSQL. It moves 29 days back every moment
 that the core compares with the 30 days of a received webhook, for all the rows. A check runs it twice, while the server runs or once

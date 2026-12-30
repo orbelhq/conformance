@@ -119,8 +119,10 @@ type orderServer struct {
 }
 
 type orderView struct {
-	ID   string `json:"id"`
-	Paid int    `json:"paid"`
+	ID     string `json:"id"`
+	Paid   int    `json:"paid"`
+	Method string `json:"method"`
+	Tip    string `json:"tip"`
 }
 
 const orders = "/v1/orders"

@@ -9,6 +9,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/orbelhq/conformance/api"
 	"github.com/orbelhq/conformance/program"
@@ -62,6 +63,10 @@ func refusesTooMany(ctx context.Context, witness Witness) error {
 }
 
 func acceptsRequestsPerMinute(ctx context.Context, client api.Client) error {
+	if err := awaitLongEnoughMinute(ctx); err != nil {
+		return err
+	}
+
 	answers := atOnce(3*perMinute, func() api.Answer { return client.Get(ctx, countries+"FR") })
 
 	accepted, err := countOf(answers, http.StatusOK, http.StatusTooManyRequests)
@@ -69,15 +74,27 @@ func acceptsRequestsPerMinute(ctx context.Context, client api.Client) error {
 		return err
 	}
 
-	// The minute of the core can end in the middle: the caller then has a second one.
-	if accepted != perMinute && accepted != 2*perMinute {
+	if accepted != perMinute {
 		return fmt.Errorf("%d requests were accepted, expected %d", accepted, perMinute)
 	}
 
-	// Another request could fall in the next minute, and be accepted.
 	refused := slices.IndexFunc(answers, func(one api.Answer) bool { return one.Status == http.StatusTooManyRequests })
 
 	return saysWhenToComeBack(answers[refused])
+}
+
+// awaitLongEnoughMinute waits for the next minute when this one ends soon: each one gives the whole limit again.
+func awaitLongEnoughMinute(ctx context.Context) error {
+	const enough = 10 * time.Second
+
+	now := time.Now()
+
+	next := now.Truncate(time.Minute).Add(time.Minute)
+	if next.Sub(now) >= enough {
+		return nil
+	}
+
+	return sleep(ctx, next.Sub(now))
 }
 
 func saysWhenToComeBack(refused api.Answer) error {

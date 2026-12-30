@@ -130,28 +130,24 @@ func sharesRequestsPerMinute(ctx context.Context, witness Witness) error {
 	})(ctx, witness)
 }
 
-// acceptsFromOneCaller sends more requests than expected, at once and in turn to these servers. It asks for two
-// callers, because the minute of one can end in the middle.
+// acceptsFromOneCaller sends more requests than expected, at once and in turn to these servers.
 func acceptsFromOneCaller(ctx context.Context, expected int, servers ...api.Client) error {
-	accepted := 0
-
-	for number := range 2 {
-		var sent atomic.Int64
-
-		address := fmt.Sprintf("198.51.100.%d", number+1)
-		answers := atOnce(4*expected, func() api.Answer {
-			from := addressedCaller{servers[int(sent.Add(1))%len(servers)], address}
-
-			return from.send(ctx, api.Request{Method: http.MethodGet, Path: countries + "FR"})
-		})
-
-		found, err := countOf(answers, http.StatusOK, http.StatusTooManyRequests)
-		if err != nil || found == expected {
-			return err
-		}
-
-		accepted = found
+	if err := awaitLongEnoughMinute(ctx); err != nil {
+		return err
 	}
 
-	return fmt.Errorf("%d requests of one caller were accepted, expected %d", accepted, expected)
+	var sent atomic.Int64
+
+	answers := atOnce(4*expected, func() api.Answer {
+		from := addressedCaller{servers[int(sent.Add(1))%len(servers)], "198.51.100.1"}
+
+		return from.send(ctx, api.Request{Method: http.MethodGet, Path: countries + "FR"})
+	})
+
+	accepted, err := countOf(answers, http.StatusOK, http.StatusTooManyRequests)
+	if err == nil && accepted != expected {
+		err = fmt.Errorf("%d requests of one caller were accepted, expected %d", accepted, expected)
+	}
+
+	return err
 }

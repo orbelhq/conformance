@@ -7,6 +7,8 @@ import (
 	"net/http"
 	"strconv"
 	"time"
+
+	"github.com/orbelhq/conformance/databases"
 )
 
 func webhookTries() []Check {
@@ -20,7 +22,7 @@ func webhookTries() []Check {
 				"/broken": failsOnce(http.StatusInternalServerError, 0),
 			}, triesAgainAfterOneSecond)},
 		{Says: "waits 15 seconds for a subscriber that does not answer, and does not delay the others",
-			Rules: []string{"B17", "B18"}, Step: 10, Run: givesUpAfter15Seconds},
+			Rules: []string{"B17", "B18", "F18"}, Step: 10, Run: givesUpAfter15Seconds},
 		{Says: "stops after the answer 410, and tells the project",
 			Rules: []string{"B19"}, Step: 10, Run: onPublisherWitness(map[string]http.HandlerFunc{
 				"/gone": answersAlways(http.StatusGone),
@@ -100,9 +102,9 @@ func (d delivery) hasTheRightTime() error {
 	return nil
 }
 
-func givesUpAfter15Seconds(ctx context.Context, witness Witness) error {
-	waited := make(chan time.Duration, 1)
-	silent := func(_ http.ResponseWriter, request *http.Request) {
+// staysSilent gives the time that the first caller waited.
+func staysSilent(waited chan<- time.Duration) http.HandlerFunc {
+	return func(_ http.ResponseWriter, request *http.Request) {
 		started := time.Now()
 
 		<-request.Context().Done()
@@ -112,8 +114,12 @@ func givesUpAfter15Seconds(ctx context.Context, witness Witness) error {
 		default:
 		}
 	}
+}
 
-	return onPublisherWitness(map[string]http.HandlerFunc{"/silent": silent},
+// givesUpAfter15Seconds needs a worker with several places: with SQLite, it has only one.
+func givesUpAfter15Seconds(ctx context.Context, witness Witness) error {
+	waited := make(chan time.Duration, 1)
+	send := onPublisherWithReceiver(map[string]http.HandlerFunc{"/silent": staysSilent(waited)},
 		func(ctx context.Context, publisher webhookPublisher, receiver *webhookReceiver) error {
 			err := errors.Join(
 				publisher.subscribeAll(ctx, receiver, "/before", "/silent", "/after"),
@@ -134,7 +140,11 @@ func givesUpAfter15Seconds(ctx context.Context, witness Witness) error {
 
 				return endsAfter15Seconds(waited)
 			})
-		})(ctx, witness)
+		})
+
+	return onOrderWitness(onPostgreSQLProject(func(ctx context.Context, own project, _ *databases.Database) error {
+		return send(ctx, own)
+	}))(ctx, witness)
 }
 
 func (r *webhookReceiver) receivesOneOnEach(ctx context.Context, paths ...string) error {

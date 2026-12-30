@@ -20,6 +20,10 @@ func refusedIdempotencyKeys() []Check {
 			Rules: []string{"H10"}, Step: 4, Run: onIdempotentAPI(refusesALongKey)},
 		{Says: "refuses a key when the project did not ask to keep them",
 			Rules: []string{"H10", "H25", "T2"}, Step: 4, Run: refusesKeysWhenNotEnabled},
+		{Says: "refuses a key for a search and outside a transaction, even when the project keeps the keys",
+			Rules: []string{"H10"}, Step: 4, Run: onIdempotentAPI(refusesKeysWhereNoneIsKept)},
+		{Says: "refuses a key for a sign in, even when the project keeps the keys",
+			Rules: []string{"H10"}, Step: 6, Run: onAccountServer(keysInDatabase(), withMember(refusesTheKeyOfASignIn))},
 		{Says: "refuses to start when IDEMPOTENCY_STORE is not a store",
 			Rules: []string{"T2"}, Step: 4, Run: refusesAnUnknownIdempotencyStore},
 	}
@@ -43,6 +47,30 @@ func refusesKeysWhenNotEnabled(ctx context.Context, witness Witness) error {
 			RefusesWith(http.StatusBadRequest, "idempotency_not_enabled"),
 		hasGrams(ctx, witness.API(), address, 0),
 	)
+}
+
+func refusesKeysWhereNoneIsKept(ctx context.Context, client api.Client) error {
+	address, _, err := register(ctx, client)
+	if err != nil {
+		return err
+	}
+
+	const closing = `{"units":"one"}`
+
+	return errors.Join(
+		client.Send(ctx, withKey(newIdempotencyKey(), parcels+"/search", `{"sender":"Ada"}`)).
+			RefusesWith(http.StatusBadRequest, "idempotency_not_enabled"),
+		client.Send(ctx, withKey(newIdempotencyKey(), address+"/units", closing)).
+			RefusesWith(http.StatusBadRequest, "idempotency_not_enabled"),
+		// A parcel closes once: the refused request did not close it.
+		client.Post(ctx, address+"/units", closing).Is(http.StatusNoContent),
+	)
+}
+
+func refusesTheKeyOfASignIn(ctx context.Context, _ accountServer, member user) error {
+	return member.client.
+		Send(ctx, withKey(newIdempotencyKey(), sessions, member.credentials())).
+		RefusesWith(http.StatusBadRequest, "idempotency_not_enabled")
 }
 
 func refusesAUsedKey(ctx context.Context, client api.Client) error {

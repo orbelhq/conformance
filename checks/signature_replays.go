@@ -19,6 +19,8 @@ func signatureReplays() []Check {
 				)},
 			{Says: "lets a nonce serve once, even after a wrong signature had it",
 				Rules: []string{"J60", "J61"}, Step: 10, Run: onAPIKeyServer(nil, withPartner(usesANonceOnce))},
+			{Says: "lets two keys use the same nonce",
+				Rules: []string{"J61"}, Step: 10, Run: onAPIKeyServer(nil, withPartner(sharesANonce))},
 		},
 		onEachDatabaseWithAPIKeys(
 			Check{Says: "runs a signed write once, and lets a signed read come again",
@@ -72,17 +74,30 @@ func (p signingPartner) refusesAfterAFailure(ctx context.Context) error {
 func usesANonceOnce(ctx context.Context, partner signingPartner) error {
 	nonce := newNonce(shortestNonce)
 
-	send := func(signer signingPartner, amount int) api.Answer {
-		signature := signer.newSignature()
-		signature.setText("nonce", nonce)
+	return errors.Join(
+		isUnauthenticated(partner.withWrongSecret().transferWith(ctx, nonce, 1)),
+		partner.transferWith(ctx, nonce, 1).Is(http.StatusCreated),
+		isUnauthenticated(partner.transferWith(ctx, nonce, 2)),
+	)
+}
 
-		return signer.client.Send(ctx, signature.sign(transferOf(amount)))
-	}
+// transferWith signs a transfer with this nonce.
+func (p signingPartner) transferWith(ctx context.Context, nonce string, amount int) api.Answer {
+	signature := p.newSignature()
+	signature.setText("nonce", nonce)
+
+	return p.client.Send(ctx, signature.sign(transferOf(amount)))
+}
+
+func sharesANonce(ctx context.Context, partner signingPartner) error {
+	other, err := partner.withSigningKey(ctx)
+	nonce := newNonce(shortestNonce)
 
 	return errors.Join(
-		isUnauthenticated(send(partner.withWrongSecret(), 1)),
-		send(partner, 1).Is(http.StatusCreated),
-		isUnauthenticated(send(partner, 2)),
+		err,
+		partner.transferWith(ctx, nonce, 1).Is(http.StatusCreated),
+		other.transferWith(ctx, nonce, 1).Is(http.StatusCreated),
+		isUnauthenticated(other.transferWith(ctx, nonce, 1)),
 	)
 }
 

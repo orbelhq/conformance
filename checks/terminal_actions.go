@@ -11,6 +11,8 @@ import (
 
 func terminalActions() []Check {
 	return []Check{
+		{Says: "runs no action that has an optional list or an optional group of fields, and says it",
+			Rules: []string{"L26"}, Step: 6, Run: onAccountServer(nil, refusesListsAndGroups)},
 		{Says: "runs an action from the terminal, for the caller `system`",
 			Rules: []string{"L26", "F34"}, Step: 6, Run: onAccountServer(nil, runsAsSystem)},
 		{Says: "checks the fields of an action that runs from the terminal",
@@ -36,6 +38,15 @@ func (s accountServer) checkSystemNoteCount(ctx context.Context, expected int) e
 	}
 
 	return err
+}
+
+// refusesListsAndGroups gives every required field: only the optional list, or the optional group, is in the way.
+func refusesListsAndGroups(ctx context.Context, server accountServer) error {
+	return errors.Join(
+		server.refuses(ctx, "WriteTaggedNote", program.WriteTaggedNote),
+		server.refuses(ctx, "WriteAuthoredNote", program.WriteAuthoredNote),
+		server.checkSystemNoteCount(ctx, 0),
+	)
 }
 
 func runsAsSystem(ctx context.Context, server accountServer) error {

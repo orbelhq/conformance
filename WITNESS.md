@@ -950,6 +950,10 @@ third line, `SignInMethod::mfa()->exceptAfter(SignInWithPin::class)`, and with w
   `auth/pins`, then `auth/mfa` on the same database.
 - `POST /v1/users/{userId}/reset-mfa` is public, and names the action `ResetMfa` of the package. It answers 200 with
   the `enrollmentCode` that this action gives.
+- The project writes two sign ins, `SignInWithBadge` at `POST /v1/badge-sessions` and `SignInWithPinPad` at
+  `POST /v1/pin-pad-sessions`. Both are public, receive `userId`, count the tries with `limitSignInAttempts('userId')`, and
+  open a session of this user without another proof: they answer 201 with the session, or 202 with the sign in that waits.
+  Only the route of the first one says `withoutMfa()`.
 - `ages` holds two more files for PostgreSQL. `waiting-sign-ins.sql` makes every sign in that waits one minute older, and
   `enrollment-codes.sql` makes every code of the team one hour older.
 
@@ -960,6 +964,11 @@ with this class of the witness `notifications` and its setting `ALPHA_SMS_URL`. 
 company and the mail server. The package gives the addresses `POST /v1/phone/change` and
 `POST /v1/phone/confirm`. The SMS of a code holds what its e-mail holds. The SMS that tells the old phone about a change
 holds no group of 8 digits.
+
+The folder `auth/new-accounts` holds a fifth project, which works when it is copied alone too. It is the project
+`auth/sms`, with `createsAccount()` on its two lines. Its class `AuthUserCreator` follows `UserCreator`: it keeps a new user
+without a password, with the email that it receives. A user who came with a phone has no email. When another user has this
+email already, `create` lets the refusal of the project through.
 
 The folder `auth/faults` holds other projects, each with its own `program` and its own `migrations`. Each one is the
 project `auth`, or `auth/sms` for the last three, with one difference, and must refuse to start. When the compiler of

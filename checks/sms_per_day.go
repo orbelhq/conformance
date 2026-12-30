@@ -13,7 +13,7 @@ import (
 )
 
 const (
-	// smsPerDay is what the witness `auth/sms` writes on its line.
+	// smsPerDay is what the witnesses `auth/sms` and `auth/new-accounts` write on their line.
 	smsPerDay = 12
 	// The day still allows this number when the requests arrive together.
 	smsLeft = 3

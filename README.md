@@ -18,6 +18,7 @@ go run . -step 3 ../php-framework/tests/Witness
 | --- | --- |
 | `-step 3` | Only the checks up to this step of the construction |
 | `-rule H6` | Only the checks of this rule |
+| `-short` | Leaves out each check that takes more than 10 minutes, and names it: today, the 25 minutes of `M10`. Do that check in a second command, with `-rule M10` and without `-short` |
 | `-database postgresql://…` | One MySQL or PostgreSQL database for every server, instead of SQLite, for the first witness. It must be empty |
 | `-no-container` | For Go, Rust and Node.js, which build their classes in plain code: the refusal of a circle need not name it all |
 

@@ -38,6 +38,9 @@ type receivedCall struct {
 	method  string
 	headers http.Header
 	content sentContent
+	body    string
+	// status is what the service answered.
+	status int
 }
 
 func startCalledService() *calledService {
@@ -98,7 +101,8 @@ func (s *calledService) willWait(wait time.Duration) *calledService {
 }
 
 func (s *calledService) receive(answer http.ResponseWriter, request *http.Request) {
-	call := receivedCall{time.Now(), request.Method, request.Header.Clone(), readContent(request)}
+	call := receivedCall{at: time.Now(), method: request.Method, headers: request.Header.Clone()}
+	call.content, call.body = readContent(request)
 	planned := s.keep(call)
 
 	if sleep(request.Context(), planned.wait) != nil {
@@ -150,10 +154,10 @@ func (s *calledService) keep(call receivedCall) plannedAnswer {
 	s.mutex.Lock()
 	defer s.mutex.Unlock()
 
-	s.received = append(s.received, call)
-
 	planned := s.next
 	planned.status = s.statuses[0]
+	call.status = planned.status
+	s.received = append(s.received, call)
 
 	if len(s.statuses) > 1 {
 		s.statuses = s.statuses[1:]

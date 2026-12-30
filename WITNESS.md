@@ -41,9 +41,10 @@ and those named below.
   `mysqldump` and `mysql`, are installed.
 - `./program worker` does the background work, until it is stopped. On the port `METRICS_WORKER_PORT`, the core
   answers at `/health/live`, `/health/ready` and `/metrics`. Only the witnesses `webhooks`, `files`,
-  `jobs` and `schedules` need it. Two of them may run at the same time.
+  `jobs`, `schedules`, `background-calls` and `notifications` need it. Two of them may run at the same time.
 - `./program serve --with-worker` does what `serve` does, and the background work too.
-- `./program jobs` lists what waits and what is set aside, with the name of each action. `./program jobs retry --all`
+- `./program jobs` lists what waits and what is set aside, with the name of each action or notification.
+  `./program jobs retry --all`
   tries again everything that is set aside.
 - Some checks give `SENTRY_DSN`, with `ALLOWED_PRIVATE_HOSTS` that names its host. The service that answers there reads
   the envelopes of Sentry, at `/api/42/envelope/`, not compressed or with `gzip` or `deflate`.
@@ -80,8 +81,8 @@ and those named below.
   the time when it is closed. This action receives another input, or gives another answer.
 - In `faults/scattered-middlewares`, two domains, `Doors` and `Windows`, each write a global middleware in
   their own file of routes. The refusal names both files.
-- The folders `accounts`, `request-order`, `cache`, `webhooks`, `api-keys`, `files`, `jobs`, `schedules`, `services` and
-  `background-calls` are other witnesses, with their own
+- The folders `accounts`, `request-order`, `cache`, `webhooks`, `api-keys`, `files`, `jobs`, `schedules`, `services`,
+  `background-calls` and `notifications` are other witnesses, with their own
   `program` and their own `migrations`. They are described at the end.
   The first witness has no users.
 - Several servers run at the same time from the same directory: `program` writes nothing in it. Only two
@@ -677,3 +678,47 @@ actions of this domain listen to the events, both outside a transaction:
 | `SendLongCall` | 40 seconds | Calls `url` with `POST` and without a body, with 30 seconds and 3 MB for this call: `withTimeout` and `withMaxMegabytes`. Then keeps the `Answer` |
 
 An `Answer` is kept in a unit of work. No action catches the error of a service.
+
+## The witness `notifications`
+
+A project that writes to its customers. Its folder `migrations` also holds the file that `orbel add jobs` writes. Every
+route is public. The settings name each company in `ALLOWED_PRIVATE_HOSTS`.
+
+| Address | What it does |
+| --- | --- |
+| `POST /v1/orders` | Receives `phone`, a text that can be absent. Keeps a new `Order`, and answers 201 with its `id` |
+| `POST /v1/orders/{orderId}/phones` | Receives the same field. Changes the phone number of the order, or takes it away, and answers 204 |
+| `POST /v1/orders/{orderId}/shipments` | Receives nothing. Adds 1 to the shipments of the order, which records the event `OrderShipped`, and answers 204 |
+| `POST /v1/orders/{orderId}/payments` | Receives nothing. The order records the event `OrderPaid`. Answers 204 |
+| `GET /v1/shipment-counts/{orderId}` | Answers 200 with `total`, how many times `OrderShipped` was listened to for this order |
+
+`Order` belongs to the domain `Orders`. It has its phone number and the number of its shipments. Both events have only
+`orderId`. The domain `Statistics` listens to `OrderShipped`, and keeps one line for each.
+
+Two notifications of `Orders` read the phone number of the order with its `Queries`. Without a number, `to` is null:
+
+| Notification | Event | Channels | Text |
+| --- | --- | --- | --- |
+| `OrderShippedNotification` | `OrderShipped` | SMS, and `toWhatsapp`, a channel that the project adds | `Your order {orderId} left.` |
+| `OrderPaidNotification` | `OrderPaid`, `within('3 seconds')` | SMS | `Your order {orderId} is paid.` |
+
+The jobs of `OrderShippedNotification` have a limit of 20 seconds.
+
+Four companies carry the messages. Each class receives its setting in its constructor, and catches nothing. To send, it
+calls the address of this setting with `POST` and the JSON `{ "to": "…", "text": "…" }`:
+
+| Class | Setting |
+| --- | --- |
+| `AlphaSms` | `ALPHA_SMS_URL` |
+| `BetaSms` | `BETA_SMS_URL` |
+| `GammaSms` | `GAMMA_SMS_URL` |
+| `MetaWhatsapp` | `META_WHATSAPP_URL` |
+
+`Channels` has these lines for the SMS, in this order, and one for `toWhatsapp`, with `MetaWhatsapp`:
+
+| `forPrefix` | Companies | How they share the messages |
+| --- | --- | --- |
+| `+225` | `AlphaSms`, `BetaSms` | `failover` |
+| `+226`, `+2257` | `AlphaSms`, `BetaSms`, `GammaSms` | `weights` 3, 2 and 1 |
+| `+227` | `AlphaSms`, `BetaSms`, `GammaSms` | `sticky` |
+| None | `AlphaSms`, `BetaSms`, `GammaSms` | Each has its turn |

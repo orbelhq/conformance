@@ -8,14 +8,11 @@ import (
 	"time"
 
 	"github.com/orbelhq/conformance/api"
-	"github.com/orbelhq/conformance/databases"
 	"github.com/orbelhq/conformance/program"
 )
 
 func redisLimits() []Check {
-	cut, freeze := (*databases.TCPProxy).Cut, (*databases.TCPProxy).Freeze
-
-	return []Check{
+	checks := []Check{
 		{Says: "counts REQUESTS_PER_MINUTE for all the servers together, in Redis",
 			Rules: []string{"H18"}, Step: 7,
 			Run: onTwoServersWithRedisLimits(sharesRequestsPerMinuteInRedis)},
@@ -28,15 +25,18 @@ func redisLimits() []Check {
 					redis.countsAgain(ctx, func() error { return exportTogether(ctx, one, other) }),
 				)
 			})},
-		{Says: "holds the limit of a route in the database when Redis is cut",
-			Rules: []string{"H23", "R5"}, Step: 7, Run: onTwoServersWithRedisLimits(exportsWithoutRedis(cut))},
-		{Says: "holds the limit of a route in the database when Redis is frozen",
-			Rules: []string{"H23", "R5"}, Step: 7, Run: onTwoServersWithRedisLimits(exportsWithoutRedis(freeze))},
-		{Says: "holds REQUESTS_PER_MINUTE in memory when Redis is cut",
-			Rules: []string{"H23", "R5"}, Step: 7, Run: redisStore().behindAProxy(countsWithoutRedis(cut))},
-		{Says: "holds REQUESTS_PER_MINUTE in memory when Redis is frozen",
-			Rules: []string{"H23", "R5"}, Step: 7, Run: redisStore().behindAProxy(countsWithoutRedis(freeze))},
 	}
+
+	for _, failure := range redisFailures() {
+		checks = append(checks,
+			Check{Says: "holds the limit of a route in the database when Redis is " + failure.name,
+				Rules: []string{"H23", "R5"}, Step: 7, Run: onTwoServersWithRedisLimits(exportsWithoutRedis(failure))},
+			Check{Says: "holds REQUESTS_PER_MINUTE in memory when Redis is " + failure.name,
+				Rules: []string{"H23", "R5"}, Step: 7, Run: redisStore().behindAProxy(countsWithoutRedis(failure))},
+		)
+	}
+
+	return checks
 }
 
 type redisLimitsCheck func(ctx context.Context, one, other api.Client, redis proxiedStore) error
@@ -56,32 +56,34 @@ func sharesRequestsPerMinuteInRedis(ctx context.Context, one, other api.Client, 
 }
 
 // exportsWithoutRedis spends the limit of the route on both servers: a count in memory would accept more.
-func exportsWithoutRedis(silence func(*databases.TCPProxy)) redisLimitsCheck {
+func exportsWithoutRedis(failure redisFailure) redisLimitsCheck {
 	return func(ctx context.Context, one, other api.Client, redis proxiedStore) error {
-		silence(redis.proxy)
+		if err := failure.begin(ctx, redis); err != nil {
+			return err
+		}
 
 		return finishesWithin(2*silentStoreTimeout, func() error { return exportTogether(ctx, one, other) })
 	}
 }
 
-func countsWithoutRedis(
-	silence func(*databases.TCPProxy),
-) func(context.Context, Witness, proxiedStore) error {
+func countsWithoutRedis(failure redisFailure) func(context.Context, Witness, proxiedStore) error {
 	return func(ctx context.Context, witness Witness, redis proxiedStore) error {
 		return onNewSQLiteServer(
 			redisLimitSettings(redis),
 			func(ctx context.Context, server *program.Server) error {
-				silence(redis.proxy)
+				if err := failure.begin(ctx, redis); err != nil {
+					return err
+				}
 
 				client := api.Client{Address: server.Address}
 				limited := finishesWithin(2*silentStoreTimeout, func() error {
 					return acceptsRequestsPerMinute(ctx, client)
 				})
-				warning := logsAWarning(ctx, server, redis.failureEvent)
+				warning := logsAWarning(ctx, server, failure.event)
 
-				redis.proxy.Restore()
+				restored := redis.restore(ctx)
 
-				return errors.Join(limited, warning, eventually(ctx, "Redis", func() error {
+				return errors.Join(limited, warning, restored, eventually(ctx, "Redis", func() error {
 					client.Get(ctx, countries+"FR")
 
 					return redis.holdsSomething(ctx)

@@ -15,10 +15,10 @@ func storeSettings() []Check {
 	return []Check{
 		{Says: "refuses to start with a store that a setting does not accept, and names those that it accepts",
 			Rules: []string{"K19", "L9", "R7"}, Step: 7, Run: refusesUnknownStores},
-		{Says: "refuses to start with sessions in Memcached",
-			Rules: []string{"K19", "R7"}, Step: 7, Run: onAccountWitness(refusesSessionsInMemcached)},
+		{Says: "refuses to start with sessions in Memcached, or in Redis without its address",
+			Rules: []string{"J12", "K19", "R1", "R7"}, Step: 7, Run: onAccountWitness(refusesWrongSessionStores)},
 		{Says: "refuses to start with a store whose address is missing",
-			Rules: []string{"R1", "R7"}, Step: 7, Run: refusesStoresWithoutAddress},
+			Rules: []string{"R1", "R7", "T2"}, Step: 7, Run: refusesStoresWithoutAddress},
 		{Says: "sends its sessions, limits and idempotency keys to no store that the project only gives the address of",
 			Rules: []string{"K19", "R1", "R7"}, Step: 7, Run: leavesUnusedStoresAlone},
 		{Says: "starts before its Redis and its Memcached",
@@ -49,16 +49,24 @@ func refusesStoresWithoutAddress(ctx context.Context, witness Witness) error {
 		"the cache in Redis":     {program.Settings{"CACHE_STORE": "redis"}, []string{"CACHE_STORE", "REDIS_URL"}},
 		"the cache in Memcached": {program.Settings{"CACHE_STORE": "memcached"}, []string{"CACHE_STORE", "MEMCACHED_URL"}},
 		"the limits in Redis":    {program.Settings{"RATE_LIMIT_STORE": "redis"}, []string{"RATE_LIMIT_STORE", "REDIS_URL"}},
-		"the locks in Redis":     {program.Settings{"LOCK_STORE": "redis"}, []string{"LOCK_STORE", "REDIS_URL"}},
+		"the idempotency keys in Redis": {
+			program.Settings{"IDEMPOTENCY_STORE": "redis"}, []string{"IDEMPOTENCY_STORE", "REDIS_URL"},
+		},
+		"the locks in Redis": {program.Settings{"LOCK_STORE": "redis"}, []string{"LOCK_STORE", "REDIS_URL"}},
 	}, func(wrong startRefusal) error { return wrong.check(ctx, witness) })
 }
 
-func refusesSessionsInMemcached(ctx context.Context, witness Witness) error {
-	return startRefusal{program.Settings{
-		"ENCRYPTION_KEY": encryptionKey("a"),
-		"MEMCACHED_URL":  "memcached://127.0.0.1:11211",
-		"SESSION_STORE":  "memcached",
-	}, []string{"SESSION_STORE", "database", "redis"}}.check(ctx, witness)
+func refusesWrongSessionStores(ctx context.Context, witness Witness) error {
+	key := encryptionKey("a")
+	inMemcached := program.Settings{
+		"ENCRYPTION_KEY": key, "MEMCACHED_URL": "memcached://127.0.0.1:11211", "SESSION_STORE": "memcached",
+	}
+	withoutAddress := program.Settings{"ENCRYPTION_KEY": key, "SESSION_STORE": "redis"}
+
+	return errors.Join(
+		startRefusal{inMemcached, []string{"SESSION_STORE", "database", "redis"}}.check(ctx, witness),
+		startRefusal{withoutAddress, []string{"SESSION_STORE", "REDIS_URL"}}.check(ctx, witness),
+	)
 }
 
 // startsBeforeItsStores gives an address that closes every connection.

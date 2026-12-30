@@ -10,6 +10,9 @@ import (
 )
 
 const (
+	// fullRedisEvent says in the logs that Redis refuses to write.
+	fullRedisEvent = "redis.refused"
+
 	// longestLife gives how many milliseconds the last key has left, or -1 when a key never ends.
 	longestLife = `EVAL "local longest = 0 for _, key in ipairs(redis.call('KEYS', '*')) do ` +
 		`local left = redis.call('PTTL', key) if left == -1 then return -1 end longest = math.max(longest, left) end ` +

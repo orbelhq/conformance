@@ -30,8 +30,6 @@ func redisSessions() []Check {
 		like("ends no session when the action refuses after it asked for it", keepsSessionsWhenTheChangeIsRefused),
 		like("ends the oldest session after SESSIONS_PER_USER", endsTheOldestSession(maximumOfRedisSessions)),
 		like("ends a session that opens while the password changes", endsSessionsOpenedMeanwhile),
-		{Says: "asks everybody to sign in again when SESSION_STORE changes",
-			Rules: []string{"J12"}, Step: 7, Run: redisStore().behindAProxy(forgetsTheSessionsOfTheDatabase)},
 		{Says: "ends a session when Redis loses it, or the list of its user, and opens none again",
 			Rules: []string{"J13"}, Step: 7, Run: onRedisSessions(endsWhatRedisLoses)},
 		{Says: "keeps no token in Redis, and ends each session after one day",
@@ -59,19 +57,6 @@ func onRedisSessions(
 			return run(ctx, server, redis)
 		})(ctx, witness)
 	})
-}
-
-func forgetsTheSessionsOfTheDatabase(ctx context.Context, witness Witness, redis proxiedStore) error {
-	return onAccountServer(nil, withMember(func(ctx context.Context, server accountServer, member user) error {
-		inRedis := func(ctx context.Context, moved accountServer) error {
-			member.client = moved.client
-			again, err := member.openSession(ctx)
-
-			return errors.Join(member.isSignedOut(ctx), err, again.isSignedIn(ctx))
-		}
-
-		return withAccountServer(redis.chosenBy("SESSION_STORE"), inRedis)(ctx, server.project)
-	}))(ctx, witness)
 }
 
 // endsWhatRedisLoses loses another key each time, with new sessions: a core can clean what a lost key leaves alone. The
@@ -196,7 +181,7 @@ func goesOnWithAFullRedis(ctx context.Context, server accountServer, redis proxi
 		member.isSignedIn(ctx),
 		member.signIn(ctx).Is(http.StatusServiceUnavailable),
 		member.isSignedIn(ctx),
-		logsAWarning(ctx, server.process, "redis.refused"),
+		logsAWarning(ctx, server.process, fullRedisEvent),
 	)
 
 	return errors.Join(full, redis.limitMemory(ctx, 0), eventually(ctx, "the memory of Redis", func() error {

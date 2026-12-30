@@ -39,6 +39,8 @@ func redisIdempotency() []Check {
 		{Says: "answers 503 to a request with a key while its Redis is frozen, and goes on without a key",
 			Rules: []string{"R5", "T2"}, Step: 7,
 			Run: onRedisIdempotency(refusesKeysWithoutRedis((*databases.TCPProxy).Freeze))},
+		{Says: "answers 503 to a new key when its Redis is full, and gives back an answer that it kept",
+			Rules: []string{"R5", "T2"}, Step: 7, Run: onRedisIdempotency(refusesOnlyNewKeysWhenRedisIsFull)},
 	}
 }
 
@@ -99,4 +101,37 @@ func refusesKeysWithoutRedis(
 			hasGrams(ctx, client, address, 8),
 		)
 	}
+}
+
+func refusesOnlyNewKeysWhenRedisIsFull(ctx context.Context, client api.Client, redis proxiedStore) error {
+	address, _, err := register(ctx, client)
+	if err != nil {
+		return err
+	}
+
+	kept := withKey(newIdempotencyKey(), address+"/weighings", `{"grams":5}`)
+	first := client.Send(ctx, kept)
+
+	if err := errors.Join(first.Is(http.StatusOK), redis.limitMemory(ctx, 1)); err != nil {
+		return err
+	}
+
+	weighing := withKey(newIdempotencyKey(), address+"/weighings", `{"grams":7}`)
+	again := client.Send(ctx, kept)
+	full := errors.Join(
+		again.Is(http.StatusOK),
+		repeats(again, first),
+		finishesWithin(silentStoreTimeout, func() error {
+			return client.Send(ctx, weighing).Is(http.StatusServiceUnavailable)
+		}),
+		client.Post(ctx, address+"/weighings", `{"grams":3}`).Is(http.StatusOK),
+		hasGrams(ctx, client, address, 8),
+	)
+
+	return errors.Join(
+		full,
+		redis.limitMemory(ctx, 0),
+		eventually(ctx, "the memory of Redis", func() error { return client.Send(ctx, weighing).Is(http.StatusOK) }),
+		hasGrams(ctx, client, address, 15),
+	)
 }

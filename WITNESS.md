@@ -458,20 +458,32 @@ without it.
 A `Price` is an aggregate with an `amount`, a whole number from 0 to 1000000. Its `id` is an identifier of the core.
 `PriceQueries` reads it through the cache of the core. Its view has `id`, `amount` and `reading`, a text at random that
 the query makes each time it asks the database: two answers with the same `reading` come from one read. The repository
-saves the price, and beside it asks the cache to forget what `GET /v1/prices/{priceId}` keeps.
+saves the price, and beside it asks the cache to forget what `GET /v1/prices/{priceId}` keeps, and nothing else.
 
 | Address | What it does |
 | --- | --- |
 | `POST /v1/prices` | Receives `amount`, required. Stores a price, and answers 201 with its `id` |
+| `GET /v1/prices` | Lists the prices, the lowest `amount` first, page after page, with `limit` and `cursor`. Each page is kept for one hour, under a name that holds `limit` and `cursor`. Each item has `id` and `amount` |
 | `GET /v1/prices/{priceId}` | Answers with the price, kept for one hour |
 | `GET /v1/prices/{priceId}/brief-readings` | The same, under another name, kept for one second |
-| `GET /v1/prices/{priceId}/long-readings` | The same, under another name, kept for 31 days |
+| `GET /v1/prices/{priceId}/long-readings` | The same, under another name, kept for 365 days |
 | `GET /v1/prices/{priceId}/slow-readings` | The same, under another name, kept for one hour. The query waits one second before it asks the database |
 | `GET /v1/prices/{priceId}/large-readings` | The same, under another name, kept for one hour, with a `description` of 100000 letters `é` |
 | `GET /v1/prices/{priceId}/oversized-readings` | The same, under another name, kept for one hour, with a `description` of 3000000 letters and digits at random |
+| `GET /v1/prices/{priceId}/listed-readings` | Answers with `prices`, a list of two views of the same price: the query asks the database twice, so the two `reading` differ. The cache keeps the list of views, under another name, for one hour |
+| `GET /v1/prices/{priceId}/plain-readings` | The same as the price, under another name, kept for one hour |
+| `GET /v1/prices/{priceId}/described-readings` | The same, with the `description` `described`: another view, which the cache keeps for one hour under the name of `plain-readings` |
+| `GET /v1/prices/{priceId}/instant-readings` | The same as the price, under another name, kept for 0 seconds. The core refuses, and the answer is 500 `internal` |
+| `GET /v1/prices/{priceId}/too-long-readings` | The same as the price, under another name, kept for 400 days. The core refuses, and the answer is 500 `internal` |
+| `GET /v1/prices/{priceId}/copies` | The query of `GET /v1/prices/{priceId}`, with the same name in the cache, on a route that reads the replica. When the database does not have the price, the `amount` is 0, with a `reading` as usual |
 | `POST /v1/prices/{priceId}/changes` | Receives `amount`, required, and `seconds`, from 0 to 10, 0 when it is absent. Saves the price, waits, then answers 204. It has the usual transaction, which ends after the wait |
 | `POST /v1/prices/{priceId}/refused-changes` | Receives `amount`, required. Does the same without waiting, then refuses with the conflict `price_refused` |
 | `POST /v1/price-imports` | Receives `seconds`, from 0 to 10, required. Outside a transaction, takes the lock `price-import` of the core for 4 seconds, does its work, releases the lock, then answers 204. The work waits for `seconds`, even when the lock ends before |
+
+In `cache/faults/kept-text`, a project with its own `program` and its own `migrations`, which hold `…_create_cache.sql`,
+the query of `GET /v1/price-texts` asks the cache to keep a `PriceText`, a class that is not a view. The core refuses: the
+answer is 500 `internal`, and the failure in the logs names `PriceText`. When the compiler of the language refuses it,
+`program` ends with this refusal, which names `PriceText`.
 
 ## The witness that receives and sends webhooks
 

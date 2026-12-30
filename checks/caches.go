@@ -19,7 +19,7 @@ func caches() []Check {
 
 	return slices.Concat(
 		onEachCacheStore(Check{Says: "keeps an answer until it ends", Rules: rules, Step: 7}, keepsUntilTheEnd),
-		onEachCacheStore(Check{Says: "keeps an answer for more than 30 days", Rules: rules, Step: 7},
+		onEachCacheStore(Check{Says: "keeps an answer for one year", Rules: rules, Step: 7},
 			func(ctx context.Context, server priceServer) error {
 				address, err := server.createPrice(ctx)
 

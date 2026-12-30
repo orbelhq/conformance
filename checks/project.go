@@ -4,6 +4,8 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io/fs"
+	"maps"
 	"os"
 	"path/filepath"
 	"strings"
@@ -52,12 +54,47 @@ func onProjectWithDatabase(
 	})
 }
 
+// onPostgreSQLProject gives a check its own project, and the PostgreSQL database that it uses.
+func onPostgreSQLProject(
+	run func(context.Context, project, *databases.Database) error,
+) func(context.Context, Witness) error {
+	return onDatabase(
+		databases.PostgreSQL(postgreSQL),
+		func(ctx context.Context, witness Witness, database *databases.Database) error {
+			return onProjectCopy(ctx, witness, func(ctx context.Context, own project) error {
+				own.settings["DATABASE_URL"] = database.Address()
+
+				return run(ctx, own, database)
+			})
+		},
+	)
+}
+
+// projectServer is a running server of a project.
+type projectServer struct {
+	project
+
+	process *program.Server
+	client  api.Client
+}
+
+// withServer starts the server of a project, with these settings too.
+func (p project) withServer(
+	ctx context.Context, settings program.Settings, run func(context.Context, projectServer) error,
+) error {
+	maps.Copy(p.settings, settings)
+
+	return onServer(p.settings, func(ctx context.Context, process *program.Server) error {
+		return run(ctx, projectServer{p, process, api.Client{Address: process.Address}})
+	})(ctx, Witness{Program: p.program})
+}
+
 // onProjectServer starts the server of a project.
 func onProjectServer(run func(context.Context, api.Client) error) func(context.Context, project) error {
 	return func(ctx context.Context, own project) error {
-		return onServer(own.settings, func(ctx context.Context, server *program.Server) error {
-			return run(ctx, api.Client{Address: server.Address})
-		})(ctx, Witness{Program: own.program})
+		return own.withServer(ctx, nil, func(ctx context.Context, server projectServer) error {
+			return run(ctx, server.client)
+		})
 	}
 }
 
@@ -94,6 +131,41 @@ func (p project) migrations() string {
 
 func (p project) write(name, sql string) error {
 	return os.WriteFile(filepath.Join(p.migrations(), name), []byte(sql), 0o600)
+}
+
+// runSQLFile runs a file of SQL of the witness on this database.
+func (p project) runSQLFile(ctx context.Context, database *databases.Database, name string) error {
+	sql, err := fs.ReadFile(os.DirFS(p.program.Directory), name)
+	if err != nil {
+		return err
+	}
+
+	_, err = database.Run(ctx, string(sql))
+
+	return err
+}
+
+// databaseContent gives all that the SQLite database holds. Its last changes are in a file next to it.
+func (p project) databaseContent() (string, error) {
+	folder := os.DirFS(p.program.Directory)
+
+	files, err := fs.Glob(folder, databaseFile+"*")
+	if err != nil {
+		return "", err
+	}
+
+	stored := ""
+
+	for _, file := range files {
+		content, err := fs.ReadFile(folder, file)
+		if err != nil {
+			return "", err
+		}
+
+		stored += string(content)
+	}
+
+	return stored, nil
 }
 
 func (p project) succeeds(ctx context.Context, command program.Command) error {

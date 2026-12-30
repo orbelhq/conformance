@@ -57,6 +57,7 @@ func All() []Check {
 		storeSettings(), cacheActivation(), caches(), cacheOutages(), comfortLocks(), fullRedis(), sharedStores(),
 		redisSessions(), sessionStoreChanges(), redisLimits(), redisIdempotency(),
 		receivedWebhooks(), sentWebhooks(), webhookSignatures(),
+		callersWithAPIKeys(), apiKeyForms(), apiKeyEnds(), apiKeyMaximum(), apiKeysOfSuspendedUsers(), apiKeyLists(),
 	)
 }
 

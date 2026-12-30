@@ -50,13 +50,7 @@ type sessionView struct {
 }
 
 func (u user) listSessions(ctx context.Context) ([]sessionView, error) {
-	var page struct {
-		Items []sessionView `json:"items"`
-	}
-
-	err := u.send(ctx, http.MethodGet, sessions, "").Read(http.StatusOK, &page)
-
-	return page.Items, err
+	return listOf[sessionView](ctx, u, sessions)
 }
 
 // sessionsByDevice lists the sessions of the user. The key is empty for a session without a device name.

@@ -38,6 +38,7 @@ func authPackage() []Check {
 		authIdempotencyKeys(), devicePINs(), pinChanges(), secondProofs(), appSecrets(),
 		waitingSignIns(), firstApps(), mailboxProofs(), mfaChanges(),
 		smsStarts(), smsRequests(), smsCodes(), phoneChanges(), takenPhones(), smsSecrets(), newAccounts(), projectSignIns(),
+		passkeyChecks(),
 	)
 }
 
@@ -116,6 +117,16 @@ func (s authServer) signInWith(ctx context.Context, code receivedCode) api.Answe
 // resetPassword chooses `replacementPassword`.
 func (s authServer) resetPassword(ctx context.Context, code receivedCode) api.Answer {
 	return s.client.Post(ctx, resetPasswords, code.body(field("newPassword", replacementPassword)))
+}
+
+// resetForgottenPassword receives a code for the member, then uses it.
+func (s authServer) resetForgottenPassword(ctx context.Context) error {
+	code, err := s.receiveCode(ctx, forgotPasswords)
+	if err != nil {
+		return err
+	}
+
+	return s.resetPassword(ctx, code).Is(http.StatusNoContent)
 }
 
 func (s authServer) userWithPassword(email, password string) user {

@@ -57,15 +57,8 @@ func erasesPINsWithThePassword(ctx context.Context, server authServer) error {
 
 func erasesPINsWithAReset(ctx context.Context, server authServer) error {
 	_, device, err := server.addPIN(ctx)
-	code, codeErr := server.receiveCode(ctx, forgotPasswords)
 
-	if err = errors.Join(err, codeErr); err != nil {
-		return err
-	}
-
-	return errors.Join(
-		server.resetPassword(ctx, code).Is(http.StatusNoContent), isWrongPIN(server.signInWithPIN(ctx, device)),
-	)
+	return errors.Join(err, server.resetForgottenPassword(ctx), isWrongPIN(server.signInWithPIN(ctx, device)))
 }
 
 func erasesPINsWithTheEmail(ctx context.Context, server authServer) error {

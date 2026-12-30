@@ -66,6 +66,8 @@ func All() []Check {
 		filesOnS3(), s3Outages(), fileStoreSettings(), backupsOnS3(), backupAges(), dailyBackups(),
 		listeners(), failedJobs(), interruptedJobs(), sharedPlaces(), workerHealth(), listenerChanges(),
 		scheduledTasks(), scheduledTimes(),
+		metricPorts(), metricsAtStart(), processMetrics(), requestMetrics(),
+		jobMetrics(), connectionMetrics(), logMetrics(),
 	)
 }
 

@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"net/http"
 	"slices"
 	"strconv"
 	"strings"
@@ -37,10 +36,8 @@ func listensAfterTheAnswer(ctx context.Context, server noteServer) error {
 		return err
 	}
 
-	refused := server.client.Post(ctx, orders+"/"+order+"/notes", `{"text":"refused","isRefused":true}`)
-
 	err = errors.Join(
-		refused.RefusesWith(http.StatusConflict, "note_refused"),
+		server.addRefusedNote(ctx, order),
 		server.hasPrinted(ctx, order, ""), server.hasCounted(ctx, order, 0),
 	)
 	if err != nil {

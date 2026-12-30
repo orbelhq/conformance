@@ -9,6 +9,9 @@ const (
 	pooler = "pooler"
 	// Docker reads two dollars as one, and leaves the word to the container.
 	readySQL = "echo 'SELECT 1;' | $$CLIENT"
+
+	// S3AccessKeyID is the public part of the key of S3. Password gives the secret part.
+	S3AccessKeyID = "conformance"
 )
 
 // Configuration says which database to start.
@@ -96,6 +99,25 @@ func Memcached() Configuration {
 	return Configuration{
 		engine: engine{"memcached", "", "11211", "bash -c '</dev/tcp/127.0.0.1/11211'", settings},
 		image:  "memcached:1.6",
+	}
+}
+
+// S3 starts a service that speaks like Amazon S3 and Cloudflare R2, for the region `auto`. Each folder of /srv is a
+// bucket, and Run gives a command to its shell.
+func S3() Configuration {
+	settings := func(password string) map[string]string {
+		return map[string]string{
+			"CLIENT":                 "sh",
+			"ROOT_ACCESS_KEY_ID":     S3AccessKeyID,
+			"ROOT_SECRET_ACCESS_KEY": password,
+			"VGW_REGION":             "auto",
+		}
+	}
+
+	return Configuration{
+		engine:    engine{"http", "", "7070", "nc -z 127.0.0.1 7070", settings},
+		image:     "versity/versitygw:v1.9.0",
+		arguments: []string{"posix", "/srv"},
 	}
 }
 

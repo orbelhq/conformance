@@ -25,12 +25,11 @@ func sendsADownload(ctx context.Context, _ documentServer, owner documentOwner) 
 	file := newPNG().named(punctuatedName)
 
 	document, err := owner.createDocument(ctx, file)
-	if err != nil {
-		return err
-	}
 
-	answer := owner.download(ctx, document)
+	return errors.Join(err, isDownload(owner.download(ctx, document), file))
+}
 
+func isDownload(answer api.Answer, file sentFile) error {
 	return errors.Join(
 		file.isIn(answer),
 		answer.CheckHeader("Content-Type", file.mediaType),
@@ -66,7 +65,7 @@ func sendsAFileOnlyToItsOwner(ctx context.Context, server documentServer, owner 
 		server.erases(ctx, refusedFile),
 		isUnauthenticated(server.client.Get(ctx, document+"/file")),
 		isUnauthenticated(documentOwner{user{client: server.client}}.upload(ctx, documents, refusedFile, outcomeDone)),
-		server.holdsNothingOf(refusedFile),
+		server.holdsNothingOf(ctx, refusedFile),
 	)
 }
 
@@ -78,7 +77,7 @@ func showsNoFolder(ctx context.Context, server documentServer, owner documentOwn
 		return err
 	}
 
-	paths, err := server.storedPaths(file.content)
+	paths, err := server.pathsWith(ctx, file.content)
 	if err != nil {
 		return err
 	}

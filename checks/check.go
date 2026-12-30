@@ -60,6 +60,7 @@ func All() []Check {
 		callersWithAPIKeys(), apiKeyForms(), apiKeyEnds(), apiKeyMaximum(), apiKeysOfSuspendedUsers(), apiKeyLists(),
 		signedRequests(), refusedSignatures(), signatureReplays(), signingKeys(),
 		uploads(), refusedUploads(), simultaneousUploads(), downloads(), erasedFiles(), lostFiles(),
+		filesOnS3(), fileStoreSettings(),
 	)
 }
 

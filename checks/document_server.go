@@ -2,14 +2,8 @@ package checks
 
 import (
 	"context"
-	"errors"
-	"fmt"
-	"io/fs"
 	"net/http"
-	"os"
 	"path/filepath"
-	"strings"
-	"time"
 
 	"github.com/orbelhq/conformance/api"
 	"github.com/orbelhq/conformance/program"
@@ -24,14 +18,20 @@ const (
 	outcomeRefused = "refused"
 	outcomeFailed  = "failed"
 	outcomeSlow    = "slow"
-
-	// storageLimit is far above what it takes to store or erase a file: the rules say "at once".
-	storageLimit = 5 * time.Second
 )
+
+// documentProject is a copy of the witness `files`, and the place where it keeps the files.
+type documentProject struct {
+	project
+	fileStorage
+}
 
 // documentServer is a running server of the witness `files`.
 type documentServer struct {
-	projectServer
+	documentProject
+
+	process *program.Server
+	client  api.Client
 }
 
 // documentOwner is a signed in user who sends files.
@@ -46,12 +46,21 @@ type documentView struct {
 	Size int    `json:"size"`
 }
 
-func withDocumentServer(run func(context.Context, documentServer) error) func(context.Context, project) error {
+// onDisk gives a check the project with the files on its disk, as it is without any setting.
+func onDisk(run func(context.Context, documentProject) error) func(context.Context, project) error {
 	return func(ctx context.Context, own project) error {
+		return run(ctx, documentProject{own, diskStorage(filepath.Join(own.program.Directory, "data", "files"))})
+	}
+}
+
+func withDocumentServer(
+	run func(context.Context, documentServer) error,
+) func(context.Context, documentProject) error {
+	return func(ctx context.Context, own documentProject) error {
 		settings := program.Settings{"IDEMPOTENCY_STORE": "database"}
 
 		return own.withServer(ctx, settings, func(ctx context.Context, server projectServer) error {
-			return run(ctx, documentServer{server})
+			return run(ctx, documentServer{own, server.process, server.client})
 		})
 	}
 }
@@ -61,7 +70,7 @@ func onFileWitness(run func(context.Context, Witness) error) func(context.Contex
 }
 
 func onDocumentServer(run func(context.Context, documentServer) error) func(context.Context, Witness) error {
-	return onFileWitness(onSQLiteProject(withDocumentServer(run)))
+	return onFileWitness(onSQLiteProject(onDisk(withDocumentServer(run))))
 }
 
 // onDocumentOwner gives a check its own server on a SQLite file, and a user of it.
@@ -87,7 +96,7 @@ func withDocumentOwner(
 func onEachDatabaseWithDocuments(
 	check Check, run func(context.Context, documentServer, documentOwner) error,
 ) []Check {
-	return eachOn(onFileWitness, onEachDatabase(check, withDocumentServer(withDocumentOwner(run))))
+	return eachOn(onFileWitness, onEachDatabase(check, onDisk(withDocumentServer(withDocumentOwner(run)))))
 }
 
 func (s documentServer) signIn(ctx context.Context, userID string) (documentOwner, error) {
@@ -117,9 +126,14 @@ func (o documentOwner) uploadRequest(address string, file sentFile, outcome stri
 
 // createDocument gives the address of a new document that keeps this file.
 func (o documentOwner) createDocument(ctx context.Context, file sentFile) (string, error) {
+	return o.createDocumentWith(ctx, documents, file)
+}
+
+// createDocumentWith sends the file to one of the addresses that create a document.
+func (o documentOwner) createDocumentWith(ctx context.Context, address string, file sentFile) (string, error) {
 	var created documentView
 
-	err := o.upload(ctx, documents, file, outcomeDone).Read(http.StatusCreated, &created)
+	err := o.upload(ctx, address, file, outcomeDone).Read(http.StatusCreated, &created)
 
 	return documents + "/" + created.ID, err
 }
@@ -142,73 +156,6 @@ func (f sentFile) isIn(answer api.Answer) error {
 	err := answer.Is(http.StatusOK)
 	if err == nil && answer.Body != f.content {
 		err = answer.Wrong("the content is not the one of the file")
-	}
-
-	return err
-}
-
-// storageFolder is where a project keeps its files without any setting.
-func (p project) storageFolder() string {
-	return filepath.Join(p.program.Directory, "data", "files")
-}
-
-// storedPaths gives the files of the disk that hold this text, from the folder of the storage. The folder comes with
-// the first file.
-func (p project) storedPaths(text string) ([]string, error) {
-	var found []string
-
-	folder := os.DirFS(p.storageFolder())
-
-	err := fs.WalkDir(folder, ".", func(path string, entry fs.DirEntry, err error) error {
-		if err != nil || entry.IsDir() {
-			return ignoreMissing(err)
-		}
-
-		content, err := fs.ReadFile(folder, path)
-		if strings.Contains(string(content), text) {
-			found = append(found, path)
-		}
-
-		return ignoreMissing(err)
-	})
-
-	return found, err
-}
-
-// ignoreMissing accepts a file that is erased while the folder is read.
-func ignoreMissing(err error) error {
-	if errors.Is(err, fs.ErrNotExist) {
-		return nil
-	}
-
-	return err
-}
-
-func (p project) stores(file sentFile) error {
-	found, err := p.storedPaths(file.content)
-	if err == nil && len(found) != 1 {
-		err = fmt.Errorf("the disk holds %d files with the content of the file %q, expected 1", len(found), file.name)
-	}
-
-	return err
-}
-
-// erases waits a few seconds until the disk holds nothing of this file.
-func (p project) erases(ctx context.Context, file sentFile) error {
-	return askWithin(ctx, storageLimit, func() error { return p.holdsNothingOf(file) })
-}
-
-// workerErases starts the worker and waits: no rule says how often it looks.
-func (p project) workerErases(ctx context.Context, file sentFile) error {
-	return p.whileWorkerRuns(ctx, func() error {
-		return askUntilRight(ctx, func() error { return p.holdsNothingOf(file) })
-	})
-}
-
-func (p project) holdsNothingOf(file sentFile) error {
-	found, err := p.storedPaths(file.mark)
-	if err == nil && len(found) > 0 {
-		err = fmt.Errorf("the disk still holds a file that nobody keeps: %q", found)
 	}
 
 	return err

@@ -46,7 +46,7 @@ func givesTheFileToTheAction(ctx context.Context, server documentServer, owner d
 			return answer.Wrong("the action received %v, expected %v", created, expected)
 		}
 
-		return server.stores(file)
+		return server.stores(ctx, file)
 	})
 }
 
@@ -85,7 +85,7 @@ func choosesTheStoredName(ctx context.Context, server documentServer, owner docu
 
 		_, err := owner.createDocument(ctx, file)
 
-		return errors.Join(err, server.stores(file), hasNoPathWith(server.program.Directory, name))
+		return errors.Join(err, server.stores(ctx, file), hasNoPathWith(server.program.Directory, name))
 	})
 }
 

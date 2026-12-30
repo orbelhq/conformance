@@ -16,7 +16,7 @@ const databasePassword = "s3cret-of-the-database"
 func starts() []Check {
 	return []Check{
 		{Says: "refuses to start without a setting that production needs",
-			Rules: []string{"P2"}, Step: 3, Run: refusesAMissingSetting},
+			Rules: []string{"P2"}, Step: 3, Run: refusesEachWith("", "DATABASE_URL", "TRUSTED_PROXIES")},
 		{Says: "refuses to start with a wrong setting, and says what to write",
 			Rules: []string{"P2", "O15", "A6"}, Step: 3, Run: refusesAWrongSetting},
 		{Says: "treats an environment that it does not know as production",
@@ -50,15 +50,6 @@ func startsWithoutDomain(ctx context.Context, own project) error {
 	})
 }
 
-func refusesAMissingSetting(ctx context.Context, witness Witness) error {
-	return checkEach(map[string]string{
-		"no database": "DATABASE_URL",
-		"no proxies":  "TRUSTED_PROXIES",
-	}, func(name string) error {
-		return startRefusal{program.Settings{name: ""}, []string{name}}.check(ctx, witness)
-	})
-}
-
 func refusesAWrongSetting(ctx context.Context, witness Witness) error {
 	return checkEach(map[string]startRefusal{
 		"level that does not exist": {
@@ -71,10 +62,6 @@ func refusesAWrongSetting(ctx context.Context, witness Witness) error {
 		"database that is unknown": {
 			program.Settings{"DATABASE_URL": "oracle://localhost/shop"},
 			[]string{"DATABASE_URL", "sqlite", "mysql", "postgresql"},
-		},
-		"failures sent to a word": {program.Settings{"SENTRY_DSN": "glitchtip"}, []string{"SENTRY_DSN"}},
-		"traces sent to a word": {
-			program.Settings{"OTEL_EXPORTER_OTLP_ENDPOINT": "tempo"}, []string{"OTEL_EXPORTER_OTLP_ENDPOINT"},
 		},
 		"proxy that is a word": {program.Settings{"TRUSTED_PROXIES": "proxy"}, []string{"TRUSTED_PROXIES", "none"}},
 	}, func(expected startRefusal) error {

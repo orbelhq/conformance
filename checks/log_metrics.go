@@ -62,13 +62,13 @@ func countsMoreLines(before, after metrics.Page, expected map[string]float64) er
 
 	for level, more := range expected {
 		labels := metrics.Labels{"level": level}
-		first, err := before.Value("orbel_log_lines_total", labels)
+		first, err := before.Value("log_lines_total", labels)
 
 		failures = append(
 			failures,
 			err,
-			after.Is(first+more, "orbel_log_lines_total", labels),
-			after.Is(0, "orbel_log_dropped_total", labels),
+			after.Is(first+more, "log_lines_total", labels),
+			after.Is(0, "log_dropped_total", labels),
 		)
 	}
 
@@ -103,7 +103,7 @@ func fillsItsLogs(ctx context.Context, server *program.Server) error {
 			return err
 		}
 
-		if lost, err := page.Value("orbel_log_dropped_total", metrics.Labels{"level": "info"}); err != nil || lost > 0 {
+		if lost, err := page.Value("log_dropped_total", metrics.Labels{"level": "info"}); err != nil || lost > 0 {
 			return err
 		}
 	}

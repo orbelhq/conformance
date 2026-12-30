@@ -34,11 +34,11 @@ func countsEventsAndJobs(ctx context.Context, own project) error {
 			return errors.Join(
 				waitUntilJobsAre(ctx, server.process.Metrics, 1, 0),
 				notes.changePrinter(ctx, printerLocked),
-				waitUntilMetricIs(ctx, server.process.Metrics, 1, "orbel_events_dead"),
+				waitUntilMetricIs(ctx, server.process.Metrics, 1, "events_dead"),
 				notes.changePrinter(ctx, printerReady),
 				notes.succeeds(ctx, program.RetryJobs),
 				waitUntilJobsAre(ctx, server.process.Metrics, 0, 0),
-				waitUntilMetricIs(ctx, server.process.Metrics, 1, "orbel_events_total"),
+				waitUntilMetricIs(ctx, server.process.Metrics, 1, "events_total"),
 			)
 		})
 	})
@@ -53,9 +53,9 @@ func hasJobsWithoutWorker(ctx context.Context, address string) error {
 		}
 
 		return errors.Join(
-			isAboveZero(page, "orbel_events_pending"),
-			isAboveZero(page, "orbel_events_oldest_pending_seconds"),
-			page.Is(1, "orbel_events_total", metrics.Labels{"event": noteEvent}),
+			isAboveZero(page, "events_pending"),
+			isAboveZero(page, "events_oldest_pending_seconds"),
+			page.Is(1, "events_total", metrics.Labels{"event": noteEvent}),
 		)
 	})
 }
@@ -71,8 +71,8 @@ func isAboveZero(page metrics.Page, name string) error {
 
 func waitUntilJobsAre(ctx context.Context, address string, waiting, setAside float64) error {
 	return errors.Join(
-		waitUntilMetricIs(ctx, address, waiting, "orbel_events_pending"),
-		waitUntilMetricIs(ctx, address, setAside, "orbel_events_dead"),
+		waitUntilMetricIs(ctx, address, waiting, "events_pending"),
+		waitUntilMetricIs(ctx, address, setAside, "events_dead"),
 	)
 }
 

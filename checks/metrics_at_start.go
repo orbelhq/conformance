@@ -26,21 +26,23 @@ func startsAtZero(ctx context.Context, server *program.Server) error {
 	})
 }
 
-// isAtZero expects no number for what the start itself can use: a connection, and lines of the logs.
+// isAtZero expects no number for what the start itself can use: a connection, its wait, and lines of the logs.
 func isAtZero(page metrics.Page) error {
 	failures := []error{
-		page.Is(0, "orbel_events_total", metrics.Labels{"event": noteEvent}),
-		page.Is(0, "orbel_events_pending", nil),
-		page.Is(0, "orbel_events_oldest_pending_seconds", nil),
-		page.Is(0, "orbel_events_dead", nil),
-		isMeasured(page, "orbel_db_connections", metrics.Labels{"state": "used"}),
-		isMeasured(page, "orbel_db_connections", metrics.Labels{"state": "idle"}),
+		page.Is(0, "events_total", metrics.Labels{"event": noteEvent}),
+		page.Is(0, "events_pending", nil),
+		page.Is(0, "events_oldest_pending_seconds", nil),
+		page.Is(0, "events_dead", nil),
+		page.Is(0, "events_blocked_seconds", nil),
+		isMeasured(page, "db_client_connection_count", metrics.Labels{"db_client_connection_state": "used"}),
+		isMeasured(page, "db_client_connection_count", metrics.Labels{"db_client_connection_state": "idle"}),
+		isMeasured(page, "db_client_connection_wait_time_seconds_count", nil),
 	}
 
 	for _, level := range []string{"debug", "info", "warn", "error"} {
 		labels := metrics.Labels{"level": level}
 		failures = append(
-			failures, page.Is(0, "orbel_log_dropped_total", labels), isMeasured(page, "orbel_log_lines_total", labels),
+			failures, page.Is(0, "log_dropped_total", labels), isMeasured(page, "log_lines_total", labels),
 		)
 	}
 
@@ -48,8 +50,8 @@ func isAtZero(page metrics.Page) error {
 		labels := metrics.Labels{"http_route": orders, "step": step}
 		failures = append(
 			failures,
-			page.Is(0, "orbel_step_duration_seconds_count", labels),
-			page.Is(0, "orbel_step_duration_seconds_sum", labels),
+			page.Is(0, "http_server_step_duration_seconds_count", labels),
+			page.Is(0, "http_server_step_duration_seconds_sum", labels),
 		)
 	}
 

@@ -28,7 +28,7 @@ func pausedCalls() []Check {
 		{Says: "lets the project answer by itself when a service is unavailable",
 			Rules: []string{"B25"}, Step: 10, Run: onCallingServer(1, answersWithoutTheService)},
 		{Says: "measures the calls to each service, and says which ones it no longer calls",
-			Rules: []string{"B26", "O18"}, Step: 10, Run: onCallingServer(1, measuresTheCalls)},
+			Rules: []string{"B26", "O18"}, Step: 10, Run: onCallingServer(2, measuresTheCalls)},
 	}
 }
 

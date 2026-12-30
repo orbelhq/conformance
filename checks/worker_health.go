@@ -16,8 +16,8 @@ func workerHealth() []Check {
 	return []Check{
 		{Says: "answers about the health of the worker while it works, on its internal port",
 			Rules: []string{"F22"}, Step: 8, Run: onPostgreSQLNotes(answersWhileItWorks)},
-		{Says: "says how long the oldest job of the background work waits",
-			Rules: []string{"F22"}, Step: 8, Run: onNoteWitness(measuresTheOldestJob)},
+		{Says: "says how long the oldest job of the background work waits, and since when one order is blocked",
+			Rules: []string{"F22", "F24", "O18"}, Step: 8, Run: onNoteWitness(measuresTheOldestJob)},
 	}
 }
 
@@ -89,11 +89,27 @@ func measuresTheOldestJob(ctx context.Context, server noteServer) error {
 			err,
 			server.addNote(ctx, held, "next"),
 			oldestJobWaits(ctx, worker, 2*quietTime, time.Since(started)+time.Second),
+			askUntilRight(ctx, func() error { return oneOrderIsBlocked(ctx, worker, time.Since(started)+time.Second) }),
 			server.changePrinter(ctx, printerReady),
 			server.waitUntilPrinted(ctx, held, fragileNote+",next"),
 			askUntilRight(ctx, func() error { return oldestJobWaits(ctx, worker, 0, 0) }),
+			waitUntilMetricIs(ctx, worker.Metrics, 0, "events_blocked_seconds"),
 		)
 	})
+}
+
+func oneOrderIsBlocked(ctx context.Context, worker *program.Server, longest time.Duration) error {
+	page, err := metrics.Read(ctx, worker.Metrics)
+	if err != nil {
+		return err
+	}
+
+	seconds, err := page.Value("events_blocked_seconds", nil)
+	if err == nil && (seconds <= 0 || seconds > longest.Seconds()) {
+		err = fmt.Errorf("an order is blocked for %g seconds, expected more than 0 and %s at most", seconds, longest)
+	}
+
+	return err
 }
 
 func oldestJobWaits(ctx context.Context, worker *program.Server, shortest, longest time.Duration) error {
@@ -102,7 +118,7 @@ func oldestJobWaits(ctx context.Context, worker *program.Server, shortest, longe
 		return err
 	}
 
-	seconds, err := page.Value("orbel_events_oldest_pending_seconds", nil)
+	seconds, err := page.Value("events_oldest_pending_seconds", nil)
 	if err == nil && (seconds < shortest.Seconds() || seconds > longest.Seconds()) {
 		err = fmt.Errorf("the oldest job waits for %g seconds, expected %s to %s", seconds, shortest, longest)
 	}

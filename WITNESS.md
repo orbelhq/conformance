@@ -85,8 +85,14 @@ and those named below.
   the time when it is closed. This action receives another input, or gives another answer.
 - In `faults/scattered-middlewares`, two domains, `Doors` and `Windows`, each write a global middleware in
   their own file of routes. The refusal names both files.
+- In `faults/missing-package`, the file `SignIn` of `EntryPoints` holds the line `SignIn::emailOtp()` of the package `auth`,
+  which is not installed. In `faults/unread-file`, a file of `EntryPoints` has the name `Openings`: it holds a right
+  route, but neither the core nor a package reads a file of this name. Nothing else is wrong
+  in them. The refusal names the package, or the file. When the compiler of the language refuses it, or its `check`,
+  `program` ends with this refusal.
 - The folder `empty` is a project as `orbel new` gives it, with its own `program`: it has no domain, no address, and only the
   migrations of `orbel new`.
+- The folder `unused-package` is the project `empty` with the package `auth` installed. It has no line of this package.
 - The folders `accounts`, `request-order`, `cache`, `webhooks`, `api-keys`, `files`, `jobs`, `schedules`, `services`,
   `background-calls` and `notifications` are other witnesses, with their own
   `program` and their own `migrations`. They are described at the end.

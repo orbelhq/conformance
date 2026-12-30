@@ -1,0 +1,136 @@
+package checks
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"net/http"
+	"os"
+	"path/filepath"
+
+	"github.com/orbelhq/conformance/program"
+	"github.com/orbelhq/conformance/smtp"
+)
+
+const (
+	shopEmail       = "shop@example.com"
+	guestEmail      = "ada.of.the.guests@example.com"
+	invitationText  = "Une place vous attend à table.\n.\nÀ demain"
+	invitationTitle = "Votre invitation est arrivée"
+
+	invitationNotification = "InvitationNotification"
+)
+
+// invitation is what the witness writes to a guest.
+type invitation struct{ email, subject, text string }
+
+func invitationTo(email string) invitation {
+	return invitation{email: email, subject: invitationTitle, text: invitationText}
+}
+
+// inviter is a server of the witness `emails`, with the server that takes its e-mails.
+type inviter struct {
+	projectServer
+
+	mail *smtp.Server
+}
+
+// onInviter gives a witness that trusts the authority of its mail server.
+func onInviter(run func(context.Context, inviter) error) func(context.Context, Witness) error {
+	return onEmailProject(func(ctx context.Context, own project) error {
+		trusted, err := smtp.NewAuthority()
+		if err != nil {
+			return err
+		}
+
+		return own.withMailServer(ctx, trustedMail(trusted), run)
+	})
+}
+
+func onEmailProject(run func(context.Context, project) error) func(context.Context, Witness) error {
+	return onWitnessIn("emails", onSQLiteProject(run))
+}
+
+// mailCertificate is the certificate of a mail server, and the only authority that the witness trusts.
+type mailCertificate struct {
+	trusted, signedBy smtp.Authority
+	host              string
+}
+
+func trustedMail(authority smtp.Authority) mailCertificate {
+	return mailCertificate{trusted: authority, signedBy: authority, host: "127.0.0.1"}
+}
+
+func (p project) withMailServer(
+	ctx context.Context, shown mailCertificate, run func(context.Context, inviter) error,
+) error {
+	certificate, err := shown.signedBy.CertificateFor(shown.host)
+	if err != nil {
+		return err
+	}
+
+	mail, err := smtp.Listen(ctx, certificate)
+	if err != nil {
+		return err
+	}
+
+	authority := filepath.Join(p.program.Directory, "authority.pem")
+	if err = os.WriteFile(authority, shown.trusted.PEM(), 0o600); err != nil {
+		return errors.Join(err, mail.Close())
+	}
+
+	settings := emailSettings("smtps", mail.Address())
+	settings["SSL_CERT_FILE"] = authority
+
+	err = p.withServer(ctx, settings, func(ctx context.Context, server projectServer) error {
+		return run(ctx, inviter{server, mail})
+	})
+
+	return errors.Join(err, mail.Close())
+}
+
+func emailSettings(scheme, host string) program.Settings {
+	settings := privateHosts(host)
+	settings["EMAIL_URL"] = scheme + "://" + smtp.User + ":" + smtp.Password + "@" + host
+	settings["EMAIL_FROM"] = shopEmail
+
+	return settings
+}
+
+func (s projectServer) invite(ctx context.Context, all ...invitation) error {
+	for _, one := range all {
+		body := "{" + field("email", one.email) + "," + field("subject", one.subject) + "," + field("text", one.text) + "}"
+		if err := s.client.Post(ctx, "/v1/invitations", body).Is(http.StatusCreated); err != nil {
+			return err
+		}
+	}
+
+	return nil
+}
+
+// waitForTries gives the tries for this address, once there are enough of them.
+func (i inviter) waitForTries(ctx context.Context, count int, email string) ([]smtp.Try, error) {
+	var found []smtp.Try
+
+	err := askUntilRight(ctx, func() error {
+		if found = i.triesFor(email); len(found) < count {
+			return fmt.Errorf("the mail server received %d tries, expected %d", len(found), count)
+		}
+
+		return nil
+	})
+
+	return found, err
+}
+
+func (i inviter) triesFor(email string) []smtp.Try {
+	var found []smtp.Try
+
+	for _, one := range i.mail.Tries() {
+		if one.Recipient == email {
+			found = append(found, one)
+		}
+	}
+
+	return found
+}

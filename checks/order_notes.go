@@ -79,7 +79,27 @@ func (s noteServer) placeOrder(ctx context.Context, notes ...string) (string, er
 }
 
 func (s noteServer) addNote(ctx context.Context, order, text string) error {
-	return s.client.Post(ctx, orders+"/"+order+"/notes", "{"+field("text", text)+"}").Is(http.StatusNoContent)
+	return s.sendNote(ctx, order, text).Is(http.StatusNoContent)
+}
+
+func (s noteServer) sendNote(ctx context.Context, order, text string) api.Answer {
+	return s.client.Post(ctx, orders+"/"+order+"/notes", "{"+field("text", text)+"}")
+}
+
+// hasNoteCount checks the number of notes that the order itself keeps.
+func (s noteServer) hasNoteCount(ctx context.Context, order string, expected int) error {
+	var shown struct {
+		NoteCount int `json:"noteCount"`
+	}
+
+	answer := s.client.Get(ctx, orders+"/"+order)
+
+	err := answer.Read(http.StatusOK, &shown)
+	if err == nil && shown.NoteCount != expected {
+		err = answer.Wrong("the order has %d notes, expected %d", shown.NoteCount, expected)
+	}
+
+	return err
 }
 
 func (s noteServer) addRefusedNote(ctx context.Context, order string) error {

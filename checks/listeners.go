@@ -17,7 +17,7 @@ func listeners() []Check {
 	return slices.Concat(
 		onEachDatabaseWithNotes(Check{
 			Says:  "does what listens to an event after the answer, once for each domain, and nothing for a refused action",
-			Rules: []string{"F2", "F4", "F34", "F35", "V4", "V8"}, Step: 8,
+			Rules: []string{"F2", "F4", "F34", "F35", "P7", "V4", "V8"}, Step: 8,
 		}, listensAfterTheAnswer),
 		onEachDatabaseWithNotes(Check{
 			Says:  "keeps the order of the events of each thing, and does each of them once, with two workers",

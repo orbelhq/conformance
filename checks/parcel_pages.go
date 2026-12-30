@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
-	"strings"
 	"time"
 
 	"github.com/orbelhq/conformance/api"
@@ -38,7 +37,7 @@ func registerParcels(ctx context.Context, client api.Client, labels []string) (s
 func parcelBodyOf(sender, label, more string) string {
 	fields := []string{field("trackingNumber", randomText()), field("sender", sender), field("label", label), more}
 
-	return "{" + strings.Join(fields, ",") + "}"
+	return objectOf(fields...)
 }
 
 func pageOf(ctx context.Context, client api.Client, query url.Values) (parcelPage, error) {

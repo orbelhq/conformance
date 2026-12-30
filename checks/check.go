@@ -72,6 +72,7 @@ func All() []Check {
 		callsToServices(), callLimits(), pausedCalls(), backgroundCalls(), jobTries(),
 		notifications(), messageCompanies(), messageChannels(), deprecations(), projectExtensions(), recordedEvents(),
 		emails(), emailPrivacy(), packages(), approvals(),
+		emailCodes(), codeRequests(), codeSecrets(), authStarts(),
 	)
 }
 

@@ -5,7 +5,6 @@ import (
 	"crypto/rand"
 	"errors"
 	"net/http"
-	"strings"
 	"sync"
 
 	"github.com/orbelhq/conformance/api"
@@ -39,7 +38,7 @@ type line struct {
 func parcelBody(more ...string) string {
 	fields := append([]string{field("trackingNumber", randomText()), field("sender", "Ada")}, more...)
 
-	return "{" + strings.Join(fields, ",") + "}"
+	return objectOf(fields...)
 }
 
 func randomText() string {

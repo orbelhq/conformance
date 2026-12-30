@@ -28,15 +28,15 @@ func invitationTo(email string) invitation {
 	return invitation{email: email, subject: invitationTitle, text: invitationText}
 }
 
-// inviter is a server of the witness `emails`, with the server that takes its e-mails.
-type inviter struct {
+// serverWithMail is a running server of a project, with the server that takes its e-mails.
+type serverWithMail struct {
 	projectServer
 
 	mail *smtp.Server
 }
 
-// onInviter gives a witness that trusts the authority of its mail server.
-func onInviter(run func(context.Context, inviter) error) func(context.Context, Witness) error {
+// onEmailServer gives a witness that trusts the authority of its mail server.
+func onEmailServer(run func(context.Context, serverWithMail) error) func(context.Context, Witness) error {
 	return onEmailProject(func(ctx context.Context, own project) error {
 		trusted, err := smtp.NewAuthority()
 		if err != nil {
@@ -62,7 +62,7 @@ func trustedMail(authority smtp.Authority) mailCertificate {
 }
 
 func (p project) withMailServer(
-	ctx context.Context, shown mailCertificate, run func(context.Context, inviter) error,
+	ctx context.Context, shown mailCertificate, run func(context.Context, serverWithMail) error,
 ) error {
 	certificate, err := shown.signedBy.CertificateFor(shown.host)
 	if err != nil {
@@ -83,7 +83,7 @@ func (p project) withMailServer(
 	settings["SSL_CERT_FILE"] = authority
 
 	err = p.withServer(ctx, settings, func(ctx context.Context, server projectServer) error {
-		return run(ctx, inviter{server, mail})
+		return run(ctx, serverWithMail{server, mail})
 	})
 
 	return errors.Join(err, mail.Close())
@@ -109,11 +109,11 @@ func (s projectServer) invite(ctx context.Context, all ...invitation) error {
 }
 
 // waitForTries gives the tries for this address, once there are enough of them.
-func (i inviter) waitForTries(ctx context.Context, count int, email string) ([]smtp.Try, error) {
+func (s serverWithMail) waitForTries(ctx context.Context, count int, email string) ([]smtp.Try, error) {
 	var found []smtp.Try
 
 	err := askUntilRight(ctx, func() error {
-		if found = i.triesFor(email); len(found) < count {
+		if found = s.triesFor(email); len(found) < count {
 			return fmt.Errorf("the mail server received %d tries, expected %d", len(found), count)
 		}
 
@@ -123,10 +123,10 @@ func (i inviter) waitForTries(ctx context.Context, count int, email string) ([]s
 	return found, err
 }
 
-func (i inviter) triesFor(email string) []smtp.Try {
+func (s serverWithMail) triesFor(email string) []smtp.Try {
 	var found []smtp.Try
 
-	for _, one := range i.mail.Tries() {
+	for _, one := range s.mail.Tries() {
 		if one.Recipient == email {
 			found = append(found, one)
 		}

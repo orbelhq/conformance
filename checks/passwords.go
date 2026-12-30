@@ -68,40 +68,47 @@ func verifiesPasswords(ctx context.Context, _ accountServer, member user) error 
 	return errors.Join(append(failures, nobody.cannotSignIn(ctx))...)
 }
 
-// takesAsLongForAnUnknownUser asks in turn for a user and for nobody. It compares the two answers of each turn, because
-// a busy machine slows both, then takes the middle turn, because it can also change during one.
 func takesAsLongForAnUnknownUser(ctx context.Context, server accountServer, _ user) error {
+	return checkSameDuration(
+		func() error { return server.userWithWrongPassword(memberEmail).cannotSignIn(ctx) },
+		func() error { return server.userWithWrongPassword("unknown@example.com").cannotSignIn(ctx) },
+	)
+}
+
+// checkSameDuration does one work and the other in turn. It compares the two times of each turn, because a busy machine
+// slows both, then takes the middle turn, because it can also change during one.
+func checkSameDuration(one, other func() error) error {
 	const turns = signInsPerEmailAndAddress - 1
 
 	ratios := make([]float64, 0, turns)
 
 	for range turns {
-		forUser, err := server.timeOfRefusal(ctx, memberEmail)
+		timeOfOne, err := timeOf(one)
 		if err != nil {
 			return err
 		}
 
-		forNobody, err := server.timeOfRefusal(ctx, "unknown@example.com")
+		timeOfOther, err := timeOf(other)
 		if err != nil {
 			return err
 		}
 
-		ratios = append(ratios, float64(forUser)/float64(forNobody))
+		ratios = append(ratios, float64(timeOfOne)/float64(timeOfOther))
 	}
 
 	slices.Sort(ratios)
 
 	// Without the hash of a password, an answer is ten times faster.
 	if middle := ratios[turns/2]; middle > 3 || middle < 1.0/3 {
-		return fmt.Errorf("a refusal takes %.1f times longer for a user than for nobody: %.1f", middle, ratios)
+		return fmt.Errorf("the first answer takes %.1f times longer than the second one: %.1f", middle, ratios)
 	}
 
 	return nil
 }
 
-func (s accountServer) timeOfRefusal(ctx context.Context, email string) (time.Duration, error) {
+func timeOf(work func() error) (time.Duration, error) {
 	start := time.Now()
-	err := s.userWithWrongPassword(email).cannotSignIn(ctx)
+	err := work()
 
 	return time.Since(start), err
 }

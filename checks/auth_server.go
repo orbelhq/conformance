@@ -37,7 +37,7 @@ type authServer struct {
 func authPackage() []Check {
 	return slices.Concat(
 		authStarts(), emailCodes(), codeRequests(), codeSecrets(), passwordResets(), emailChanges(), recentSignIns(),
-		authIdempotencyKeys(),
+		authIdempotencyKeys(), devicePINs(), pinChanges(),
 	)
 }
 

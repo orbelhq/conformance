@@ -23,10 +23,7 @@ func recentSignIns() []Check {
 const thirdEmail = "third.address@example.com"
 
 func asksForARecentSignIn(ctx context.Context, own project, database *databases.Database) error {
-	maps.Copy(own.settings, emailSettings("smtps", "127.0.0.1:9"))
-	maps.Copy(own.settings, authSettings())
-
-	if err := own.ageSessionStore(ctx, database); err != nil {
+	if err := own.migrateWithOldSessionStore(ctx, database); err != nil {
 		return err
 	}
 
@@ -47,6 +44,14 @@ func asksForARecentSignIn(ctx context.Context, own project, database *databases.
 			return answer.RefusesWith(http.StatusForbidden, "recent_login_required")
 		}), member.isSignedIn(ctx))
 	}))(ctx, own)
+}
+
+// migrateWithOldSessionStore gives the settings that the package auth and its emails need, even to migrate.
+func (p project) migrateWithOldSessionStore(ctx context.Context, database *databases.Database) error {
+	maps.Copy(p.settings, emailSettings("smtps", "127.0.0.1:9"))
+	maps.Copy(p.settings, authSettings())
+
+	return p.ageSessionStore(ctx, database)
 }
 
 // changesAllAtNineMinutes signs in again after each change, which ends the sessions. The last one is 9 minutes old too.

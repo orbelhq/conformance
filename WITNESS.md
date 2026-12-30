@@ -57,10 +57,12 @@ and those named below.
   of a route is written `ten per hour`.
 - In `faults/closed-route`, no action opens a session, and `POST /v1/secrets` is not public. In
   `faults/unlimited-sign-in`, `POST /v1/sessions` is public, its action `SignIn` opens a session, and the route does not
-  say `limitSignInAttempts`. In `faults/not-a-guard`, the project has a right sign in, and the route `POST /v1/doors` names the guard `TeamOnly`, a class that
-  does not keep the contract of a guard. When the compiler of the language refuses it, `program` ends with this refusal.
-- In `faults/sessions-outside-action`, the action `SignIn`, at `POST /v1/sessions`, receives the class `DoorKeeper`, which
+  say `limitSignInAttempts`. In `faults/not-a-guard`, the project has a right sign in, and the route
+  `POST /v1/doors` names the guard `TeamOnly`, a class that does not keep the contract of a guard.
+- In `faults/sessions-outside-action`, the action `SignIn`, at `POST /v1/sessions`, receives the class `SessionOpener`, which
   receives the sessions and opens one. The route is public, and says `limitSignInAttempts`.
+- When the compiler of the language refuses one of these two last faults, `program` ends with this refusal, which names
+  the class.
 - In `faults/feature-input` and `faults/feature-answer`, `GET /v1/quotes` is behind a feature and names another action for
   the time when it is closed. This action receives another input, or gives another answer.
 - In `faults/scattered-middlewares`, two domains, `Doors` and `Windows`, each write a global middleware in
@@ -332,7 +334,7 @@ give `ENCRYPTION_KEY`, and for some of them `SESSION_DAYS`, `SESSIONS_PER_USER`,
 | `POST /v1/notes` | A signed in user | The action `WriteNote`. Receives `text`, required. Stores a note, and answers 201 with `id`, `ownerId`, the identifier of the caller, and `text` |
 | `POST /v1/refused-notes` | A signed in user | The action `WriteRefusedNote`. Stores a note in the same way, then refuses with the conflict `note_refused`, which says `This note is refused.` |
 | `POST /v1/tagged-notes` | A signed in user | The action `WriteTaggedNote`. Receives `text`, required, and `tags`, an optional list of texts, empty when it is absent. Stores the text as `WriteNote` does, and answers in the same way |
-| `POST /v1/signed-notes` | A signed in user | The action `WriteSignedNote`. The same with `signature` instead of `tags`: an optional value of the domain with two fields, the texts `name` and `place` |
+| `POST /v1/authored-notes` | A signed in user | The action `WriteAuthoredNote`. The same with `author` instead of `tags`: an optional value of the domain with two fields, the texts `name` and `place` |
 | `GET /v1/notes/{noteId}` | Its owner | Answers with the note. The query looks for the identifier and the owner together: the note of somebody else answers 404 `note_not_found` |
 | `GET /v1/notes/{noteId}/copies` | Its owner | The same, on a route that reads the replica of the database |
 | `GET /v1/note-counts` | Everybody | Receives `ownerId`, required, and answers with the `count` of its notes |
@@ -342,7 +344,7 @@ give `ENCRYPTION_KEY`, and for some of them `SESSION_DAYS`, `SESSIONS_PER_USER`,
 The three other addresses of the sessions come from the core.
 
 The checks run the actions `CreateUser`, `WriteNote` and `WriteRefusedNote` with `./program run`. They also ask for
-`WriteTaggedNote` and `WriteSignedNote`, which the core refuses to run in this way. The domains `Users` and
+`WriteTaggedNote` and `WriteAuthoredNote`, which the core refuses to run in this way. The domains `Users` and
 `Notes` both have an action `Greet`.
 
 ## The witness that shows the order of a request

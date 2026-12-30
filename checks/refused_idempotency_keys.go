@@ -21,7 +21,7 @@ func refusedIdempotencyKeys() []Check {
 		{Says: "refuses a key when the project did not ask to keep them",
 			Rules: []string{"H10", "H25", "T2"}, Step: 4, Run: refusesKeysWhenNotEnabled},
 		{Says: "refuses a key for a search and outside a transaction, even when the project keeps the keys",
-			Rules: []string{"H10"}, Step: 4, Run: onIdempotentAPI(refusesKeysOfExceptions)},
+			Rules: []string{"H10"}, Step: 4, Run: onIdempotentAPI(refusesKeysWhereNoneIsKept)},
 		{Says: "refuses a key for a sign in, even when the project keeps the keys",
 			Rules: []string{"H10"}, Step: 6, Run: onAccountServer(keysInDatabase(), withMember(refusesTheKeyOfASignIn))},
 		{Says: "refuses to start when IDEMPOTENCY_STORE is not a store",
@@ -49,7 +49,7 @@ func refusesKeysWhenNotEnabled(ctx context.Context, witness Witness) error {
 	)
 }
 
-func refusesKeysOfExceptions(ctx context.Context, client api.Client) error {
+func refusesKeysWhereNoneIsKept(ctx context.Context, client api.Client) error {
 	address, _, err := register(ctx, client)
 	if err != nil {
 		return err

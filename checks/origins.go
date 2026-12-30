@@ -66,7 +66,7 @@ func allowsItsSites(ctx context.Context, server *program.Server) error {
 
 	question := from(ourSite, http.MethodOptions)
 	question.Headers["Access-Control-Request-Method"] = http.MethodGet
-	question.Headers["Access-Control-Request-Headers"] = strings.Join(sortedInLowercase(sentHeaders()), ",")
+	question.Headers["Access-Control-Request-Headers"] = strings.Join(sortedInLowercase(allowedRequestHeaders()), ",")
 	before := client.Send(ctx, question)
 
 	if before.Failure() == nil && before.Status >= http.StatusMultipleChoices {
@@ -78,8 +78,8 @@ func allowsItsSites(ctx context.Context, server *program.Server) error {
 		before.Failure(),
 		headerContains(before, allowedHeader, ourSite),
 		headerContains(before, "Access-Control-Allow-Methods", http.MethodGet),
-		listsOnly(before, "Access-Control-Allow-Headers", sentHeaders()),
-		listsOnly(answer, "Access-Control-Expose-Headers", readHeaders()),
+		listsExactly(before, "Access-Control-Allow-Headers", allowedRequestHeaders()),
+		listsExactly(answer, "Access-Control-Expose-Headers", exposedHeaders()),
 		before.CheckHeader("Access-Control-Max-Age", "600"),
 		allowsNoOtherHeader(ctx, client),
 	)
@@ -93,23 +93,23 @@ func allowsItsSites(ctx context.Context, server *program.Server) error {
 	return errors.Join(failures...)
 }
 
-// sentHeaders are those that a website may send.
-func sentHeaders() []string {
+// allowedRequestHeaders are those that a website may send.
+func allowedRequestHeaders() []string {
 	return []string{
 		"Authorization", "Content-Type", "Idempotency-Key", "If-Match", "If-None-Match", "X-Request-Id", "traceparent",
 	}
 }
 
-// readHeaders are those that a website may read.
-func readHeaders() []string {
+// exposedHeaders are those that a website may read.
+func exposedHeaders() []string {
 	return []string{
 		"ETag", "Location", "Retry-After", "RateLimit", "RateLimit-Policy", "X-Request-Id", "Content-Disposition",
 		"Deprecation", "Sunset", "Link",
 	}
 }
 
-// listsOnly compares two lists of names of headers, in any order and with any capitals.
-func listsOnly(answer api.Answer, name string, expected []string) error {
+// listsExactly compares two lists of names of headers, in any order and with any capitals.
+func listsExactly(answer api.Answer, name string, expected []string) error {
 	written := strings.Join(answer.Headers.Values(name), ",")
 	listed := sortedInLowercase(strings.Split(strings.ReplaceAll(written, " ", ""), ","))
 	wanted := sortedInLowercase(expected)
@@ -126,7 +126,7 @@ func sortedInLowercase(names []string) []string {
 	return slices.Sorted(strings.SplitSeq(strings.ToLower(strings.Join(names, ",")), ","))
 }
 
-// allowsNoOtherHeader accepts any answer that does not allow the header.
+// allowsNoOtherHeader accepts any answer that does not allow the header, except a failure of the server.
 func allowsNoOtherHeader(ctx context.Context, client api.Client) error {
 	question := from(ourSite, http.MethodOptions)
 	question.Headers["Access-Control-Request-Method"] = http.MethodGet
@@ -137,6 +137,10 @@ func allowsNoOtherHeader(ctx context.Context, client api.Client) error {
 	allowed := strings.ToLower(strings.Join(answer.Headers.Values("Access-Control-Allow-Headers"), ","))
 	if strings.Contains(allowed, "x-other") || strings.Contains(allowed, "*") {
 		return answer.Wrong("a website may send the header X-Other")
+	}
+
+	if answer.Status >= http.StatusInternalServerError {
+		return answer.Wrong("the status is %d", answer.Status)
 	}
 
 	return answer.Failure()

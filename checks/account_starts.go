@@ -28,7 +28,7 @@ func accountStarts() []Check {
 			Rules: []string{"J53"}, Step: 6, Run: refusesFaultyWitness("not-a-guard", startRefusal{says: []string{"TeamOnly"}})},
 		{Says: "refuses to start when a class that is not an action receives the sessions",
 			Rules: []string{"J15"}, Step: 6, Run: refusesFaultyWitness(
-				"sessions-outside-action", startRefusal{says: []string{"DoorKeeper"}},
+				"sessions-outside-action", startRefusal{says: []string{"SessionOpener"}},
 			)},
 		{Says: "refuses to start with a wrong setting of the sessions",
 			Rules: []string{"J3", "J5", "J12", "J16", "L9"}, Step: 6, Run: onAccountWitness(refusesWrongSettings)},

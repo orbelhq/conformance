@@ -102,21 +102,22 @@ func stopsAtOnce(ctx context.Context, server *program.Server) error {
 func logsItsStartAndItsStop(ctx context.Context, server *program.Server) error {
 	return errors.Join(
 		stopsAtOnce(ctx, server),
-		logsLevelInfo(server, "sys_startup"),
-		logsLevelInfo(server, "sys_shutdown"),
+		wrote(server, "sys_startup", "info"),
+		wrote(server, "sys_shutdown", "info"),
 	)
 }
 
-func logsLevelInfo(server *program.Server, event string) error {
+// wrote looks for a line of the logs with this event, at this level.
+func wrote(server *program.Server, event, level string) error {
 	lines, err := server.Output.Lines()
 	if err != nil {
 		return err
 	}
 
 	if !slices.ContainsFunc(lines, func(line program.Line) bool {
-		return line.Is(event, "info")
+		return line.Is(event, level)
 	}) {
-		return fmt.Errorf("no line %s at the level info", event)
+		return fmt.Errorf("no line %s at the level %s", event, level)
 	}
 
 	return nil

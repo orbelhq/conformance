@@ -15,7 +15,8 @@ const (
 	// badgeSessions has the action `SignInWithBadge`.
 	badgeSessions = "/v1/badge-sessions"
 	// doorOpenings has the action `SignInWithStaffBadge`: its address says nothing of the method.
-	doorOpenings = "/v1/door-openings"
+	doorOpenings           = "/v1/door-openings"
+	checkpointsWithHeaders = "/v1/checkpoints-with-headers"
 
 	// outerHeader is added by the first global middleware.
 	outerHeader = "X-OuterMiddleware"

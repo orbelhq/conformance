@@ -411,7 +411,8 @@ the event `checkpoint.passed`, the message `Checkpoint passed`, and its name in 
 | `HeaderMiddleware` | `HeaderMiddleware reads X-App-Version=3.2.0 Authorization= Cookie= Proxy-Authorization=`, with the value that it reads of each header, or nothing when the core refuses to show it |
 
 `PassCheckpoint` receives `outcome`, required. `done` answers 204. `refused` is the conflict `checkpoint_refused`. `failed`
-fails in the same way as the action of `POST /v1/failures`. `slow` waits 600 ms, then answers 204.
+fails in the same way as the action of `POST /v1/failures`. `slow` waits 600 ms, then answers 204. It also receives `door`,
+a text that can be absent, and does nothing with it.
 
 Every route below is a `POST` of this action. The checks call it with a session, except to see a 401.
 
@@ -427,12 +428,14 @@ Every route below is a `POST` of this action. The checks call it with a session,
 | `/v1/repeated-checkpoints` | `RepeatingMiddleware`, which leaves the checkpoint of its name, then continues twice |
 | `/v1/checkpoints-that-never-continue` | `StoppingMiddleware`, which leaves the checkpoint of its name, then never continues and answers 403 itself. Where the core gives a project no way to make an answer, it continues |
 | `/v1/slow-checkpoints` | `FirstGuard`, a middleware that waits 300 ms before it continues and 300 ms after, and the limit `10 per hour`, per `ip` |
-| `/v1/checkpoints-with-headers` | `HeaderMiddleware`. After the action, it adds `X-Added: yes`, then tries to give another value to `Content-Type`, `Cache-Control`, `X-Request-Id` and `X-Content-Type-Options`, and goes on when the core refuses |
+| `/v1/checkpoints-with-headers` | The route says `header('X-Door', 'door')`. `HeaderMiddleware` is its middleware. After the action, it adds `X-Added: yes`, then tries to give another value to `Content-Type`, `Cache-Control`, `X-Request-Id` and `X-Content-Type-Options`, and goes on when the core refuses |
 
 `POST /v1/sessions` is public. It receives `userId`, required, opens a session for it without a password, and answers 201
 with the new session of the core, as in the witness `accounts`. Its action is `SignIn`, and its route says
 `limitSignInAttempts('userId')`. `POST /v1/badge-sessions` does the same with the action `SignInWithBadge`, and
-`POST /v1/door-openings` with `SignInWithStaffBadge`: the core reads these names.
+`POST /v1/door-openings` with `SignInWithStaffBadge`: the core reads these names. `POST /v1/entries` is not public.
+It receives `userId` too. Its action `EnterWithBadge` opens a session, does not give it back, catches nothing, and answers
+204: its name is not the one of a sign in.
 
 ## The witness that has a cache
 
@@ -703,7 +706,7 @@ service gives `null` in a field that is not required, the core puts the default:
 | `trackingNumber` | Text | Yes |
 | `grams` | Whole number | Yes |
 | `note` | Text | No, `null` by default |
-| `price` | `Number` of the core | No, `null` by default |
+| `price` | `Decimal` of the core | No, `null` by default |
 | `currency` | Text | No, `EUR` by default |
 | `labels` | List of `{ "text": "…" }` | No, empty by default. `text` is required |
 

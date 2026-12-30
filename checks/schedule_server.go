@@ -2,6 +2,7 @@ package checks
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"net/http"
@@ -128,17 +129,15 @@ func logsOf(workers []*program.Server) []string {
 	return lines
 }
 
-// countLinesNaming counts the lines of the logs that name an action.
-func countLinesNaming(workers []*program.Server, action string) int {
-	count := 0
+// saysThatItSkips looks for the line of a time that was skipped, with the name of its task.
+func saysThatItSkips(workers []*program.Server, task string) bool {
+	return slices.ContainsFunc(logsOf(workers), func(text string) bool {
+		var line program.Line
 
-	for _, line := range logsOf(workers) {
-		if strings.Contains(line, action) {
-			count++
-		}
-	}
+		err := json.Unmarshal([]byte(text), &line)
 
-	return count
+		return err == nil && line.Is("schedule.skipped", "warn") && strings.Contains(text, task)
+	})
 }
 
 // whileTwoWorkersRun starts two workers for the time of a check.

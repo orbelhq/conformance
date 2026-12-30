@@ -87,7 +87,7 @@ func runsTheActionOnce(address, middleware string) func(context.Context, checkpo
 func showsTheRequestToAMiddleware(ctx context.Context, server checkpointServer) error {
 	withHeaders := server.user.client.Send(ctx, api.Request{
 		Method: http.MethodPost,
-		Path:   "/v1/checkpoints-with-headers",
+		Path:   checkpointsWithHeaders,
 		Body:   done,
 		Headers: map[string]string{
 			"X-App-Version":       "3.2.0",
@@ -126,7 +126,7 @@ func (s checkpointServer) sawCaller(ctx context.Context, answer api.Answer, rout
 }
 
 func keepsTheHeadersOfTheCore(ctx context.Context, server checkpointServer) error {
-	answer := server.post(ctx, "/v1/checkpoints-with-headers", refused)
+	answer := server.post(ctx, checkpointsWithHeaders, refused)
 
 	return errors.Join(
 		answer.RefusesWith(http.StatusConflict, "checkpoint_refused"),

@@ -93,18 +93,14 @@ func skipsATaskThatStillRuns(ctx context.Context, server scheduleServer) error {
 			return err
 		}
 
-		time.Sleep(timeToAct)
-
-		lines := countLinesNaming(workers, "ReadMeter")
-
-		time.Sleep(time.Minute)
+		time.Sleep(timeToAct + time.Minute)
 
 		if count := countEventsOf(workers, meterBusyEvent); count != 1 {
 			return fmt.Errorf("the task began %d times in more than a minute, while the first one still runs", count)
 		}
 
-		if countLinesNaming(workers, "ReadMeter") == lines {
-			return errors.New("no line of the logs names the task whose time was skipped")
+		if !saysThatItSkips(workers, "ReadMeter") {
+			return errors.New("no line schedule.skipped, at the level warn, names the task whose time was skipped")
 		}
 
 		return server.goesOnAfterTheSkippedTime(ctx)

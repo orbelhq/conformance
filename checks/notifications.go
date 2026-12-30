@@ -33,6 +33,8 @@ func notifications() []Check {
 		{Says: "keeps no phone number and no text in the jobs and in the logs",
 			Rules: []string{"B29"}, Step: 10,
 			Run: onWitnessIn("notifications", onPostgreSQLProject(hidesTheMessages))},
+		{Says: "writes in the logs each message that leaves",
+			Rules: []string{"O12"}, Step: 10, Run: onNotifier(writesTheSentMessages)},
 		{Says: "skips a message without a number",
 			Rules: []string{"B30"}, Step: 10, Run: onNotifier(skipsAMessageToNobody)},
 		{Says: "gives up a message that comes too late, and does not set it aside",
@@ -149,12 +151,22 @@ func holdsNoMessage(place, text, phone string) error {
 	return nil
 }
 
+func writesTheSentMessages(ctx context.Context, server notifier) error {
+	return server.whileRuns(ctx, program.Work, func(worker *program.Server) error {
+		return errors.Join(
+			server.shipTo(ctx, phoneNumber(failoverCountry, 1)),
+			waitForLines(ctx, worker, eventLines{"notification.sent", "info", 2}),
+		)
+	})
+}
+
 func skipsAMessageToNobody(ctx context.Context, server notifier) error {
-	return server.whileWorkerRuns(ctx, func() error {
+	return server.whileRuns(ctx, program.Work, func(worker *program.Server) error {
 		order, err := server.placeOrder(ctx, "")
 		err = errors.Join(
 			err, server.ship(ctx, order), server.waitUntilCounted(ctx, order, 1), sleep(ctx, quietTime),
 			server.showsNoJobOf(ctx, shippedNotification),
+			waitForLines(ctx, worker, eventLines{"notification.skipped", "info", 2}),
 		)
 
 		for _, company := range append(server.companies, server.whatsapp) {
@@ -179,7 +191,7 @@ func givesUpLateMessages(ctx context.Context, server notifier) error {
 
 	server.companies[0].willAnswerStatuses(http.StatusInternalServerError, http.StatusOK).willAskToWait("5")
 
-	return server.whileWorkerRuns(ctx, func() error {
+	return server.whileRuns(ctx, program.Work, func(worker *program.Server) error {
 		second, err := server.placeOrder(ctx, failing)
 		err = errors.Join(err, server.waitForTheWorker(ctx), server.pay(ctx, second))
 		_, sendErr := server.waitForSMS(ctx, 1, failing)
@@ -187,6 +199,7 @@ func givesUpLateMessages(ctx context.Context, server notifier) error {
 		err = errors.Join(
 			err, sendErr, sleep(ctx, timeForNewTries), server.showsNoJobOf(ctx, paidNotification),
 			server.succeeds(ctx, program.RetryJobs), sleep(ctx, quietTime),
+			waitForLines(ctx, worker, eventLines{"notification.expired", "info", 2}),
 		)
 
 		sent, readErr := server.smsTo(waiting, failing)

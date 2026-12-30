@@ -67,12 +67,12 @@ func All() []Check {
 		listeners(), failedJobs(), unorderedJobs(), interruptedJobs(), sharedPlaces(), workerHealth(), listenerChanges(),
 		scheduledTasks(), scheduledTimes(),
 		metricPorts(), metricsAtStart(), processMetrics(), requestMetrics(),
-		jobMetrics(), connectionMetrics(), logMetrics(),
+		jobLogs(), jobMetrics(), connectionMetrics(), logMetrics(),
 		failureReports(), traces(), tracedCalls(), observationServices(), steadyMemory(),
 		callsToServices(), callLimits(), retryWaits(), pausedCalls(), backgroundCalls(), jobTries(),
 		notifications(), messageCompanies(), messageChannels(), deprecations(), projectExtensions(), recordedEvents(),
 		emails(), emailPrivacy(), packages(), approvals(),
-		emailCodes(), codeRequests(), codeSecrets(), authStarts(), passwordResets(), emailChanges(), recentSignIns(),
+		authPackage(),
 	)
 }
 

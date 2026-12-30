@@ -174,7 +174,7 @@ func waitsForTheEndOfThePause(ctx context.Context, caller backgroundCaller) erro
 		asked = append(asked, id)
 	}
 
-	return caller.whileWorkerRuns(ctx, func() error {
+	return caller.whileRuns(ctx, program.Work, func(worker *program.Server) error {
 		err := service.waitForCalls(ctx, failuresBeforePause)
 
 		service.willAnswerStatuses(http.StatusOK)
@@ -190,6 +190,8 @@ func waitsForTheEndOfThePause(ctx context.Context, caller backgroundCaller) erro
 			}
 		}
 
-		return service.receivedExactly(2 * failuresBeforePause)
+		return errors.Join(
+			service.receivedExactly(2*failuresBeforePause), wrote(worker, "job.postponed", "info"),
+		)
 	})
 }

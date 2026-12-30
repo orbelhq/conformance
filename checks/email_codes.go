@@ -20,7 +20,7 @@ func emailCodes() []Check {
 	return slices.Concat(
 		[]Check{
 			{Says: "opens one session with a code of 8 digits that arrives by e-mail",
-				Rules: []string{"J23"}, Step: 11, Run: onAuthServer(nil, signsInOnceWithACode)},
+				Rules: []string{"J21", "J23"}, Step: 11, Run: onAuthServer(nil, signsInOnceWithACode)},
 			{Says: "accepts the right code at the fifth try",
 				Rules: []string{"J23"}, Step: 11, Run: onAuthServer(nil, acceptsTheFifthTry)},
 			{Says: "refuses the right code after 5 wrong tries",
@@ -56,7 +56,7 @@ func signsInOnceWithACode(ctx context.Context, server authServer) error {
 	err = server.signInWith(ctx, code).Read(http.StatusCreated, &opened)
 	member := user{client: server.client, token: opened.Token}
 
-	return errors.Join(err, member.isSignedIn(ctx), isWrongCode(server.signInWith(ctx, code)))
+	return errors.Join(err, member.isSignedInBy(ctx, "email_otp"), isWrongCode(server.signInWith(ctx, code)))
 }
 
 func acceptsTheFifthTry(ctx context.Context, server authServer) error {

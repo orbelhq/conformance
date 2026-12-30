@@ -68,7 +68,7 @@ func All() []Check {
 		scheduledTasks(), scheduledTimes(),
 		metricPorts(), metricsAtStart(), processMetrics(), requestMetrics(),
 		jobMetrics(), connectionMetrics(), logMetrics(),
-		failureReports(), traces(), tracedCalls(), observationServices(),
+		failureReports(), traces(), tracedCalls(), observationServices(), steadyMemory(),
 		callsToServices(), callLimits(), pausedCalls(), backgroundCalls(),
 	)
 }

@@ -46,10 +46,10 @@ func (b Witness) API() api.Client {
 func All() []Check {
 	return slices.Concat(
 		logs(), logContents(), hiddenFields(), logOutputs(), tracing(),
-		starts(), jsonBodies(), values(), inputs(), addresses(), answers(), limits(), timeouts(), stops(),
-		storage(), projectValues(), lists(), searches(), parcelVersions(), idempotency(), refusedIdempotencyKeys(),
-		innerEntities(),
-		transactions(),
+		starts(), projectSettings(), jsonBodies(), values(), inputs(), addresses(), answers(), limits(), timeouts(), stops(),
+		storage(), projectValues(), decimals(),
+		lists(), searches(), parcelVersions(), idempotency(), refusedIdempotencyKeys(),
+		innerEntities(), transactions(),
 		databaseStarts(), databaseAccounts(), coreTables(), migrations(), pendingMigrations(), backups(),
 		isolation(), shortTransactions(), connections(), replicas(), replicaOutages(), connectionPooler(),
 		features(), openFeatures(), slowQueries(), migrationLocks(), uniqueKeys(), dependencyInjection(),
@@ -65,7 +65,7 @@ func All() []Check {
 		uploads(), refusedUploads(), simultaneousUploads(), downloads(), publicFiles(), erasedFiles(), lostFiles(),
 		filesOnS3(), s3Outages(), fileStoreSettings(), backupsOnS3(), backupAges(), dailyBackups(),
 		listeners(), failedJobs(), unorderedJobs(), interruptedJobs(), sharedPlaces(), workerHealth(), listenerChanges(),
-		scheduledTasks(), scheduledTimes(),
+		scheduledTasks(), scheduledTimes(), scheduleLimits(),
 		metricPorts(), metricsAtStart(), processMetrics(), requestMetrics(),
 		jobLogs(), jobMetrics(), connectionMetrics(), logMetrics(),
 		failureReports(), traces(), tracedCalls(), observationServices(), steadyMemory(),

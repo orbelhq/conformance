@@ -408,6 +408,7 @@ Every route below is a `POST` of this action. The checks call it with a session,
 
 `POST /v1/sessions` is public. It receives `userId`, required, opens a session for it without a password, and answers 201
 with the new session of the core, as in the witness `accounts`. Its action is `SignIn`, and its route says
+`limitSignInAttempts('userId')`. `POST /v1/badge-sessions` does the same with the action `SignInWithBadge`, and
 `POST /v1/door-openings` with `SignInWithStaffBadge`: the core reads these names.
 
 ## The witness that has a cache

@@ -1,8 +1,8 @@
 package databases
 
 const (
-	// name is the one of the empty database that each server has.
-	name = "app"
+	// Name is the one of the empty database that each server has.
+	Name = "parcel_shop"
 	// service is the one of the database in the file that Docker reads.
 	service = "database"
 	// pooler is the one of PgBouncer, when the configuration has one.
@@ -33,6 +33,8 @@ type engine struct {
 	// settings make an empty database for this password. CLIENT is the tool that reads what Run
 	// gives it. It goes through the network: the server that prepares the database does not answer there.
 	settings func(password string) map[string]string
+	// empty is the SQL that deletes every table.
+	empty string
 }
 
 // PostgreSQL starts this image, with more arguments for the server when they are given.
@@ -40,14 +42,17 @@ func PostgreSQL(image string, arguments ...string) Configuration {
 	settings := func(password string) map[string]string {
 		return map[string]string{
 			"CLIENT": "psql --quiet --tuples-only --no-align --set ON_ERROR_STOP=1 " +
-				"postgresql://postgres:" + password + "@127.0.0.1/" + name,
-			"POSTGRES_DB":       name,
+				"postgresql://postgres:" + password + "@127.0.0.1/" + Name,
+			"POSTGRES_DB":       Name,
 			"POSTGRES_PASSWORD": password,
 		}
 	}
 
 	return Configuration{
-		engine: engine{"postgresql", "postgres", "5432", readySQL, settings}, image: image, arguments: arguments,
+		engine: engine{
+			"postgresql", "postgres", "5432", readySQL, settings, "DROP SCHEMA public CASCADE; CREATE SCHEMA public;",
+		},
+		image: image, arguments: arguments,
 	}
 }
 
@@ -72,13 +77,15 @@ func mySQLEngine(tool string) engine {
 	settings := func(password string) map[string]string {
 		return map[string]string{
 			"CLIENT": tool + " --host=127.0.0.1 --user=root --password=" + password +
-				" --skip-column-names " + name,
-			"MYSQL_DATABASE":      name,
+				" --skip-column-names " + Name,
+			"MYSQL_DATABASE":      Name,
 			"MYSQL_ROOT_PASSWORD": password,
 		}
 	}
 
-	return engine{"mysql", "root", "3306", readySQL, settings}
+	return engine{
+		"mysql", "root", "3306", readySQL, settings, "DROP DATABASE " + Name + "; CREATE DATABASE " + Name + ";",
+	}
 }
 
 // Redis starts an empty Redis that keeps nothing on its disk.
@@ -86,7 +93,7 @@ func Redis() Configuration {
 	settings := func(string) map[string]string { return map[string]string{"CLIENT": "redis-cli --no-raw"} }
 
 	return Configuration{
-		engine:    engine{"redis", "", "6379", "redis-cli ping", settings},
+		engine:    engine{"redis", "", "6379", "redis-cli ping", settings, ""},
 		image:     "redis:8",
 		arguments: []string{"--save", ""},
 	}
@@ -97,7 +104,7 @@ func Memcached() Configuration {
 	settings := func(string) map[string]string { return map[string]string{"CLIENT": "false"} }
 
 	return Configuration{
-		engine: engine{"memcached", "", "11211", "bash -c '</dev/tcp/127.0.0.1/11211'", settings},
+		engine: engine{"memcached", "", "11211", "bash -c '</dev/tcp/127.0.0.1/11211'", settings, ""},
 		image:  "memcached:1.6",
 	}
 }
@@ -115,7 +122,7 @@ func S3() Configuration {
 	}
 
 	return Configuration{
-		engine:    engine{"http", "", "7070", "nc -z 127.0.0.1 7070", settings},
+		engine:    engine{"http", "", "7070", "nc -z 127.0.0.1 7070", settings, ""},
 		image:     "versity/versitygw:v1.9.0",
 		arguments: []string{"posix", "/srv"},
 	}
@@ -172,7 +179,7 @@ func pgBouncer(password string) composeService {
 		DependsOn: map[string]dependency{service: {Condition: "service_healthy"}},
 		Environment: map[string]string{
 			"AUTH_TYPE":         "scram-sha-256",
-			"DATABASE_URL":      "postgresql://postgres:" + password + "@" + service + "/" + name,
+			"DATABASE_URL":      "postgresql://postgres:" + password + "@" + service + "/" + Name,
 			"DEFAULT_POOL_SIZE": "2",
 			"POOL_MODE":         "transaction",
 		},

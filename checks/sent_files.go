@@ -46,7 +46,25 @@ func newZip() sentFile {
 	return newFile(zipType, "PK\x03\x04\x14"+strings.Repeat("\x00", 25))
 }
 
-// newGIF has the header of a GIF image of one pixel. No field of the witness accepts this type.
+// newJPEG has the first segment of a JPEG image.
+func newJPEG() sentFile {
+	return newFile("image/jpeg", "\xff\xd8\xff\xe0\x00\x10JFIF\x00\x01\x01\x00\x00\x01\x00\x01\x00\x00")
+}
+
+// newWebP has the header of a WebP image.
+func newWebP() sentFile {
+	return newFile("image/webp", "RIFF\x40\x00\x00\x00WEBPVP8 \x34\x00\x00\x00")
+}
+
+// newSVG holds a script, as an attack does.
+func newSVG() sentFile {
+	file := newFile("image/svg+xml", `<svg xmlns="http://www.w3.org/2000/svg"><script>alert(1)</script><desc>`)
+	file.content += "</desc></svg>"
+
+	return file
+}
+
+// newGIF has the header of a GIF image of one pixel. Only the pictures accept this type.
 func newGIF() sentFile {
 	return newFile("image/gif", "GIF89a\x01\x00\x01\x00\x00\x00\x00")
 }

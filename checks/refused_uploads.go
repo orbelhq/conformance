@@ -23,6 +23,8 @@ func refusedUploads() []Check {
 			Rules: []string{"B7"}, Step: 10, Run: onDocumentOwner(limitsAFile(archives, newZip(), defaultFileLimit))},
 		{Says: "refuses a form on a route that receives no file",
 			Rules: []string{"B7"}, Step: 10, Run: onDocumentOwner(refusesAFormForNoFile)},
+		{Says: "refuses JSON on a route that receives a file, even an optional one",
+			Rules: []string{"B7"}, Step: 10, Run: onDocumentOwner(refusesJSONForAFile)},
 		{Says: "names the field whose file is missing",
 			Rules: []string{"B7"}, Step: 10, Run: onDocumentOwner(namesAMissingFile)},
 	}
@@ -77,11 +79,32 @@ func refusesAFormForNoFile(ctx context.Context, _ documentServer, owner document
 }
 
 func namesAMissingFile(ctx context.Context, _ documentServer, owner documentOwner) error {
+	return owner.sendFormWithoutFile(ctx, documents).Blames("file: required")
+}
+
+func (o documentOwner) sendFormWithoutFile(ctx context.Context, address string) api.Answer {
 	const form = "--end-of-part\r\nContent-Disposition: form-data; name=\"outcome\"\r\n\r\ndone\r\n--end-of-part--\r\n"
 
-	headers := owner.authorization()
+	headers := o.authorization()
 	headers["Content-Type"] = "multipart/form-data; boundary=end-of-part"
-	request := api.Request{Method: http.MethodPost, Path: documents, Body: form, Headers: headers}
 
-	return owner.client.Send(ctx, request).Blames("file: required")
+	return o.client.Send(ctx, api.Request{Method: http.MethodPost, Path: address, Body: form, Headers: headers})
+}
+
+func refusesJSONForAFile(ctx context.Context, _ documentServer, owner documentOwner) error {
+	file := newPDF()
+
+	document, err := owner.createDocument(ctx, file)
+	if err != nil {
+		return err
+	}
+
+	return errors.Join(
+		owner.postOutcome(ctx, documents, outcomeDone).
+			RefusesWith(http.StatusUnsupportedMediaType, "unsupported_media_type"),
+		owner.postOutcome(ctx, document+"/replace-file", outcomeDone).
+			RefusesWith(http.StatusUnsupportedMediaType, "unsupported_media_type"),
+		owner.sendFormWithoutFile(ctx, document+"/replace-file").Is(http.StatusNoContent),
+		owner.receives(ctx, document, file),
+	)
 }

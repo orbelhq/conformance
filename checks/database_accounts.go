@@ -21,7 +21,7 @@ ALTER DEFAULT PRIVILEGES GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO api;
 ALTER DEFAULT PRIVILEGES GRANT USAGE ON SEQUENCES TO api;`
 
 	mySQLAccount = `CREATE USER 'api'@'%' IDENTIFIED BY 'of-the-account';
-GRANT SELECT, INSERT, UPDATE, DELETE ON app.* TO 'api'@'%';`
+GRANT SELECT, INSERT, UPDATE, DELETE ON ` + databases.Name + `.* TO 'api'@'%';`
 )
 
 func databaseAccounts() []Check {

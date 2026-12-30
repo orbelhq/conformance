@@ -59,8 +59,8 @@ func All() []Check {
 		receivedWebhooks(), sentWebhooks(), webhookTries(), webhookSignatures(),
 		callersWithAPIKeys(), apiKeyForms(), apiKeyEnds(), apiKeyMaximum(), apiKeysOfSuspendedUsers(), apiKeyLists(),
 		signedRequests(), refusedSignatures(), signatureReplays(), signingKeys(),
-		uploads(), refusedUploads(), simultaneousUploads(), downloads(), erasedFiles(), lostFiles(),
-		filesOnS3(), fileStoreSettings(), backupsOnS3(), backupAges(), dailyBackups(),
+		uploads(), refusedUploads(), simultaneousUploads(), downloads(), publicFiles(), erasedFiles(), lostFiles(),
+		filesOnS3(), s3Outages(), fileStoreSettings(), backupsOnS3(), backupAges(), dailyBackups(),
 		listeners(), failedJobs(), interruptedJobs(),
 	)
 }

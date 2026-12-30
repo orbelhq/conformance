@@ -39,6 +39,16 @@ func (s *Server) AskToStop() error {
 	return s.command.Process.Signal(syscall.SIGTERM)
 }
 
+// Freeze stops the program and everything that it started, where they are, until they wake up.
+func (s *Server) Freeze() error {
+	return syscall.Kill(-s.command.Process.Pid, syscall.SIGSTOP)
+}
+
+// WakeUp lets a frozen program go on.
+func (s *Server) WakeUp() error {
+	return syscall.Kill(-s.command.Process.Pid, syscall.SIGCONT)
+}
+
 // WaitForExit gives the exit code of the program, once it ended. A refusal to start is an answer, not an error.
 func (s *Server) WaitForExit(ctx context.Context, limit time.Duration) (int, error) {
 	select {

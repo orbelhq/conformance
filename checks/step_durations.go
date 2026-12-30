@@ -31,7 +31,7 @@ func stepDurations() []Check {
 		{Says: "writes how long each step took on the line of a request of 500 ms or more, and of no other",
 			Rules: []string{"Y12", "O3"}, Step: 6, Run: onCheckpointServer(nil, writesStepDurations)},
 		{Says: "measures each step of each route",
-			Rules: []string{"Y12"}, Step: 6, Run: onCheckpointServer(nil, exposesStepMetrics)},
+			Rules: []string{"Y12"}, Step: 9, Run: onCheckpointServer(nil, exposesStepMetrics)},
 		{Says: "writes once how long each step of its start took",
 			Rules: []string{"Y12"}, Step: 6,
 			Run: onNewSQLiteServer(program.Settings{"ENVIRONMENT": "local"}, writesStartDurations)},

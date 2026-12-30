@@ -37,8 +37,10 @@ and those named below.
   its key is the name of the copy. The checks rename it, damage it, or cut S3 during `backup`. They also delete the
   database and the folder `backups` before `restore`.
 - Where the witness runs, `pg_dump` 18 and `mysqldump` 8.4, the one of MySQL, are installed.
-- `./program worker` does the background work, until it is stopped. Only the witnesses `webhooks` and
-  `files` need it.
+- `./program worker` does the background work, until it is stopped. Only the witnesses `webhooks`, `files` and
+  `jobs` need it. Two of them may run at the same time.
+- `./program jobs` lists what waits and what is set aside, with the name of each action. `./program jobs retry --all`
+  tries again everything that is set aside.
 - Some checks give more settings: `DATABASE_REPLICA_URL`, `DATABASE_CONNECTIONS`, `CACHE_STORE`, `RATE_LIMIT_STORE`,
   `LOCK_STORE`, `IDEMPOTENCY_STORE`, `REDIS_URL`, `MEMCACHED_URL`, `ALLOWED_PRIVATE_HOSTS`, `LOG_HIDDEN_FIELDS` and
   `ALLOWED_ORIGINS`. `program` gives them to the core as they are, and adds none.
@@ -59,7 +61,7 @@ and those named below.
   the time when it is closed. This action receives another input, or gives another answer.
 - In `faults/scattered-middlewares`, two domains, `Doors` and `Windows`, each write a global middleware in
   their own file of routes. The refusal names both files.
-- The folders `accounts`, `request-order`, `cache`, `webhooks`, `api-keys` and `files` are other witnesses, with their own
+- The folders `accounts`, `request-order`, `cache`, `webhooks`, `api-keys`, `files` and `jobs` are other witnesses, with their own
   `program` and their own `migrations`. They are described at the end.
   The first witness has no users.
 - Several servers run at the same time from the same directory: `program` writes nothing in it. Only two
@@ -516,3 +518,36 @@ An action that receives `outcome` ends with it, once it has done and saved every
 
 Each address asks for a session, except `POST /v1/sessions`. The document of somebody else is `document_not_found` for
 all of them.
+
+## The witness that does background work
+
+The folder `jobs` holds three domains: two of them listen to the first one. Its folder `migrations` also holds
+the file that `orbel add jobs` writes. Every route is public.
+
+An `Order` is an aggregate of the domain `Orders`. When it receives a note, it records the event `OrderNoteAdded`, with
+`orderId`, `text` and `position`, 1 for its first note. No listener reads `position`.
+
+| Address | What it does |
+| --- | --- |
+| `POST /v1/orders` | Creates an order, and answers 201 with its `id` |
+| `POST /v1/orders/{orderId}/notes` | Receives `text`, required, up to 200 characters, and `isRefused`, false when it is absent. Adds the note to the order and stores it. Then, when `isRefused` is true, refuses with the conflict `note_refused`. Answers 204 |
+| `GET /v1/printed-pages/{orderId}` | Answers 200 with `texts`, the texts that are printed for this order, in the order of their printing, with a comma between two of them, and `callerId`, the identifier of the caller of the last printing. Both are empty when nothing is printed |
+| `GET /v1/note-counts/{orderId}` | Answers 200 with `total`, the number of notes that are counted for this order, 0 when there is none |
+| `POST /v1/printer-states` | Receives `state`: `ready`, `jammed` or `locked`. Changes the state of the only printer, which is ready at the start. Answers 204 |
+
+In the domain `Statistics`, the action `CountNote` listens to `OrderNoteAdded`. It adds one to the total of the order, with a limit
+of 6 seconds.
+
+In the domain `Printing`, the action `PrintNote` listens to `OrderNoteAdded` too, with a limit of 6 seconds. It receives
+`orderId` in a type of its own domain. The printer belongs to this domain. In one transaction, the action reads the state
+of the printer, does what the text of the note asks, then adds a new `PrintedText`, an aggregate that is never changed.
+The texts of an order keep the order of their printing.
+
+| Text | What it asks |
+| --- | --- |
+| `fragile` | Fails with an error that is not a refusal, when the printer is jammed. Refuses with the conflict `printer_locked`, when it is locked |
+| `slow` | Writes the event `printer.busy` in the logs, at the level `info`, then waits 4 seconds. The line is out before the wait |
+| `endless` | Does the same, but waits 10 minutes, unless the printer is ready |
+| `deadly` | Writes the event `printer.broken` in the logs, at the level `error`, then kills its own process, as a lack of memory would do. The line is out before the end |
+
+These waits stop when the core interrupts the job. Any other text asks for nothing.

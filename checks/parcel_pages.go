@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"net/url"
 	"strings"
+	"time"
 
 	"github.com/orbelhq/conformance/api"
 )
@@ -14,6 +15,9 @@ type parcelPage struct {
 	Items      []parcelView `json:"items"`
 	NextCursor *string      `json:"nextCursor"`
 }
+
+// nextMillisecond separates two parcels: neither their moment nor their identifier orders those of one millisecond.
+const nextMillisecond = 2 * time.Millisecond
 
 // registerParcels registers parcels of a sender that nobody else uses, and gives its name.
 func registerParcels(ctx context.Context, client api.Client, labels []string) (string, error) {
@@ -24,6 +28,8 @@ func registerParcels(ctx context.Context, client api.Client, labels []string) (s
 		if err := client.Post(ctx, parcels, body).Is(http.StatusCreated); err != nil {
 			return "", err
 		}
+
+		time.Sleep(nextMillisecond)
 	}
 
 	return sender, nil

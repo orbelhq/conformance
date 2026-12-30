@@ -10,7 +10,7 @@ import (
 	"time"
 )
 
-// quietTime is how long a check waits for a webhook that must not come.
+// quietTime is how long a check waits for something that must not happen.
 const quietTime = 2 * time.Second
 
 func sentWebhooks() []Check {

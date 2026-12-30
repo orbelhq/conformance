@@ -7,8 +7,8 @@ import (
 
 // These are names of copies, as in the rules: the date and the time of the copy.
 const (
-	SQLiteBackup  = "app-20270105-090000.db"
-	UnknownBackup = "app-20200101-000000.db"
+	SQLiteBackup = "app-20270105-090000.db"
+	OtherBackup  = "app-20200101-000000.db"
 )
 
 // Command prepares the program for one of the things that it can be asked to do.
@@ -34,6 +34,11 @@ func Backup(ctx context.Context) *exec.Cmd {
 	return exec.CommandContext(ctx, "./program", "backup")
 }
 
+// BackupDaily makes a backup each day, until the program is stopped.
+func BackupDaily(ctx context.Context) *exec.Cmd {
+	return exec.CommandContext(ctx, "./program", "backup", "--daily")
+}
+
 // ShowBackups lists the copies that can be restored.
 func ShowBackups(ctx context.Context) *exec.Cmd {
 	return exec.CommandContext(ctx, "./program", "restore")
@@ -44,9 +49,9 @@ func RestoreSQLite(ctx context.Context) *exec.Cmd {
 	return exec.CommandContext(ctx, "./program", "restore", SQLiteBackup)
 }
 
-// RestoreUnknown asks for a copy that does not exist.
-func RestoreUnknown(ctx context.Context) *exec.Cmd {
-	return exec.CommandContext(ctx, "./program", "restore", UnknownBackup)
+// RestoreOther asks for a copy that does not exist.
+func RestoreOther(ctx context.Context) *exec.Cmd {
+	return exec.CommandContext(ctx, "./program", "restore", OtherBackup)
 }
 
 // ShowFeatures lists the addresses that a feature opens.

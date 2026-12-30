@@ -45,7 +45,7 @@ func filesOnS3() []Check {
 func fileStoreSettings() []Check {
 	return []Check{
 		{Says: "refuses to start with a wrong store of files, or with S3 and one of its settings missing",
-			Rules: []string{"B47", "K19", "P3"}, Step: 10, Run: onFileWitness(refusesWrongFileStores)},
+			Rules: []string{"B47", "K19", "P3"}, Step: 10, Run: onFileWitness(refusesWrongStoresIn("FILE_STORE"))},
 		{Says: "keeps the files on the disk when the settings of S3 are there and nothing asks for S3",
 			Rules: []string{"B47", "K19"}, Step: 10, Run: onFileWitness(leavesUnusedS3Alone)},
 	}
@@ -100,28 +100,32 @@ func erasesAFileRemovedWithoutS3(ctx context.Context, own documentProject, bucke
 	))(ctx, own)
 }
 
-func refusesWrongFileStores(ctx context.Context, witness Witness) error {
-	const secret = "a-secret-that-is-not-one"
+// refusesWrongStoresIn checks a setting that accepts `local` and `s3`.
+func refusesWrongStoresIn(setting string) func(context.Context, Witness) error {
+	return func(ctx context.Context, witness Witness) error {
+		const secret = "a-secret-that-is-not-one"
 
-	refusals := map[string]startRefusal{
-		"an unknown store": {program.Settings{"FILE_STORE": "r2"}, []string{"FILE_STORE", "local", "s3"}},
-	}
-
-	for _, name := range []string{"S3_URL", "S3_REGION", "S3_BUCKET", "S3_ACCESS_KEY_ID", "S3_SECRET_ACCESS_KEY"} {
-		settings := s3Settings("127.0.0.1:7070", secret)
-		delete(settings, name)
-
-		refusals["without "+name] = startRefusal{settings, []string{name}}
-	}
-
-	return checkEach(refusals, func(wrong startRefusal) error {
-		output, err := wrong.output(ctx, witness)
-		if strings.Contains(output, secret) {
-			err = errors.Join(err, errors.New("the refusal shows the secret part of the key"))
+		refusals := map[string]startRefusal{
+			"an unknown store": {program.Settings{setting: "r2"}, []string{setting, "local", "s3"}},
 		}
 
-		return err
-	})
+		for _, name := range []string{"S3_URL", "S3_REGION", "S3_BUCKET", "S3_ACCESS_KEY_ID", "S3_SECRET_ACCESS_KEY"} {
+			settings := s3Settings("127.0.0.1:7070", secret)
+			settings[setting] = "s3"
+			delete(settings, name)
+
+			refusals["without "+name] = startRefusal{settings, []string{name}}
+		}
+
+		return checkEach(refusals, func(wrong startRefusal) error {
+			output, err := wrong.output(ctx, witness)
+			if strings.Contains(output, secret) {
+				err = errors.Join(err, errors.New("the refusal shows the secret part of the key"))
+			}
+
+			return err
+		})
+	}
 }
 
 // leavesUnusedS3Alone gives an address that counts who comes.
@@ -132,7 +136,6 @@ func leavesUnusedS3Alone(ctx context.Context, witness Witness) error {
 	}
 
 	settings := s3Settings(service.HostAndPort(), "secret")
-	delete(settings, "FILE_STORE")
 
 	err = onSQLiteProject(func(ctx context.Context, own project) error {
 		maps.Copy(own.settings, settings)

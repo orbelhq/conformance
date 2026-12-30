@@ -28,35 +28,41 @@ type backedUpProject struct {
 }
 
 func onBackedUpSQLite(run func(context.Context, backedUpProject) error) func(context.Context, Witness) error {
-	return onSQLiteProject(func(ctx context.Context, own project) error {
-		files, err := os.OpenRoot(own.program.Directory)
-		if err != nil {
-			return err
-		}
-
-		one := backedUpProject{project: own, files: files}
-
-		err = own.withServer(ctx, nil, one.backUp)
-		if err == nil {
-			err = run(ctx, one)
-		}
-
-		return errors.Join(err, files.Close())
-	})
+	return onSQLiteProject(func(ctx context.Context, own project) error { return own.withBackup(ctx, run) })
 }
 
-// deleteSQLite deletes the database, and the files that SQLite keeps beside it.
-func (p *backedUpProject) deleteSQLite() error {
-	files, err := fs.Glob(p.files.FS(), databaseFile+"*")
-	for _, file := range files {
-		err = errors.Join(err, p.files.Remove(file))
+func (p project) withBackup(ctx context.Context, run func(context.Context, backedUpProject) error) error {
+	files, err := os.OpenRoot(p.program.Directory)
+	if err != nil {
+		return err
+	}
+
+	own := backedUpProject{project: p, files: files}
+
+	err = p.withServer(ctx, nil, own.backUp)
+	if err == nil {
+		err = run(ctx, own)
+	}
+
+	return errors.Join(err, files.Close())
+}
+
+// hasNoDatabase accepts a file without any byte.
+func (p *backedUpProject) hasNoDatabase() error {
+	file, err := p.files.Stat(databaseFile)
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil
+	}
+
+	if err == nil && file.Size() > 0 {
+		err = errors.New("something took the place of the database")
 	}
 
 	return err
 }
 
-// backUp creates the parcel and makes the backup while the server runs, then gives the backup the name that the command
-// to restore knows. The label has what a copy of the text must not change.
+// backUp creates the parcel and makes the backup while the server runs. The label has what a copy of the text must not
+// change.
 func (p *backedUpProject) backUp(ctx context.Context, server projectServer) error {
 	created := server.client.Post(ctx, parcels, parcelBody(field("label", "L'été: \"50 %\" \\ -- ; \n 🚲")))
 
@@ -74,6 +80,11 @@ func (p *backedUpProject) backUp(ctx context.Context, server projectServer) erro
 		return err
 	}
 
+	return p.renameOnlyCopy()
+}
+
+// renameOnlyCopy gives the only copy of the folder the name that the command to restore knows.
+func (p *backedUpProject) renameOnlyCopy() error {
 	copies, err := fs.ReadDir(p.files.FS(), backupFolder)
 	if err != nil || len(copies) != 1 {
 		return errors.Join(err, fmt.Errorf("the folder of the backups holds %v, expected one file", copies))

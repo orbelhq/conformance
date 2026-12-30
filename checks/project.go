@@ -168,19 +168,34 @@ func (p project) databaseContent() (string, error) {
 	return stored, nil
 }
 
+// deleteSQLite deletes the database, and the files that SQLite keeps beside it.
+func (p project) deleteSQLite() error {
+	files, err := filepath.Glob(filepath.Join(p.program.Directory, databaseFile+"*"))
+	for _, file := range files {
+		err = errors.Join(err, os.Remove(file))
+	}
+
+	return err
+}
+
 // whileWorkerRuns starts the worker of the project for the time of a check.
 func (p project) whileWorkerRuns(ctx context.Context, run func() error) error {
-	worker, err := p.program.StartWorker(ctx, p.settings)
+	return p.whileRuns(ctx, program.Work, func(*program.Server) error { return run() })
+}
+
+// whileRuns starts a command that does not end by itself, for the time of a check.
+func (p project) whileRuns(ctx context.Context, command program.Command, run func(*program.Server) error) error {
+	started, err := p.program.StartCommand(ctx, p.settings, command)
 	if err != nil {
 		return err
 	}
 
-	err = run()
+	err = run(started)
 	if err != nil {
-		err = fmt.Errorf("%w; the worker said: %s", err, worker.Output.Excerpt())
+		err = fmt.Errorf("%w; the command said: %s", err, started.Output.Excerpt())
 	}
 
-	return errors.Join(err, worker.Kill())
+	return errors.Join(err, started.Kill())
 }
 
 func (p project) succeeds(ctx context.Context, command program.Command) error {

@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"io/fs"
 	"net/http"
 	"net/url"
 	"os"
@@ -169,25 +168,30 @@ func holdsEvent(result program.Result, event, level string) error {
 	return fmt.Errorf("no line of the logs says %s at the level %s: %.800s", event, level, result.Text)
 }
 
-// showsItsBackups makes a second backup, which keeps the name that the core gives.
+// showsItsBackups has the same copy twice: a program may show only those that are whole.
 func showsItsBackups(ctx context.Context, own backedUpProject) error {
-	if err := own.succeeds(ctx, program.Backup); err != nil {
-		return err
-	}
-
-	copies, err := fs.ReadDir(own.files.FS(), backupFolder)
-	if err != nil || len(copies) != 2 {
-		return errors.Join(err, fmt.Errorf("the folder of the backups holds %v, expected two files", copies))
-	}
-
-	result, err := own.program.Run(ctx, own.settings, program.ShowBackups)
+	yesterday, err := own.addOldCopy(day)
 	if err != nil {
 		return err
 	}
 
-	for _, one := range copies {
-		if result.Code != 0 || !strings.Contains(result.Text, one.Name()) {
-			return fmt.Errorf("the command does not show %s, code %d: %.800s", one.Name(), result.Code, result.Text)
+	whole, err := own.files.ReadFile(sqliteBackupPath)
+	if err == nil {
+		err = own.files.WriteFile(backupFolder+"/"+yesterday, whole, 0o600)
+	}
+
+	return errors.Join(err, own.showsBackups(ctx, program.SQLiteBackup, yesterday))
+}
+
+func (p *backedUpProject) showsBackups(ctx context.Context, names ...string) error {
+	result, err := p.program.Run(ctx, p.settings, program.ShowBackups)
+	if err != nil {
+		return err
+	}
+
+	for _, name := range names {
+		if result.Code != 0 || !strings.Contains(result.Text, name) {
+			return fmt.Errorf("the command does not show %s, code %d: %.800s", name, result.Code, result.Text)
 		}
 	}
 
@@ -197,7 +201,7 @@ func showsItsBackups(ctx context.Context, own backedUpProject) error {
 func refusesAnUnknownBackup(ctx context.Context, own backedUpProject) error {
 	return errors.Join(
 		own.deleteSQLite(),
-		own.refuses(ctx, program.UnknownBackup, program.RestoreUnknown),
+		own.refuses(ctx, program.OtherBackup, program.RestoreOther),
 		own.succeeds(ctx, program.RestoreSQLite),
 		own.isBack(ctx),
 	)

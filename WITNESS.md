@@ -80,7 +80,7 @@ and those named below.
   the time when it is closed. This action receives another input, or gives another answer.
 - In `faults/scattered-middlewares`, two domains, `Doors` and `Windows`, each write a global middleware in
   their own file of routes. The refusal names both files.
-- The folders `accounts`, `request-order`, `cache`, `webhooks`, `api-keys`, `files`, `jobs` and `schedules` are other witnesses, with their own
+- The folders `accounts`, `request-order`, `cache`, `webhooks`, `api-keys`, `files`, `jobs`, `schedules` and `services` are other witnesses, with their own
   `program` and their own `migrations`. They are described at the end.
   The first witness has no users.
 - Several servers run at the same time from the same directory: `program` writes nothing in it. Only two
@@ -606,3 +606,39 @@ The folder `schedules` holds two domains, `Meters` and `Invoices`. Its folder `m
 | `RemindInvoice` | Every minute, once for each invoice that has no reminder yet | Adds one to `reminderCount`. Fails with an error that is not a refusal, when the invoice is blocked |
 
 A reading is an aggregate that is never changed. The three actions that add one receive `scheduledFor`.
+
+## The witness `services`
+
+A project that only calls other services, with the client of the core. The settings name each service in
+`ALLOWED_PRIVATE_HOSTS`. Each route is public, and out of a transaction. This witness has no users, and creates no table of
+its own.
+
+`POST /v1/calls` calls a service once, and answers 200 with `{ "status": 200, "body": "…" }`: what the service answered.
+`POST /v1/long-calls` does the same, on a route that says `timeout('20 seconds')`.
+
+| Field | Type | Required | What it says |
+| --- | --- | --- | --- |
+| `method` | `GET`, `HEAD`, `POST`, `PUT`, `PATCH` or `DELETE` | Yes | The method of the call |
+| `url` | Text | Yes | The address of the call |
+| `headers` | List of `{ "name": "…", "value": "…" }` | No, none | The headers that the project gives, as they are |
+| `body` | One of the values below | No, `none` | The body of the call |
+| `hasFallback` | Yes or no | No, no | When no, the project catches nothing. When yes, the gateway catches `ServiceUnavailable`, and the answer is `{ "status": 0, "body": "fallback" }` |
+
+The text of each body is `Café & co`, in UTF-8:
+
+| `body` | What the project gives to the client |
+| --- | --- |
+| `none` | Nothing |
+| `json` | The JSON object `{ "text": "Café & co" }` |
+| `form` | A form with the field `text` |
+| `file` | The file `letter.txt`, of the type `text/plain`, in the field `document` |
+| `text` | The text, with the type `text/csv` |
+| `json_and_form` | The JSON object, and the form too |
+
+Where the language lets nobody write a call, such as one with two bodies, the action fails as the one of
+`POST /v1/failures`, and calls nothing.
+
+`GET /v1/deliveries` receives `url` in its query, asks this address with `GET`, and reads the answer with a type of the
+project that has `trackingNumber`, a text, `grams`, a whole number, and `note`, a text that can be absent. The project
+gives no other name to these fields, and catches nothing. The answer has these three fields, and `note` is `null` when
+the service gave none.

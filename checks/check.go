@@ -70,7 +70,7 @@ func All() []Check {
 		jobMetrics(), connectionMetrics(), logMetrics(),
 		failureReports(), traces(), tracedCalls(), observationServices(), steadyMemory(),
 		callsToServices(), callLimits(), pausedCalls(), backgroundCalls(),
-		notifications(), messageCompanies(), messageChannels(), deprecations(), projectExtensions(),
+		notifications(), messageCompanies(), messageChannels(), deprecations(), projectExtensions(), recordedEvents(),
 	)
 }
 

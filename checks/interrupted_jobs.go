@@ -28,11 +28,11 @@ func interruptedJobs() []Check {
 		},
 		onEachDatabaseWithNotes(Check{
 			Says:  "does with another worker the job of a worker that was killed, once",
-			Rules: []string{"F5", "F6", "V4"}, Step: 8,
+			Rules: []string{"F5", "F6", "P7", "V4"}, Step: 8,
 		}, takesOverFromAKilledWorker),
 		onEachDatabaseWithNotes(Check{
 			Says:  "does a job once when its worker is frozen longer than its reservation, then wakes up",
-			Rules: []string{"F6", "V4"}, Step: 8,
+			Rules: []string{"F6", "P7", "V4"}, Step: 8,
 		}, doesOnceAfterAFrozenWorker),
 	)
 }

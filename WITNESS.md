@@ -576,6 +576,7 @@ An `Order` is an aggregate of the domain `Orders`. When it receives a note, it r
 | Address | What it does |
 | --- | --- |
 | `POST /v1/orders` | Creates an order, and answers 201 with its `id` |
+| `GET /v1/orders/{orderId}` | Answers 200 with its `id` and its `noteCount`, the number of notes that it received, from the column `note_count` of the table `orders`: a check adds a migration that changes it |
 | `POST /v1/orders/{orderId}/notes` | Receives `text`, required, up to 200 characters, and `isRefused`, false when it is absent. Adds the note to the order and stores it. Then, when `isRefused` is true, refuses with the conflict `note_refused`. Answers 204 |
 | `GET /v1/printed-pages/{orderId}` | Answers 200 with `texts`, the texts that are printed for this order, in the order of their printing, with a comma between two of them, and `callerId`, the identifier of the caller of the last printing. Both are empty when nothing is printed |
 | `GET /v1/note-counts/{orderId}` | Answers 200 with `total`, the number of notes that are counted for this order, 0 when there is none |
@@ -603,8 +604,18 @@ most 3 at the same time: `concurrency(3)`. It adds a new `ArchivedNote`, with th
 `bulky`, it first writes the event `archive.busy` in the logs, at the level `info`, then waits 4 seconds. The line is out
 before the wait.
 
-The folder `jobs/without-statistics` holds another version of this witness, with its own `program`: it has no domain
-`Statistics`. Its folder `migrations` is the same: a table goes away in a later version. The checks run both versions on the same database.
+One check hides the table `background_jobs` of the core for a moment, under another name, while `serve` runs.
+
+Three folders each hold another version of this witness, with its own `program` and its own copy of the same `migrations`, not a
+link: a check adds a file to one of them. When a domain is missing, its tables stay. The checks run this witness and one of
+these versions on the same database. When `migrate` refuses because of a job, its message contains the name of the action, such
+as `PrintNote`.
+
+| Folder | What changes |
+| --- | --- |
+| `jobs/without-statistics` | It has no domain `Statistics` |
+| `jobs/without-printing` | It has no domain `Printing` |
+| `jobs/with-note-language` | The event `OrderNoteAdded` also has `language`, a text, and `PrintNote` receives it, required, and does nothing with it. The orders give it the text `en` |
 
 ## The witness that acts at fixed times
 

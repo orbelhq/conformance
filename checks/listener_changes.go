@@ -3,6 +3,7 @@ package checks
 import (
 	"context"
 	"errors"
+	"fmt"
 	"path/filepath"
 	"slices"
 	"time"
@@ -14,9 +15,13 @@ import (
 func listenerChanges() []Check {
 	return slices.Concat(
 		onEachDatabaseWithNotes(Check{
-			Says:  "refuses to migrate while a job waits for a listener that the program has no more, and names it",
+			Says:  "refuses to migrate while a job, waiting or set aside, has no listener any more, and names it",
 			Rules: []string{"F25"}, Step: 8,
-		}, refusesToForgetAJob),
+		}, protectsUnfinishedJobs("without-printing")),
+		onEachDatabaseWithNotes(Check{
+			Says:  "refuses to migrate while a job, waiting or set aside, cannot be read any more, and names it",
+			Rules: []string{"F25"}, Step: 8,
+		}, protectsUnfinishedJobs("with-note-language")),
 		[]Check{
 			{Says: "leaves in the queue a job that this version of the program does not know, and shows it",
 				Rules: []string{"F20"}, Step: 8, Run: onNoteWitness(leavesUnknownJobs)},
@@ -26,16 +31,70 @@ func listenerChanges() []Check {
 	)
 }
 
-// withoutStatistics gives the version of the witness that has no domain `Statistics`, on the same database.
-func (s noteServer) withoutStatistics() project {
+// otherVersion gives another version of the witness, on the same database.
+func (s noteServer) otherVersion(folder string) project {
 	version := s.project
-	version.program.Directory = filepath.Join(version.program.Directory, "without-statistics")
+	version.program.Directory = filepath.Join(version.program.Directory, folder)
 
 	return version
 }
 
+// migratedNoteCount is the number of notes that every order has once the migration of the later version is applied.
+const migratedNoteCount = 100
+
+// protectsUnfinishedJobs asks a version that cannot do the job of `PrintNote` to migrate: while this job waits, then
+// while it is set aside, and at last when it is done.
+func protectsUnfinishedJobs(folder string) func(context.Context, noteServer) error {
+	return func(ctx context.Context, server noteServer) error {
+		later := server.otherVersion(folder)
+		migration := fmt.Sprintf("UPDATE orders SET note_count = %d;\n", migratedNoteCount)
+
+		order, err := server.placeOrder(ctx, fragileNote)
+
+		err = errors.Join(
+			err,
+			later.refuses(ctx, "PrintNote", program.Migrate),
+			later.write("20990101_000000_change_orders.sql", migration),
+			server.refusesToMigrate(ctx, later, order),
+			server.succeeds(ctx, program.Migrate),
+			server.setsThePrintingAside(ctx, order),
+			server.refusesToMigrate(ctx, later, order),
+			server.changePrinter(ctx, printerReady),
+			server.succeeds(ctx, program.RetryJobs),
+			server.whileWorkerRuns(ctx, func() error { return server.waitUntilPrinted(ctx, order, fragileNote) }),
+		)
+		if err != nil {
+			return err
+		}
+
+		return errors.Join(later.succeeds(ctx, program.Migrate), server.hasNoteCount(ctx, order, migratedNoteCount))
+	}
+}
+
+// refusesToMigrate checks that the later version refuses to migrate because of the only note of this order, and that it
+// applied nothing.
+func (s noteServer) refusesToMigrate(ctx context.Context, later project, order string) error {
+	return errors.Join(later.refuses(ctx, "PrintNote", program.Migrate), s.hasNoteCount(ctx, order, 1))
+}
+
+func (s noteServer) setsThePrintingAside(ctx context.Context, order string) error {
+	err := s.changePrinter(ctx, printerLocked)
+	if err != nil {
+		return err
+	}
+
+	return s.whileWorkerRuns(ctx, func() error {
+		err := s.waitUntilCounted(ctx, order, 1)
+
+		// The worker can count the note before it tries to print it.
+		time.Sleep(quietTime)
+
+		return err
+	})
+}
+
 func leavesUnknownJobs(ctx context.Context, server noteServer) error {
-	without := server.withoutStatistics()
+	without := server.otherVersion("without-statistics")
 
 	order, err := server.placeOrder(ctx, "first")
 	if err != nil {
@@ -56,26 +115,8 @@ func leavesUnknownJobs(ctx context.Context, server noteServer) error {
 	return server.whileWorkerRuns(ctx, func() error { return server.waitUntilCounted(ctx, order, 1) })
 }
 
-func refusesToForgetAJob(ctx context.Context, server noteServer) error {
-	without := server.withoutStatistics()
-
-	order, err := server.placeOrder(ctx, "first")
-
-	err = errors.Join(
-		err,
-		without.refuses(ctx, "CountNote", program.Migrate),
-		server.succeeds(ctx, program.Migrate),
-		server.whileWorkerRuns(ctx, func() error { return server.waitUntilCounted(ctx, order, 1) }),
-	)
-	if err != nil {
-		return err
-	}
-
-	return without.succeeds(ctx, program.Migrate)
-}
-
 func givesNoPastEvent(ctx context.Context, server noteServer) error {
-	without := server.withoutStatistics()
+	without := server.otherVersion("without-statistics")
 
 	return without.withServer(ctx, nil, func(ctx context.Context, before projectServer) error {
 		order, err := noteServer{without, api.Client{Address: before.process.Address}}.placeOrder(ctx, "past")

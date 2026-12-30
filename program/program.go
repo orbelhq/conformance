@@ -48,12 +48,21 @@ func (p Program) Serve(ctx context.Context, changes Settings) (*Server, error) {
 
 // ServeWithoutMigrating starts the API on the database as it is, and waits until it answers.
 func (p Program) ServeWithoutMigrating(ctx context.Context, changes Settings) (*Server, error) {
+	return p.serveCommand(ctx, changes, Serve)
+}
+
+// ServeWithWorker is the same, and the program also does the background work.
+func (p Program) ServeWithWorker(ctx context.Context, changes Settings) (*Server, error) {
+	return p.serveCommand(ctx, changes, ServeWithWorker)
+}
+
+func (p Program) serveCommand(ctx context.Context, changes Settings, command Command) (*Server, error) {
 	prepared, err := p.prepare(ctx, changes)
 	if err != nil {
 		return nil, err
 	}
 
-	return prepared.serve(ctx, keptOutput(Serve))
+	return prepared.serve(ctx, keptOutput(command))
 }
 
 // Launch starts the API and does not wait: it may refuse to start. It creates no table.

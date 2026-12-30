@@ -39,8 +39,10 @@ and those named below.
   database and the folder `backups` before `restore`.
 - Where the witness runs, the tools of PostgreSQL 18, `pg_dump`, `pg_restore` and `psql`, and those of MySQL 8.4,
   `mysqldump` and `mysql`, are installed.
-- `./program worker` does the background work, until it is stopped. Only the witnesses `webhooks`, `files` and
+- `./program worker` does the background work, until it is stopped. On the port `METRICS_WORKER_PORT`, the core
+  answers at `/health/live`, `/health/ready` and `/metrics`. Only the witnesses `webhooks`, `files`,
   `jobs` and `schedules` need it. Two of them may run at the same time.
+- `./program serve --with-worker` does what `serve` does, and the background work too.
 - `./program jobs` lists what waits and what is set aside, with the name of each action. `./program jobs retry --all`
   tries again everything that is set aside.
 - Some checks give more settings: `DATABASE_REPLICA_URL`, `DATABASE_CONNECTIONS`, `CACHE_STORE`, `RATE_LIMIT_STORE`,
@@ -533,7 +535,7 @@ all of them.
 
 ## The witness that does background work
 
-The folder `jobs` holds three domains: two of them listen to the first one. Its folder `migrations` also holds
+The folder `jobs` holds four domains: three of them listen to the first one. Its folder `migrations` also holds
 the file that `orbel add jobs` writes. Every route is public.
 
 An `Order` is an aggregate of the domain `Orders`. When it receives a note, it records the event `OrderNoteAdded`, with
@@ -563,6 +565,14 @@ The texts of an order keep the order of their printing.
 | `deadly` | Writes the event `printer.broken` in the logs, at the level `error`, then kills its own process, as a lack of memory would do. The line is out before the end |
 
 These waits stop when the core interrupts the job. Any other text asks for nothing.
+
+In the domain `Archives`, the action `ArchiveNote` listens to `OrderNoteAdded` too, with a limit of 6 seconds and at
+most 3 at the same time: `concurrency(3)`. It adds a new `ArchivedNote`, with the order and the text. When the text is
+`bulky`, it first writes the event `archive.busy` in the logs, at the level `info`, then waits 4 seconds. The line is out
+before the wait.
+
+The folder `jobs/without-statistics` holds another version of this witness, with its own `program`: it has no domain
+`Statistics`. Its folder `migrations` is the same: a table goes away in a later version. The checks run both versions on the same database.
 
 ## The witness that acts at fixed times
 

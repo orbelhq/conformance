@@ -119,16 +119,20 @@ func countEventsOf(workers []*program.Server, name string) int {
 	return count
 }
 
-// countLinesNaming counts the lines of the logs that name an action.
-func countLinesNaming(workers []*program.Server, action string) int {
+func logsOf(workers []*program.Server) []string {
 	var lines []string
 	for _, worker := range workers {
 		lines = append(lines, worker.Output.Logs()...)
 	}
 
+	return lines
+}
+
+// countLinesNaming counts the lines of the logs that name an action.
+func countLinesNaming(workers []*program.Server, action string) int {
 	count := 0
 
-	for _, line := range lines {
+	for _, line := range logsOf(workers) {
 		if strings.Contains(line, action) {
 			count++
 		}
@@ -138,8 +142,8 @@ func countLinesNaming(workers []*program.Server, action string) int {
 }
 
 // whileTwoWorkersRun starts two workers for the time of a check.
-func (s scheduleServer) whileTwoWorkersRun(ctx context.Context, run func(workers ...*program.Server) error) error {
-	return s.whileRuns(ctx, program.Work, func(first *program.Server) error {
-		return s.whileRuns(ctx, program.Work, func(second *program.Server) error { return run(first, second) })
+func (p project) whileTwoWorkersRun(ctx context.Context, run func(workers ...*program.Server) error) error {
+	return p.whileRuns(ctx, program.Work, func(first *program.Server) error {
+		return p.whileRuns(ctx, program.Work, func(second *program.Server) error { return run(first, second) })
 	})
 }

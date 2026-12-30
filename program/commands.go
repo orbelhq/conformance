@@ -21,6 +21,11 @@ func Serve(ctx context.Context) *exec.Cmd {
 	return exec.CommandContext(ctx, "./program", "serve")
 }
 
+// ServeWithWorker answers the requests and does the background work, until the program is stopped.
+func ServeWithWorker(ctx context.Context) *exec.Cmd {
+	return exec.CommandContext(ctx, "./program", "serve", "--with-worker")
+}
+
 // Work does the background work, until the program is stopped.
 func Work(ctx context.Context) *exec.Cmd {
 	return exec.CommandContext(ctx, "./program", "worker")

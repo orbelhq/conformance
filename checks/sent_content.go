@@ -38,18 +38,22 @@ func contentOf(body string) sentContent {
 	}
 }
 
-// readContent says in `text` why a body cannot be read.
-func readContent(request *http.Request) sentContent {
-	body, err := io.ReadAll(request.Body)
+// readContent also gives the body as it came. It says in `text` why a body cannot be read.
+func readContent(request *http.Request) (content sentContent, body string) {
+	whole, err := io.ReadAll(request.Body)
 	if err != nil {
-		return sentContent{text: err.Error()}
+		return sentContent{text: err.Error()}, ""
 	}
 
+	return parseContent(request.Header.Get("Content-Type"), whole), string(whole)
+}
+
+func parseContent(contentType string, body []byte) sentContent {
 	if len(body) == 0 {
 		return sentContent{}
 	}
 
-	mediaType, parameters, err := mime.ParseMediaType(request.Header.Get("Content-Type"))
+	mediaType, parameters, err := mime.ParseMediaType(contentType)
 	if err != nil {
 		return sentContent{text: err.Error()}
 	}

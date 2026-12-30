@@ -54,7 +54,8 @@ func refusesAWrongSetting(ctx context.Context, witness Witness) error {
 			program.Settings{"DATABASE_URL": "oracle://localhost/shop"},
 			[]string{"DATABASE_URL", "sqlite", "mysql", "postgresql"},
 		},
-		"proxy that is a word": {program.Settings{"TRUSTED_PROXIES": "proxy"}, []string{"TRUSTED_PROXIES", "none"}},
+		"failures sent to a word": {program.Settings{"SENTRY_DSN": "glitchtip"}, []string{"SENTRY_DSN"}},
+		"proxy that is a word":    {program.Settings{"TRUSTED_PROXIES": "proxy"}, []string{"TRUSTED_PROXIES", "none"}},
 	}, func(expected startRefusal) error {
 		return expected.check(ctx, witness)
 	})

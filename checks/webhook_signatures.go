@@ -108,7 +108,7 @@ func signsForEachSubscriber(ctx context.Context, publisher webhookPublisher, rec
 		return err
 	}
 
-	return publisher.whileWorkerRuns(ctx, func() error {
+	return publisher.project.whileWorkerRuns(ctx, func() error {
 		if err := receiver.receivesOneOnEach(ctx, "/first", "/second"); err != nil {
 			return err
 		}
@@ -140,7 +140,7 @@ func signsWithTheNewAndThePreviousSecret(
 		return err
 	}
 
-	return publisher.whileWorkerRuns(ctx, func() error {
+	return publisher.project.whileWorkerRuns(ctx, func() error {
 		received, err := receiver.waitFor(ctx, "/renewed", 1)
 		if err != nil {
 			return err
@@ -168,7 +168,7 @@ func signsWithTheNewAndTheOldKey(ctx context.Context, publisher webhookPublisher
 			return err
 		}
 
-		return changing.whileWorkerRuns(ctx, func() error {
+		return changing.project.whileWorkerRuns(ctx, func() error {
 			received, err := receiver.waitFor(ctx, "/subscriber", 1)
 			if err != nil {
 				return err
@@ -223,7 +223,7 @@ func signsWithBothSecretsAndBothKeys(
 			return err
 		}
 
-		return changing.whileWorkerRuns(ctx, func() error {
+		return changing.project.whileWorkerRuns(ctx, func() error {
 			received, err := receiver.waitFor(ctx, "/subscriber", 1)
 			if err != nil {
 				return err

@@ -69,7 +69,7 @@ func sendsAfterTheAction(ctx context.Context, publisher webhookPublisher, receiv
 		return fmt.Errorf("the action called the network: %w", err)
 	}
 
-	return publisher.whileWorkerRuns(ctx, func() error {
+	return publisher.project.whileWorkerRuns(ctx, func() error {
 		_, first := receiver.waitFor(ctx, "/first", 1)
 		_, second := receiver.waitFor(ctx, "/second", 1)
 
@@ -118,7 +118,7 @@ func sendsWhileOneFails(ctx context.Context, publisher webhookPublisher, receive
 		return err
 	}
 
-	return publisher.whileWorkerRuns(ctx, func() error {
+	return publisher.project.whileWorkerRuns(ctx, func() error {
 		_, down := receiver.waitFor(ctx, "/down", 2)
 
 		time.Sleep(quietTime)
@@ -160,7 +160,7 @@ func sendsNothingElsewhere(ctx context.Context, witness Witness) error {
 			return err
 		}
 
-		return publisher.whileWorkerRuns(ctx, func() error {
+		return publisher.project.whileWorkerRuns(ctx, func() error {
 			_, good := receiver.waitFor(ctx, "/good", 1)
 			_, moved := receiver.waitFor(ctx, "/moved", 1)
 
@@ -184,7 +184,7 @@ func sendsNoLongWebhook(ctx context.Context, publisher webhookPublisher, receive
 		return err
 	}
 
-	return publisher.whileWorkerRuns(ctx, func() error {
+	return publisher.project.whileWorkerRuns(ctx, func() error {
 		_, received := receiver.waitFor(ctx, "/good", 1)
 
 		time.Sleep(quietTime)

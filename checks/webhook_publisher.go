@@ -2,8 +2,6 @@ package checks
 
 import (
 	"context"
-	"errors"
-	"fmt"
 	"maps"
 	"net/http"
 	"strings"
@@ -83,21 +81,6 @@ func (p webhookPublisher) isNoLongerActive(ctx context.Context, subscriber strin
 	}
 
 	return err
-}
-
-// whileWorkerRuns starts the worker of the project for the time of a check.
-func (p webhookPublisher) whileWorkerRuns(ctx context.Context, run func() error) error {
-	worker, err := p.project.program.StartWorker(ctx, p.project.settings)
-	if err != nil {
-		return err
-	}
-
-	err = run()
-	if err != nil {
-		err = fmt.Errorf("%w; the worker said: %s", err, worker.Output.Excerpt())
-	}
-
-	return errors.Join(err, worker.Kill())
 }
 
 // subscribeAll adds subscribers at these paths of the receiver.

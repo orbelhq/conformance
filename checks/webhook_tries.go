@@ -34,7 +34,7 @@ func triesAgainWithTheSameNumber(ctx context.Context, publisher webhookPublisher
 		return err
 	}
 
-	return publisher.whileWorkerRuns(ctx, func() error {
+	return publisher.project.whileWorkerRuns(ctx, func() error {
 		received, err := receiver.waitFor(ctx, "/busy", 2)
 		if err != nil {
 			return err
@@ -59,7 +59,7 @@ func triesAgainAfterOneSecond(ctx context.Context, publisher webhookPublisher, r
 		return err
 	}
 
-	return publisher.whileWorkerRuns(ctx, func() error {
+	return publisher.project.whileWorkerRuns(ctx, func() error {
 		received, err := receiver.waitFor(ctx, "/broken", 2)
 		if err != nil {
 			return err
@@ -123,7 +123,7 @@ func givesUpAfter15Seconds(ctx context.Context, witness Witness) error {
 				return err
 			}
 
-			return publisher.whileWorkerRuns(ctx, func() error {
+			return publisher.project.whileWorkerRuns(ctx, func() error {
 				if err := receiver.receivesOneOnEach(ctx, "/before", "/silent", "/after"); err != nil {
 					return err
 				}
@@ -170,7 +170,7 @@ func stopsWhenTheSubscriberIsGone(ctx context.Context, publisher webhookPublishe
 		return err
 	}
 
-	return publisher.whileWorkerRuns(ctx, func() error {
+	return publisher.project.whileWorkerRuns(ctx, func() error {
 		stopped := askUntilRight(ctx, func() error { return publisher.isNoLongerActive(ctx, subscriber) })
 
 		time.Sleep(quietTime)

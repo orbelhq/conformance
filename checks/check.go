@@ -59,6 +59,7 @@ func All() []Check {
 		receivedWebhooks(), sentWebhooks(), webhookTries(), webhookSignatures(),
 		callersWithAPIKeys(), apiKeyForms(), apiKeyEnds(), apiKeyMaximum(), apiKeysOfSuspendedUsers(), apiKeyLists(),
 		signedRequests(), refusedSignatures(), signatureReplays(), signingKeys(),
+		uploads(), refusedUploads(), simultaneousUploads(), downloads(), erasedFiles(), lostFiles(),
 	)
 }
 

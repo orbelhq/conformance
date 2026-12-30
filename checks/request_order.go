@@ -149,18 +149,14 @@ func countsRequestsWithoutASession(ctx context.Context, server checkpointServer)
 func stopsAtTheGuard(ctx context.Context, server checkpointServer) error {
 	const address = "/v1/refused-checkpoints"
 
-	status, err := server.user.client.SendHeadersOnly(
+	beforeTheBody := server.user.client.SendHeadersOnly(
 		ctx, api.Request{Method: http.MethodPost, Path: address, Headers: server.user.authorization()}, megabyte/2,
 	)
-	if err == nil && status != http.StatusForbidden {
-		err = fmt.Errorf("before the body, the status is %d, expected 403", status)
-	}
-
 	expected := insideGlobalMiddlewares(http.StatusForbidden, "RefusingGuard")
 	unreadable := server.post(ctx, address, `{"outcome":`)
 
 	return errors.Join(
-		err,
+		beforeTheBody.Is(http.StatusForbidden),
 		server.passesCheckpoints(ctx, unreadable, http.StatusForbidden, expected...),
 		server.passesCheckpoints(ctx, server.post(ctx, address, done), http.StatusForbidden, expected...),
 		unreadable.CheckHeader(outerHeader, "seen"),

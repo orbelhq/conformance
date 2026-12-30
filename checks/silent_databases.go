@@ -97,8 +97,10 @@ func eventually(ctx context.Context, service string, ask func() error) error {
 
 // askUntilRight waits for what no rule limits in time: one minute is far above what is needed, and only ends the check.
 func askUntilRight(ctx context.Context, ask func() error) error {
-	const longestWait = time.Minute
+	return askWithin(ctx, time.Minute, ask)
+}
 
+func askWithin(ctx context.Context, limit time.Duration, ask func() error) error {
 	opened := time.Now()
 
 	for {
@@ -107,10 +109,10 @@ func askUntilRight(ctx context.Context, ask func() error) error {
 			return nil
 		}
 
-		if ctx.Err() != nil || time.Since(opened) > longestWait {
+		if ctx.Err() != nil || time.Since(opened) > limit {
 			return fmt.Errorf("still wrong after %s: %w", time.Since(opened).Round(time.Second), err)
 		}
 
-		time.Sleep(time.Second)
+		time.Sleep(limit / 60)
 	}
 }

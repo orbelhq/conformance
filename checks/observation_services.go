@@ -27,7 +27,7 @@ func observationServices() []Check {
 			Rules: []string{"P11", "O23"}, Step: 9, Run: onReportingServer(onDeveloperMachine(), sendsItsLastFailure)},
 		{Says: "sends its last trace before it ends",
 			Rules: []string{"P11", "O22"}, Step: 9, Run: onTracedServer(onDeveloperMachine(), sendsItsLastTrace)},
-		{Says: "answers as fast, and stops as well, when the services of the failures and the traces are silent, and writes it",
+		{Says: "answers as fast, and stops as well, while the two services of observation are silent, and writes it",
 			Rules: []string{"O25", "P11"}, Step: 9, Run: ignoresASilentService},
 		{Says: "answers as fast when SENTRY_DSN and OTEL_EXPORTER_OTLP_ENDPOINT cut or refuse, and writes that they fail",
 			Rules: []string{"O25", "O6"}, Step: 9, Run: ignoresABrokenService},

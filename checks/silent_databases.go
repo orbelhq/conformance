@@ -85,10 +85,19 @@ func becomesReady(ctx context.Context, client api.Client, proxy *databases.TCPPr
 	})
 }
 
-// eventually asks until the answer is right, without a new start. No rule gives a limit to a recovery: one minute is
-// far above what a server needs, and only ends the check.
+// eventually asks until the answer is right after the return of a service, without a new start.
 func eventually(ctx context.Context, service string, ask func() error) error {
-	const longestRecovery = time.Minute
+	err := askUntilRight(ctx, ask)
+	if err != nil {
+		err = fmt.Errorf("after the return of %s: %w", service, err)
+	}
+
+	return err
+}
+
+// askUntilRight waits for what no rule limits in time: one minute is far above what is needed, and only ends the check.
+func askUntilRight(ctx context.Context, ask func() error) error {
+	const longestWait = time.Minute
 
 	opened := time.Now()
 
@@ -98,8 +107,8 @@ func eventually(ctx context.Context, service string, ask func() error) error {
 			return nil
 		}
 
-		if ctx.Err() != nil || time.Since(opened) > longestRecovery {
-			return fmt.Errorf("%s after the return of %s: %w", time.Since(opened).Round(time.Second), service, err)
+		if ctx.Err() != nil || time.Since(opened) > longestWait {
+			return fmt.Errorf("still wrong after %s: %w", time.Since(opened).Round(time.Second), err)
 		}
 
 		time.Sleep(time.Second)

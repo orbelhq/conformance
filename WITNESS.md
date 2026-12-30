@@ -8,7 +8,7 @@ tests of the core. It has no other purpose than to be checked: every core answer
 The witness is a directory with an executable file named `program`. The suite runs `./program migrate` in this directory,
 then `./program serve`. Some checks run `serve` alone, on an empty database or on one that does not answer. The settings
 are in environment variables: `DATABASE_URL`, `TRUSTED_PROXIES`, `PORT`, `METRICS_PORT`,
-`REQUESTS_PER_MINUTE`, `PATH` and `HOME`, and for some checks `ENVIRONMENT`, `LOG_LEVEL`, `SERVICE_NAME`, `SERVICE_VERSION`
+`METRICS_WORKER_PORT`, `REQUESTS_PER_MINUTE`, `PATH` and `HOME`, and for some checks `ENVIRONMENT`, `LOG_LEVEL`, `SERVICE_NAME`, `SERVICE_VERSION`
 and those named below.
 
 - The API answers on `127.0.0.1`, on `PORT`, 20 seconds after the start at most, even when its database does not answer.
@@ -27,6 +27,7 @@ and those named below.
   from any place.
 - The other commands end by themselves: `./program migrate`, `./program backup backups`, `./program restore backups/copy`,
   `./program feature`, `./program feature preview on` and `./program run WriteNote text=hello`. They have the same settings as `serve`.
+- `./program worker` does the background work, until it is stopped. Only the witness `webhooks` needs it for now.
 - Some checks give more settings: `DATABASE_REPLICA_URL`, `DATABASE_CONNECTIONS`, `CACHE_STORE`, `RATE_LIMIT_STORE`,
   `LOCK_STORE`, `IDEMPOTENCY_STORE`, `REDIS_URL`, `MEMCACHED_URL`, `ALLOWED_PRIVATE_HOSTS`, `LOG_HIDDEN_FIELDS` and
   `ALLOWED_ORIGINS`. `program` gives them to the core as they are, and adds none.
@@ -383,11 +384,11 @@ saves the price, and beside it asks the cache to forget what `GET /v1/prices/{pr
 | `POST /v1/prices/{priceId}/refused-changes` | Receives `amount`, required. Does the same without waiting, then refuses with the conflict `price_refused` |
 | `POST /v1/price-imports` | Receives `seconds`, from 0 to 10, required. Outside a transaction, takes the lock `price-import` of the core for 4 seconds, does its work, releases the lock, then answers 204. The work waits for `seconds`, even when the lock ends before |
 
-## The witness that receives webhooks
+## The witness that receives and sends webhooks
 
-Its folder is `webhooks`. It has no users, and each route is public. Its folder `migrations` also holds the file that
-`orbel add webhooks` writes, `…_create_received_webhooks.sql`. The checks give `CARD_WEBHOOK_SECRET`,
-`WALLET_WEBHOOK_SECRET` and `BANK_WEBHOOK_SECRET`.
+Its folder is `webhooks`. It has no users, and each route is public. Its folder `migrations` also holds the files that
+`orbel add webhooks` and `orbel add jobs` write, `…_create_received_webhooks.sql` and `…_create_background_jobs.sql`.
+The checks give `CARD_WEBHOOK_SECRET`, `WALLET_WEBHOOK_SECRET`, `BANK_WEBHOOK_SECRET` and `WEBHOOK_SENDING_KEY`.
 
 An `Order` is an aggregate with `paid`, a whole number that starts at 0, and a confirmation. Its `id` is an identifier of
 the core.
@@ -408,3 +409,14 @@ that is received answers 204.
 | `POST /v1/webhooks/cards` | `CARD_WEBHOOK_SECRET` | Standard Webhooks |
 | `POST /v1/webhooks/wallets` | `WALLET_WEBHOOK_SECRET` | Standard Webhooks |
 | `POST /v1/webhooks/bank` | `BANK_WEBHOOK_SECRET` | `BankSignature`, a class of the project, as in the page « Briques communes »: the header `Bank-Timestamp` holds the time in seconds, and `Bank-Signature` the HMAC-SHA256, in hexadecimal, of this time, a dot, and the body. The secret is the key as it is written. The body holds `id`, the number of the message, then `type` and `data` |
+
+A `Subscriber` is an aggregate with `url`, where it receives the webhooks of the project, and `isActive`, true at the
+start. Its `id` is an identifier of the core. When the core records `WebhookGone` for a subscriber, the project listens,
+and the subscriber is no longer active. The checks receive the webhooks on `http`, on a port of the machine that
+`ALLOWED_PRIVATE_HOSTS` names.
+
+| Address | What it does |
+| --- | --- |
+| `POST /v1/subscribers` | Receives `url`, required, up to 2000 characters. Adds a subscriber, and answers 201 with its `id` and `isActive` |
+| `GET /v1/subscribers/{subscriberId}` | Answers with `id` and `isActive` |
+| `POST /v1/announcements` | Receives `text`, required, up to 70000 characters, and `isRefused`, false when it is absent. Sends the webhook `announcement.published`, whose data is an object with `text`, to each active subscriber. Then, when `isRefused` is true, refuses with the conflict `announcement_refused`. Answers 204 |

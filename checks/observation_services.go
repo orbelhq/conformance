@@ -27,10 +27,10 @@ func observationServices() []Check {
 			Rules: []string{"P11", "O23"}, Step: 9, Run: onReportingServer(onDeveloperMachine(), sendsItsLastFailure)},
 		{Says: "sends its last trace before it ends",
 			Rules: []string{"P11", "O22"}, Step: 9, Run: onTracedServer(onDeveloperMachine(), sendsItsLastTrace)},
-		{Says: "answers as fast, and stops as well, when SENTRY_DSN and OTEL_EXPORTER_OTLP_ENDPOINT are silent",
+		{Says: "answers as fast, and stops as well, when the services of the failures and the traces are silent, and writes it",
 			Rules: []string{"O25", "P11"}, Step: 9, Run: ignoresASilentService},
-		{Says: "answers as fast when SENTRY_DSN and OTEL_EXPORTER_OTLP_ENDPOINT refuse, or cut the connection",
-			Rules: []string{"O25"}, Step: 9, Run: ignoresABrokenService},
+		{Says: "answers as fast when SENTRY_DSN and OTEL_EXPORTER_OTLP_ENDPOINT cut or refuse, and writes that they fail",
+			Rules: []string{"O25", "O6"}, Step: 9, Run: ignoresABrokenService},
 	}
 }
 
@@ -119,6 +119,10 @@ func ignoresASilentService(ctx context.Context, witness Witness) error {
 			<-request.Context().Done()
 		}
 	}, func(ctx context.Context, server *program.Server) error {
+		if err := saysThatServicesFail(ctx, server); err != nil {
+			return err
+		}
+
 		last := api.Client{Address: server.Address}.Post(ctx, failures, `{"text":"hello"}`)
 
 		return errors.Join(
@@ -140,7 +144,7 @@ func ignoresABrokenService(ctx context.Context, witness Witness) error {
 		},
 	}, func(answer http.HandlerFunc) error {
 		return duringFaults(answer, func(ctx context.Context, server *program.Server) error {
-			return isReady(ctx, api.Client{Address: server.Address})
+			return errors.Join(isReady(ctx, api.Client{Address: server.Address}), saysThatServicesFail(ctx, server))
 		})(ctx, witness)
 	})
 }

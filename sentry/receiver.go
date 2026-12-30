@@ -16,7 +16,8 @@ import (
 )
 
 const (
-	publicKey    = "9f2c1b7ad0e34c5f8a6b"
+	// PublicKey is the part of the address that no log may hold.
+	PublicKey    = "9f2c1b7ad0e34c5f8a6b"
 	envelopePath = "/api/42/envelope/"
 	// biggestReport is the limit that Sentry gives for one event.
 	biggestReport = 1 << 20
@@ -24,7 +25,7 @@ const (
 
 // DSN is the setting SENTRY_DSN for the service that answers on this host.
 func DSN(host string) string {
-	return "http://" + publicKey + "@" + host + "/42"
+	return "http://" + PublicKey + "@" + host + "/42"
 }
 
 // Report is one request that a program sent.
@@ -138,7 +139,7 @@ func hasKey(request *http.Request, envelope []byte) bool {
 	isRead := json.Unmarshal(first, &header) == nil
 	service, err := url.Parse(header.DSN)
 
-	return strings.Contains(request.Header.Get("X-Sentry-Auth"), "sentry_key="+publicKey) ||
-		request.URL.Query().Get("sentry_key") == publicKey ||
-		isRead && err == nil && service.User.Username() == publicKey
+	return strings.Contains(request.Header.Get("X-Sentry-Auth"), "sentry_key="+PublicKey) ||
+		request.URL.Query().Get("sentry_key") == PublicKey ||
+		isRead && err == nil && service.User.Username() == PublicKey
 }

@@ -127,8 +127,11 @@ func refusesNull(ctx context.Context, witness Witness) error {
 }
 
 func refusesAnUnknownField(ctx context.Context, witness Witness) error {
-	if err := witness.API().Post(ctx, visits, visitBody(`"isAdmin":true`)).Blames("isAdmin: unknown_field"); err != nil {
-		return err
+	for name, value := range map[string]string{"isAdmin": "true", "starts_at": `"2027-01-05T10:00:00Z"`} {
+		body := visitBody(quoted(name) + ":" + value)
+		if err := witness.API().Post(ctx, visits, body).Blames(name + ": unknown_field"); err != nil {
+			return err
+		}
 	}
 
 	return witness.API().Get(ctx, countries+"FR?guests=2&debug=1").Blames("debug: unknown_field")

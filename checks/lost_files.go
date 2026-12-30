@@ -19,26 +19,30 @@ func lostFiles() []Check {
 		onEachDatabase(
 			Check{Says: "erases after 24 hours a file that arrived when the server was killed",
 				Rules: []string{"B6"}, Step: 10},
-			erasesALostFile(newPDF(), func(ctx context.Context, owner documentOwner, file sentFile) api.Answer {
-				return owner.upload(ctx, documents, file, outcomeSlow)
-			}),
+			onDisk(erasesALostFile(newPDF(), uploadToSlowAction)),
 		),
 		onEachDatabase(
 			Check{Says: "erases after 24 hours a file that the project made when the server was killed",
 				Rules: []string{"B41", "B6"}, Step: 10},
-			erasesALostFile(newReport(), func(ctx context.Context, owner documentOwner, file sentFile) api.Answer {
-				return owner.addReport(ctx, file, outcomeSlow)
-			}),
+			onDisk(erasesALostFile(newReport(), addReportToSlowAction)),
 		),
 	))
+}
+
+func uploadToSlowAction(ctx context.Context, owner documentOwner, file sentFile) api.Answer {
+	return owner.upload(ctx, documents, file, outcomeSlow)
+}
+
+func addReportToSlowAction(ctx context.Context, owner documentOwner, file sentFile) api.Answer {
+	return owner.addReport(ctx, file, outcomeSlow)
 }
 
 // erasesALostFile kills the server while an action runs, then moves the past 23 hours back, twice: the lost file goes
 // away the second time only. The worker has looked once it has erased the file that an action removed.
 func erasesALostFile(
 	lost sentFile, send func(context.Context, documentOwner, sentFile) api.Answer,
-) func(context.Context, project) error {
-	return func(ctx context.Context, own project) error {
+) func(context.Context, documentProject) error {
+	return func(ctx context.Context, own documentProject) error {
 		kept, keptReport, removed := newPDF(), newReport(), newPDF()
 
 		err := withDocumentServer(withDocumentOwner(
@@ -62,16 +66,16 @@ func erasesALostFile(
 		return errors.Join(
 			own.ageFiles(ctx, "20990101_000001_age_files.sql"),
 			own.workerErases(ctx, removed),
-			own.stores(lost),
+			own.stores(ctx, lost),
 			own.ageFiles(ctx, "20990101_000002_age_files.sql"),
 			own.workerErases(ctx, lost),
-			own.stores(kept),
-			own.stores(keptReport),
+			own.stores(ctx, kept),
+			own.stores(ctx, keptReport),
 		)
 	}
 }
 
-// killDuring kills the server a moment after the file is on the disk: the action, which is slow, then runs.
+// killDuring kills the server a moment after the file is stored: the action, which is slow, then runs.
 func (s documentServer) killDuring(ctx context.Context, send func() api.Answer, file sentFile) error {
 	answered := make(chan api.Answer, 1)
 
@@ -79,7 +83,7 @@ func (s documentServer) killDuring(ctx context.Context, send func() api.Answer, 
 		answered <- send()
 	}()
 
-	err := askWithin(ctx, storageLimit, func() error { return s.stores(file) })
+	err := askWithin(ctx, storageLimit, func() error { return s.stores(ctx, file) })
 
 	time.Sleep(receptionTime)
 

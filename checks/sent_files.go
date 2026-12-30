@@ -23,7 +23,7 @@ type sentFile struct {
 	// mediaType is what the caller says of the content, or nothing.
 	mediaType string
 	content   string
-	// mark is a random text of the content. It finds the file on the disk, and also a part of it.
+	// mark is a random text of the content. It finds the file where it is stored, and also a part of it.
 	mark string
 }
 

@@ -63,7 +63,7 @@ func limitsAFile(
 
 		return errors.Join(
 			owner.upload(ctx, address, largest, outcomeDone).Is(http.StatusCreated),
-			server.stores(largest),
+			server.stores(ctx, largest),
 			owner.upload(ctx, address, tooLarge, outcomeDone).
 				RefusesWith(http.StatusRequestEntityTooLarge, "too_large"),
 			server.erases(ctx, tooLarge),

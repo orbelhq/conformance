@@ -477,6 +477,13 @@ whole and unchanged, under any name that is not the one of the caller. The API i
 of an action that refuses or fails, and one that another file replaces. The worker erases, when it looks at them, the
 files of `remove-file` and `remove`, and those that a killed server left. A file that is erased is `file_not_found`.
 
+Some checks give `FILE_STORE=s3`, the five settings `S3_…` and `ALLOWED_PRIVATE_HOSTS`. Their bucket exists and is empty, on a service that
+speaks like Amazon S3, in the region `auto`. It answers on `http`, on a port of the machine, and the name of the bucket
+is the first part of the path. Each file is there once, whole and unchanged, and right after the answer the
+whole folder of the project holds none, not even a temporary one. The worker receives the same settings. S3 is cut for a
+moment in one check, and the worker goes on by itself. Other checks start the witness with a setting missing or wrong,
+which it refuses, or with the settings `S3_…` alone, which change nothing.
+
 `ages/files.sql` holds SQL written for the tables of the core, that SQLite, PostgreSQL and MySQL all accept. It moves 23
 hours back every moment that the core compares with the 24 hours of a file that no action kept, for all the files. A
 check runs it as a migration, while no

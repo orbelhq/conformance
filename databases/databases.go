@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io/fs"
 	"net"
 	"os"
 	"os/exec"
@@ -121,6 +122,11 @@ func (d *Database) Address() string {
 	return d.AddressForUser(d.engine.user, d.password)
 }
 
+// Password is the one of the account that can do everything.
+func (d *Database) Password() string {
+	return d.password
+}
+
 // AddressForUser is the address for another account.
 func (d *Database) AddressForUser(user, password string) string {
 	return d.engine.scheme + "://" + user + ":" + password + "@" + d.HostAndPort("127.0.0.1") + "/" + name
@@ -136,13 +142,27 @@ func (d *Database) HostAndPort(host string) string {
 	return net.JoinHostPort(host, d.port)
 }
 
-// Run gives the SQL, or the command of Redis, to the tool of the database itself, as the account that can do
-// everything.
+// Run gives the SQL, the command of Redis, or that of the shell for S3, to the tool of the database itself, as the
+// account that can do everything.
 func (d *Database) Run(ctx context.Context, statement string) (string, error) {
 	command := exec.CommandContext(ctx, "docker", "compose", "exec", "--no-TTY", service, "sh", "-c", "$CLIENT")
 	command.Stdin = strings.NewReader(statement)
 
 	return d.output(command)
+}
+
+// CopyBuckets gives a copy of what S3 holds now: a folder for each bucket, and a file for each object.
+func (d *Database) CopyBuckets(ctx context.Context) (fs.FS, error) {
+	const copied = "buckets"
+
+	folder := filepath.Join(d.folder, copied)
+	if err := os.RemoveAll(folder); err != nil {
+		return nil, err
+	}
+
+	_, err := d.output(exec.CommandContext(ctx, "docker", "compose", "cp", service+":/srv", copied))
+
+	return os.DirFS(folder), err
 }
 
 // Stop takes the database away with its data, even when the time of the check is over.

@@ -115,7 +115,7 @@ func storesAReport(ctx context.Context, server documentServer, owner documentOwn
 	document := documents + "/" + created.ID
 
 	return errors.Join(
-		server.stores(report),
+		server.stores(ctx, report),
 		owner.receives(ctx, document, report),
 		hasMediaType(owner.download(ctx, document), report.mediaType),
 		owner.addReport(ctx, refusedReport, outcomeRefused).RefusesWith(http.StatusConflict, "document_refused"),
@@ -165,7 +165,7 @@ func storesARepeatedFileOnce(ctx context.Context, server documentServer, owner d
 		first.Is(http.StatusCreated),
 		second.Is(http.StatusCreated),
 		err,
-		askWithin(ctx, storageLimit, func() error { return server.stores(file) }),
+		askWithin(ctx, storageLimit, func() error { return server.stores(ctx, file) }),
 		owner.client.Send(ctx, other).RefusesWith(http.StatusUnprocessableEntity, "idempotency_key_reused"),
 		server.erases(ctx, otherFile),
 	)

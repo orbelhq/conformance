@@ -6,10 +6,8 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
-	"io/fs"
 	"math"
 	"net/http"
-	"os"
 	"slices"
 	"strings"
 	"time"
@@ -124,23 +122,9 @@ func readableForms(token string) []string {
 }
 
 func storesNoToken(_ context.Context, server accountServer, member user) error {
-	// The last changes of SQLite are in a file next to the database.
-	folder := os.DirFS(server.program.Directory)
-
-	files, err := fs.Glob(folder, databaseFile+"*")
+	stored, err := server.databaseContent()
 	if err != nil {
 		return err
-	}
-
-	stored := ""
-
-	for _, file := range files {
-		content, err := fs.ReadFile(folder, file)
-		if err != nil {
-			return err
-		}
-
-		stored += string(content)
 	}
 
 	readable := append(readableForms(member.token), member.password)

@@ -48,8 +48,8 @@ and those named below.
   the time when it is closed. This action receives another input, or gives another answer.
 - In `faults/scattered-middlewares`, two domains, `Doors` and `Windows`, each write a global middleware in
   their own file of routes. The refusal names both files.
-- The folders `accounts`, `request-order`, `cache` and `webhooks` are other witnesses, with their own `program` and
-  their own `migrations`. They are described at the end.
+- The folders `accounts`, `request-order`, `cache`, `webhooks` and `api-keys` are other witnesses, with their own
+  `program` and their own `migrations`. They are described at the end.
   The first witness has no users.
 - Several servers run at the same time from the same directory: `program` writes nothing in it.
 
@@ -422,3 +422,34 @@ for a subscriber, the project listens, and the subscriber is no longer active. T
 | `POST /v1/subscribers/{subscriberId}/show-secret` | Answers 200 with `secret`, what `secretFor` of the core gives for this subscriber |
 | `POST /v1/subscribers/{subscriberId}/renew-secret` | Adds one to the number of its secret. Answers 204 |
 | `POST /v1/announcements` | Receives `text`, required, up to 70000 characters, and `isRefused`, false when it is absent. Sends the webhook `announcement.published`, whose data is an object with `text`, to each active subscriber. Then, when `isRefused` is true, refuses with the conflict `announcement_refused`. Answers 204 |
+
+## The witness that accepts API keys
+
+Its folder is `api-keys`. The core keeps the sessions and the API keys, and this project keeps its users, in a domain
+`Users`. Its folder `migrations` also holds the files that `orbel add auth` and `orbel add api-keys` write,
+`…_create_api_keys.sql` included. The checks give `API_KEY_PREFIX`, except the one that expects a refusal without it.
+
+- A user has a `role`: `seller` or `manager`. The guard `ManagerOnly` reads it at each request, and lets the role
+  `manager` in.
+- `ages` holds files of SQL for PostgreSQL, written for the tables of the core. A check runs `session-store.sql` after
+  `migrate` and before the server starts: a session that is older than this moment is over. It runs each of the two others
+  several times while the server runs, and their effects add up. The core must then follow what the database says.
+
+| File of `ages` | What it does |
+| --- | --- |
+| `session-store.sql` | Moves to the day before the moment since when the core keeps the sessions at this place |
+| `session-starts.sql` | Moves the start of every session one minute back |
+| `last-uses.sql` | Moves the last use of every API key 50 minutes back, and leaves empty one that is empty |
+
+| Address | Who can call it | What it does |
+| --- | --- | --- |
+| `POST /v1/users` | Everybody | Receives `role`, required. Answers 201 with the `id` of the new user |
+| `POST /v1/users/{userId}/change-role` | Everybody | Receives `role`, required. Answers 204 |
+| `POST /v1/users/{userId}/end-sessions` | A signed in user | Ends every session of this user with the core. Answers 204 |
+| `POST /v1/users/{userId}/suspend` | A signed in user | Receives `seconds`, from 0 to 10, 0 when it is absent, and `isRefused`, false when it is absent. Ends every session of this user, then every API key with `revokeAll` of the core, and waits inside its transaction. It writes nothing about the user, who can sign in again. Then, when `isRefused` is true, refuses with the conflict `suspension_refused`. Otherwise it answers 204 |
+| `POST /v1/sessions` | Everybody | Receives `userId`, required, and opens a session for it without a password, as in the witness `request-order`. The route says `limitSignInAttempts('userId')` |
+| `GET /v1/profiles/current` | A signed in user, or an API key | Answers with the `id` of the caller |
+| `GET /v1/private-profiles/current` | A signed in user | The same action |
+| `POST /v1/manager-greetings` | The guard `ManagerOnly`, with a session or an API key | Answers 204 |
+
+The four addresses of `/v1/api-keys` come from the core, because two routes accept an API key.

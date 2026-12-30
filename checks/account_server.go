@@ -2,11 +2,7 @@ package checks
 
 import (
 	"context"
-	"io/fs"
-	"maps"
-	"os"
 
-	"github.com/orbelhq/conformance/api"
 	"github.com/orbelhq/conformance/databases"
 	"github.com/orbelhq/conformance/program"
 )
@@ -19,10 +15,7 @@ const (
 
 // accountServer is a running server of the witness `accounts`.
 type accountServer struct {
-	project
-
-	process *program.Server
-	client  api.Client
+	projectServer
 }
 
 // onAccountWitness gives a check the witness `accounts` instead of the first one.
@@ -44,11 +37,10 @@ func withAccountServer(
 ) func(context.Context, project) error {
 	return func(ctx context.Context, own project) error {
 		own.settings["ENCRYPTION_KEY"] = encryptionKey("a")
-		maps.Copy(own.settings, settings)
 
-		return onServer(own.settings, func(ctx context.Context, process *program.Server) error {
-			return run(ctx, accountServer{own, process, api.Client{Address: process.Address}})
-		})(ctx, Witness{Program: own.program})
+		return own.withServer(ctx, settings, func(ctx context.Context, server projectServer) error {
+			return run(ctx, accountServer{server})
+		})
 	}
 }
 
@@ -84,14 +76,7 @@ func (s accountServer) userWithWrongPassword(email string) user {
 
 // expireSessions runs the file of the witness that moves the end of every session to the day before.
 func (s accountServer) expireSessions(ctx context.Context, database *databases.Database) error {
-	sql, err := fs.ReadFile(os.DirFS(s.program.Directory), "expiry/sessions.sql")
-	if err != nil {
-		return err
-	}
-
-	_, err = database.Run(ctx, string(sql))
-
-	return err
+	return s.runSQLFile(ctx, database, "expiry/sessions.sql")
 }
 
 // onPostgreSQLAccountServer gives a check a server with accounts, and the database that it uses.
@@ -99,17 +84,10 @@ func onPostgreSQLAccountServer(
 	run func(context.Context, accountServer, *databases.Database) error,
 ) func(context.Context, Witness) error {
 	return onAccountWitness(
-		onDatabase(
-			databases.PostgreSQL(postgreSQL),
-			func(ctx context.Context, witness Witness, database *databases.Database) error {
-				return onProjectCopy(ctx, witness, func(ctx context.Context, own project) error {
-					own.settings["DATABASE_URL"] = database.Address()
-
-					return withAccountServer(nil, func(ctx context.Context, server accountServer) error {
-						return run(ctx, server, database)
-					})(ctx, own)
-				})
-			},
-		),
+		onPostgreSQLProject(func(ctx context.Context, own project, database *databases.Database) error {
+			return withAccountServer(nil, func(ctx context.Context, server accountServer) error {
+				return run(ctx, server, database)
+			})(ctx, own)
+		}),
 	)
 }

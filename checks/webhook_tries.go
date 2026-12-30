@@ -10,11 +10,8 @@ import (
 )
 
 func triesAgainWithTheSameNumber(ctx context.Context, publisher webhookPublisher, receiver *webhookReceiver) error {
-	err := errors.Join(
-		publisher.subscribeAll(ctx, receiver, "/busy"),
-		publisher.announce(ctx, "Hello").Is(http.StatusNoContent),
-	)
-	if err != nil {
+	_, secret, err := publisher.subscribeAndReadSecret(ctx, receiver.server.URL+"/busy")
+	if err = errors.Join(err, publisher.announce(ctx, "Hello").Is(http.StatusNoContent)); err != nil {
 		return err
 	}
 
@@ -26,6 +23,7 @@ func triesAgainWithTheSameNumber(ctx context.Context, publisher webhookPublisher
 
 		return errors.Join(
 			received[0].isTriedAgainBy(received[1]), received[0].hasTheRightTime(), received[1].hasTheRightTime(),
+			received[0].isSignedWithEach(secret), received[1].isSignedWithEach(secret),
 		)
 	})
 }

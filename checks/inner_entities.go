@@ -10,7 +10,7 @@ import (
 	"github.com/orbelhq/conformance/api"
 )
 
-// innerEntities come from the part `Une entité dans une autre` of the page 03-ecrire.md.
+// innerEntities come from the part `Une entité dans une autre` of the page 03-ecrire.md, and their addresses from E2.
 func innerEntities() []Check {
 	payment := Check{
 		Says:  "changes one entity of a list, and leaves the others, their identifiers and their order",
@@ -29,7 +29,13 @@ func innerEntities() []Check {
 		Rules: []string{"D6"}, Step: 4,
 	}
 
+	twoIdentifiers := Check{
+		Says:  "takes the second identifier of an address from the address, and refuses it in the body",
+		Rules: []string{"E2", "E3"}, Step: 4, Run: onSQLiteProject(onProjectServer(takesTheInstallmentFromTheAddress)),
+	}
+
 	return slices.Concat(
+		[]Check{twoIdentifiers},
 		onEachDatabase(payment, onProjectServer(paysOneInstallment)),
 		onEachDatabase(reschedule, onProjectServer(reschedulesAnInvoice)),
 		onEachDatabase(paymentsAtOnce, onProjectServer(paysSeveralAtOnce)),
@@ -61,6 +67,26 @@ func paysOneInstallment(ctx context.Context, client api.Client) error {
 		second.isUnchanged(ctx, client),
 		other.isUnchanged(ctx, client),
 	)
+}
+
+func takesTheInstallmentFromTheAddress(ctx context.Context, client api.Client) error {
+	issued, err := issueInvoice(ctx, client)
+	if err != nil {
+		return err
+	}
+
+	address := installmentAddress(issued, issued.Installments[0].ID) + "/pay"
+	refused := checkEach(map[string]string{
+		"the same installment": issued.Installments[0].ID,
+		"another installment":  issued.Installments[1].ID,
+	}, func(installment string) error {
+		return client.Post(ctx, address, "{"+field("installmentId", installment)+"}").
+			Blames("installmentId: unknown_field")
+	})
+	unchanged := issued.isUnchanged(ctx, client)
+	_, paid := issued.payAndLeaveTheOthers(ctx, client, 0)
+
+	return errors.Join(refused, unchanged, paid)
 }
 
 // payAndLeaveTheOthers pays one installment while another one stays to pay, and gives the invoice that the core stored.

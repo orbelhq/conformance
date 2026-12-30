@@ -22,7 +22,7 @@ func sentWebhooks() []Check {
 			Rules: []string{"B17"}, Step: 10, Run: onPublisherWitness(map[string]http.HandlerFunc{
 				"/down": answersAlways(http.StatusServiceUnavailable),
 			}, sendsWhileOneFails)},
-		{Says: "tries again a webhook that failed, with the same number and the time of the new try",
+		{Says: "tries again a webhook that failed, with the same number, and signs the time of the new try",
 			Rules: []string{"B18", "F9"}, Step: 10, Run: onPublisherWitness(map[string]http.HandlerFunc{
 				"/busy": failsOnce(http.StatusServiceUnavailable, 4),
 			}, triesAgainWithTheSameNumber)},

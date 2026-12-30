@@ -24,14 +24,14 @@ type selection struct {
 	step         int
 	rule         string
 	hasContainer bool
-	// isShort leaves out the checks that `isLong` names.
+	// isShort leaves out the checks whose limit is over `longestShortCheck`.
 	isShort bool
 }
 
-// shortLimit is how long a check of a short run may last.
-const shortLimit = 10 * time.Minute
+// longestShortCheck is how long one check of a short run may last.
+const longestShortCheck = 10 * time.Minute
 
-func isLong(check checks.Check) bool { return check.Limit > shortLimit }
+func isLong(check checks.Check) bool { return check.Limit > longestShortCheck }
 
 func main() {
 	step := flag.Int("step", lastStep, "do the checks up to this step of the construction")

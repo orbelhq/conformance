@@ -30,7 +30,7 @@ func scheduleLimits() []Check {
 			Rules: []string{"F11", "F33"}, Step: 8, Limit: scheduleCheckLimit,
 			Run: onScheduleWitness(doublesNoJobSetAside)},
 		{Says: "does the first 100,000 things that a query gives, and says in the logs that there are more",
-			Rules: []string{"F33"}, Step: 8, Limit: scheduleCheckLimit,
+			Rules: []string{"F33"}, Step: 9, Limit: scheduleCheckLimit,
 			Run: onWitnessInSchedules(onPostgreSQLProject(limitsTheThingsOfATask))},
 	}
 }
@@ -59,7 +59,7 @@ func doublesNoJobSetAside(ctx context.Context, server scheduleServer) error {
 		time.Sleep(timeToAct)
 
 		return errors.Join(
-			err, checkLines(worker, oneSetAside), waitUntilJobsAre(ctx, server.process.Metrics, 0, 1),
+			err, checkLines(worker, oneSetAside), waitUntilJobsAre(ctx, worker.Metrics, 0, 1),
 		)
 	})
 }

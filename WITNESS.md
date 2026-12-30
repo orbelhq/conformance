@@ -981,9 +981,16 @@ The folder `auth/passkeys-with-mfa` is the project `auth/passkeys` with a third 
 `migrations` holds the files of `auth/passkeys`, with the same names, and others after them: one check starts the first
 project, then this one on the same database.
 
+The folder `auth/passkeys-as-only-line` holds an eighth project, which works when it is copied alone too. It is the project
+`auth/passkeys` with `SignInMethod::passkey()` as its only line, and with three routes: `POST /v1/sessions` to `SignIn`,
+`POST /v1/users` to `CreateUser`, and `POST /v1/users/{userId}/suspend` to `SuspendUser`. This last action, for a signed in
+user, ends every session of the user with the class `Sessions`, and answers 204. It never opens one: it is not a way to
+sign in. The project must start, because the password opens the first session.
+
 The folder `auth/faults` holds other projects, each with its own `program` and its own `migrations`. Each one is the
-project `auth`, or `auth/sms` for the last three, with one difference, and must refuse to start. When the compiler of
-the language refuses one of them, `program` ends with this refusal.
+project `auth` with one difference, and must refuse to start. Those named `sms-…` are the project `auth/sms`, and those
+named `passkey-…` are `auth/passkeys-as-only-line`. When the compiler of the language refuses one of them, `program` ends
+with this refusal.
 
 | Folder | Difference |
 | --- | --- |
@@ -995,3 +1002,5 @@ the language refuses one of them, `program` ends with this refusal.
 | `sms-to-nowhere` | The second line is `SignInMethod::smsOtp()`. The refusal speaks of the countries |
 | `sms-to-unknown-country` | The second line is `SignInMethod::smsOtp('CI', 'XX')` |
 | `sms-without-company` | There is no file `Channels`: nothing says who carries the SMS |
+| `passkey-alone` | The action `SignIn` and its route are absent: nobody can sign in a first time |
+| `passkey-and-pin` | As `passkey-alone`, with a second line, `SignInMethod::pin()`, and its table in `migrations` |

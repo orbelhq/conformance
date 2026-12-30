@@ -29,6 +29,8 @@ func passkeyOwners() []Check {
 		[]Check{
 			{Says: "shows the passkeys of a user, and removes one for its owner, and for nobody else",
 				Rules: []string{"J48"}, Step: 11, Run: onPasskeyServer(removesAPasskey)},
+			{Says: "shows a passkey with its name, the moment of its addition, and the last time it signed in",
+				Rules: []string{"J48"}, Step: 11, Run: onPasskeyServer(showsTheUseOfAPasskey)},
 			{Says: "opens no session of another user when a passkey names this user",
 				Rules: []string{"J46", "J48"}, Step: 11, Run: onPasskeyServer(opensNoSessionOfAnotherUser)},
 			{Says: "shows, adds and removes a passkey for nobody who is not signed in",
@@ -104,25 +106,6 @@ func (u user) addsNoOtherPasskey(ctx context.Context) error {
 	}
 
 	return answer.RefusesWith(http.StatusConflict, "too_many_passkeys")
-}
-
-// passkeyView is one passkey, as its user sees it.
-type passkeyView struct {
-	ID   string `json:"id"`
-	Name string `json:"name"`
-}
-
-func (u user) onlyPasskey(ctx context.Context) (passkeyView, error) {
-	listed, err := listOf[passkeyView](ctx, u, passkeys)
-	if err != nil {
-		return passkeyView{}, err
-	}
-
-	if len(listed) != 1 || listed[0].ID == "" || listed[0].Name != nameOfPasskey {
-		return passkeyView{}, fmt.Errorf("the passkeys of a user who has one are %+v", listed)
-	}
-
-	return listed[0], nil
 }
 
 func (u user) removePasskey(ctx context.Context, id string) api.Answer {

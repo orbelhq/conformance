@@ -830,6 +830,7 @@ where the worker shows the text of the e-mail in its terminal.
 A project whose users sign in with a password, or with a code that arrives by e-mail. It is the domain `Users` that
 `orbel add auth` writes, without the roles, and with the package `auth`. Its file `SignInMethods` holds one line,
 `SignInMethod::emailOtp()`. Its folder `migrations` also holds the files that `orbel add auth` and `orbel add jobs` write.
+They also hold the file that `orbel add idempotency` writes.
 
 - A user has an `email`, with the format and the refusals of the witness `accounts`, and a password that can be absent.
   Without one, the user is invited.
@@ -842,12 +843,13 @@ A project whose users sign in with a password, or with a code that arrives by e-
   `ChangeEmail` and `POST /v1/email/confirm` to `ConfirmEmail`. They answer 202, 204, 204, 202 and 204. The first two are
   public.
 - The class `AuthUserProvider` follows `UserProvider`, and no class follows `UserCreator`.
-- `ages/codes.sql` is a file of SQL for PostgreSQL, written for the table of the package. A check runs it while the server
-  runs. It makes every code one minute older.
+- `ages` holds files of SQL for PostgreSQL: `session-store.sql` and `session-starts.sql`, which do and are used as in the
+  witness `api-keys`, and `codes.sql`, which makes every code one minute older while the server runs.
 
 The checks give the settings of the witness `emails`, with the same mail server. They also give `AUTH_KEY` and
-`SERVICE_NAME`, and for some of them `OTPS_PER_IP`. The e-mail of a code holds
-the value of `SERVICE_NAME`, the number `10` in digits, and only one group of 8 digits: the code.
+`SERVICE_NAME`, and for some of them `OTPS_PER_IP` or `IDEMPOTENCY_STORE`. The e-mail of a code holds
+the value of `SERVICE_NAME`, the number `10` in digits, and only one group of 8 digits: the code. The e-mail that tells the
+old email about a change holds no group of 8 digits.
 
 The folder `auth/faults` holds other projects, each with its own `program` and its own `migrations`. Each one is the project
 `auth` with one difference, and must refuse to start. When the compiler of the language refuses one of them, `program` ends

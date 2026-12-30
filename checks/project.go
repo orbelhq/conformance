@@ -18,6 +18,9 @@ import (
 // databaseFile is where a project keeps its SQLite database.
 const databaseFile = "app.db"
 
+// sessionStarts is the file of a witness that makes the start of every session one minute older.
+const sessionStarts = "ages/session-starts.sql"
+
 // project is a copy of the witness that a check can change, with an empty database for it alone.
 type project struct {
 	program  program.Program
@@ -150,6 +153,22 @@ func (p project) runSQLFile(ctx context.Context, database *databases.Database, n
 	_, err = database.Run(ctx, string(sql))
 
 	return err
+}
+
+// age runs a file of SQL that makes some rows one minute older, as many times as there are minutes.
+func (p project) age(ctx context.Context, database *databases.Database, file string, minutes int) error {
+	for range minutes {
+		if err := p.runSQLFile(ctx, database, file); err != nil {
+			return err
+		}
+	}
+
+	return nil
+}
+
+// ageSessionStore creates the tables, then moves the place of the sessions to the day before: no session can be older.
+func (p project) ageSessionStore(ctx context.Context, database *databases.Database) error {
+	return errors.Join(p.succeeds(ctx, program.Migrate), p.runSQLFile(ctx, database, "ages/session-store.sql"))
 }
 
 // databaseContent gives all that the SQLite database holds. Its last changes are in a file next to it.

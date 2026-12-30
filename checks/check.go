@@ -61,6 +61,7 @@ func All() []Check {
 		signedRequests(), refusedSignatures(), signatureReplays(), signingKeys(),
 		uploads(), refusedUploads(), simultaneousUploads(), downloads(), erasedFiles(), lostFiles(),
 		filesOnS3(), fileStoreSettings(), backupsOnS3(), backupAges(), dailyBackups(),
+		listeners(), failedJobs(), interruptedJobs(),
 	)
 }
 

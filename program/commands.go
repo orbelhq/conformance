@@ -24,6 +24,16 @@ func Work(ctx context.Context) *exec.Cmd {
 	return exec.CommandContext(ctx, "./program", "worker")
 }
 
+// ShowJobs lists what waits, what is planned and what is set aside.
+func ShowJobs(ctx context.Context) *exec.Cmd {
+	return exec.CommandContext(ctx, "./program", "jobs")
+}
+
+// RetryJobs tries again everything that is set aside.
+func RetryJobs(ctx context.Context) *exec.Cmd {
+	return exec.CommandContext(ctx, "./program", "jobs", "retry", "--all")
+}
+
 // Migrate brings the database up to date.
 func Migrate(ctx context.Context) *exec.Cmd {
 	return exec.CommandContext(ctx, "./program", "migrate")

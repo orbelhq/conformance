@@ -35,8 +35,10 @@ func limitsTheSMSOfADay(ctx context.Context, server smsServer) error {
 		server.givePhone(ctx, server.member(), ivorianPhone), server.givePhone(ctx, server.member(), canadianPhone),
 	)
 	member, code, codeErr := server.receiveNewPhoneCode(ctx, server.member(), newCanadianPhone(0))
+	// The member alone would ask for too many new phones.
+	teammate, teammateErr := server.addTeammate(ctx)
 
-	if err = errors.Join(err, codeErr); err != nil {
+	if err = errors.Join(err, codeErr, teammateErr); err != nil {
 		return err
 	}
 
@@ -47,8 +49,8 @@ func limitsTheSMSOfADay(ctx context.Context, server smsServer) error {
 
 	return errors.Join(
 		err,
-		member.asksForMoreThanTheDayAllows(ctx),
-		server.sendsNoMoreCode(ctx, member),
+		teammate.changesPhoneOnly(ctx, smsLeft, newCanadianPhones(smsPerDay, 2*smsLeft)),
+		server.sendsNoMoreCode(ctx, teammate),
 		// The SMS to the old phone does not count in the day.
 		server.sentInAll(ctx, smsPerDay+1),
 		member.confirmPhone(ctx, code).Is(http.StatusNoContent),
@@ -57,6 +59,15 @@ func limitsTheSMSOfADay(ctx context.Context, server smsServer) error {
 }
 
 func newCanadianPhone(number int) string { return fmt.Sprintf("+141655501%02d", number) }
+
+func newCanadianPhones(first, count int) []string {
+	phones := make([]string, count)
+	for number := range phones {
+		phones[number] = newCanadianPhone(first + number)
+	}
+
+	return phones
+}
 
 // askForStrangers asks for codes that never leave: nobody has these phones.
 func (s smsServer) askForStrangers(ctx context.Context) error {
@@ -70,18 +81,18 @@ func (s smsServer) askForStrangers(ctx context.Context) error {
 	return errors.Join(failures...)
 }
 
-// asksForMoreThanTheDayAllows asks at the same time for twice as many codes as the day still allows.
-func (u user) asksForMoreThanTheDayAllows(ctx context.Context) error {
-	phones := make(chan string, 2*smsLeft)
-	for number := range cap(phones) {
-		phones <- newCanadianPhone(smsPerDay + number)
+// changesPhoneOnly asks for all these phones at the same time. The limit has room for `room` of them.
+func (u user) changesPhoneOnly(ctx context.Context, room int, phones []string) error {
+	waiting := make(chan string, len(phones))
+	for _, phone := range phones {
+		waiting <- phone
 	}
 
-	answers := atOnce(cap(phones), func() api.Answer { return u.askForNewPhone(ctx, <-phones) })
+	answers := atOnce(len(phones), func() api.Answer { return u.askForNewPhone(ctx, <-waiting) })
 
 	accepted, err := countOf(answers, http.StatusAccepted, http.StatusTooManyRequests)
-	if accepted != smsLeft {
-		err = errors.Join(err, fmt.Errorf("%d codes were accepted together, expected %d", accepted, smsLeft))
+	if accepted != room {
+		err = errors.Join(err, fmt.Errorf("%d new phones were accepted together, expected %d", accepted, room))
 	}
 
 	return err

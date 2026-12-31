@@ -40,6 +40,8 @@ type Ceremony struct {
 	IsInFrame bool
 	TopOrigin string
 	Flags     byte
+	// Counter says how many times the passkey signed. It stays at 0 for most of them.
+	Counter uint32
 
 	userHandle string
 }
@@ -56,6 +58,7 @@ type Options struct {
 	} `json:"rp"`
 	User struct {
 		Handle string `json:"id"`
+		Name   string `json:"name"`
 	} `json:"user"`
 	Algorithms []struct {
 		Number int `json:"alg"`

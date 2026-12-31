@@ -1100,7 +1100,8 @@ The folder `auth/google-for-known-users` holds a tenth project, which works when
 `AuthUserCreator`. Its routes are `POST /v1/sessions` to `SignIn`, `POST /v1/users` to `CreateUser`, and
 `POST /v1/users/{userId}/suspend` to `SuspendUser`.
 
-`auth/google-and-apple`, `auth/google-with-mfa` and `auth/google-and-devices` have three routes more, for a signed in user:
+`auth/google-and-apple`, `auth/google-with-mfa`, `auth/google-and-devices` and `auth/without-google-and-apple` have three
+routes more, for a signed in user:
 
 | Route | Answers |
 | --- | --- |
@@ -1120,6 +1121,11 @@ The folder `auth/google-for-known-users` holds a tenth project, which works when
 
 The folder `auth/google-with-mfa` holds an eleventh project, which works when it is copied alone too. It is the project
 `auth/google-and-apple` with a fourth line, `SignInMethod::mfa()`, and with what `orbel add auth --with mfa` writes.
+
+The folder `auth/without-google-and-apple` holds another project, which works when it is copied alone too. It is the project
+`auth/google-and-apple` with `SignInMethod::emailOtp()` as its only line. Its folder `migrations` holds the same files, with
+the same names: one check starts the first project, then this one on the same database. It then has `APPLE_TEAM_ID`,
+`APPLE_KEY_ID` and `APPLE_PRIVATE_KEY`, but neither `GOOGLE_CLIENT_IDS` nor `APPLE_CLIENT_IDS`.
 
 The folder `auth/google-and-devices` holds a twelfth project, which works when it is copied alone too. It is the project
 `auth/google-and-apple`, but the four lines of its `SignInMethods` are `smsOtp('CI', 'CA', 'FR')->perDay(12)`,

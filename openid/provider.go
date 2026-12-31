@@ -18,9 +18,10 @@ type Provider struct {
 	issuer      string
 	keysAddress string
 
-	mutex sync.Mutex
-	keys  []Key
-	reads int
+	mutex    sync.Mutex
+	keys     []Key
+	reads    int
+	isBroken bool
 }
 
 // Key signs ID tokens.
@@ -61,6 +62,19 @@ func (p *Provider) KeyReads() int {
 	return p.reads
 }
 
+// HideKeys answers 503 to those who read the keys, until ShowKeysAgain.
+func (p *Provider) HideKeys() { p.setBroken(true) }
+
+// ShowKeysAgain ends HideKeys.
+func (p *Provider) ShowKeysAgain() { p.setBroken(false) }
+
+func (p *Provider) setBroken(isBroken bool) {
+	p.mutex.Lock()
+	defer p.mutex.Unlock()
+
+	p.isBroken = isBroken
+}
+
 func (p *Provider) firstKey() Key {
 	p.mutex.Lock()
 	defer p.mutex.Unlock()
@@ -74,6 +88,13 @@ func (p *Provider) showKeys(answer http.ResponseWriter, _ *http.Request) {
 	defer p.mutex.Unlock()
 
 	p.reads++
+
+	if p.isBroken {
+		answer.WriteHeader(http.StatusServiceUnavailable)
+
+		return
+	}
+
 	shown := []map[string]string{}
 
 	for _, key := range p.keys {

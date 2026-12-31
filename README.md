@@ -8,7 +8,8 @@ reads the code of a core.
 
 ## Run it
 
-With Go, Docker from the step 4, and the witness of a core on your machine:
+With Go, Docker from the step 4, and the witness of a core on your machine. From the step 9, two checks of `M10` read the
+memory of the server in `/proc`, which only Linux has:
 
 ```bash
 go run . -step 3 ../php-framework/tests/Witness

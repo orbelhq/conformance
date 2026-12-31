@@ -24,7 +24,7 @@ func (s *sharedProviders) publishedKeys() []Check {
 			Rules: []string{"J49"}, Step: 11, Run: s.onServer(followsNewKeys)},
 		{Says: "reads the keys once per minute at most, however many tokens name an unknown key",
 			Rules: []string{"J49"}, Step: 11, Run: onProviderWitness(onSQLiteProject(s.readsKeysRarely))},
-		{Says: "answers 503 while Google or Apple does not give its keys, then takes their tokens again",
+		{Says: "answers 503 without the keys of Google or Apple, reads them once they are there, then keeps them",
 			Rules: []string{"J49"}, Step: 11, Run: onProviderWitness(onSQLiteProject(s.waitsForHiddenKeys))},
 	}
 }
@@ -100,7 +100,7 @@ func (s *sharedProviders) readsKeysRarely(ctx context.Context, own project) erro
 }
 
 // waitsForHiddenKeys is alone with the providers: nobody can read their keys meanwhile. They hide them before the
-// start, when a core can read them already.
+// start, when a core can read them already, and once more at the end, when the core knows them.
 func (s *sharedProviders) waitsForHiddenKeys(ctx context.Context, own project) error {
 	return s.alone(ctx, func(providers trustedProviders) error {
 		providers.hideKeys()

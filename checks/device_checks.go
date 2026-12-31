@@ -9,7 +9,7 @@ import (
 	"github.com/orbelhq/conformance/api"
 )
 
-// deviceChecks has users without an email: Google creates them.
+// deviceChecks uses the project whose users have a phone, passkeys, PINs and accounts of Google.
 func (s *sharedProviders) deviceChecks() []Check {
 	return []Check{
 		{Says: "names a passkey on its device after the email of the user, else the phone, else the ID",
@@ -75,21 +75,27 @@ func (u user) hasPasskeysNamedByID(ctx context.Context, member user) error {
 	return u.isSignedOut(ctx)
 }
 
-// asksForMoreThanAPIN signs in with the PIN just before.
+// asksForMoreThanAPIN also ends, in a session opened by PIN, what the session of the password began.
 func asksForMoreThanAPIN(ctx context.Context, server deviceServer) error {
 	member, device, err := server.addPIN(ctx)
 	_, passkeyErr := member.addPasskey(ctx)
 	linkErr := server.link(ctx, member, server.onGoogle("ada")).Is(http.StatusCreated)
 	passkey, listErr := member.onlyPasskey(ctx)
+	request, ceremony, requestErr := member.prepareNewPasskey(ctx)
+	code, codeErr := smsServer{server.authServer, server.company}.receiveSMS(ctx, ivorianPhone, func() api.Answer {
+		return member.askForNewPhone(ctx, ivorianPhone)
+	})
 	openedByPIN, signInErr := member.withTokenOf(server.signInWithPIN(ctx, device))
 
-	if err = errors.Join(err, passkeyErr, linkErr, listErr, signInErr); err != nil {
+	if err = errors.Join(err, passkeyErr, linkErr, listErr, requestErr, codeErr, signInErr); err != nil {
 		return err
 	}
 
 	return checkEach(map[string]api.Answer{
-		"a new phone":       openedByPIN.askForNewPhone(ctx, ivorianPhone),
+		"a new phone":       openedByPIN.askForNewPhone(ctx, canadianPhone),
+		"a confirmed phone": openedByPIN.confirmPhone(ctx, code),
 		"a new passkey":     openedByPIN.askForNewPasskey(ctx),
+		"an added passkey":  openedByPIN.createPasskey(ctx, request, ceremony),
 		"a removed passkey": openedByPIN.removePasskey(ctx, passkey.ID),
 		"a new link":        server.link(ctx, openedByPIN, server.onGoogle("grace")),
 		"a removed link":    openedByPIN.removeLinkTo(ctx, "google"),

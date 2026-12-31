@@ -10,7 +10,7 @@ import (
 func phoneChangeLimits() []Check {
 	return onEachDatabaseWithSMS(
 		Check{
-			Says:  "refuses the 11th request of a user for a new phone in a day, SMS sent or not, and still serves the others",
+			Says:  "refuses the 11th request of a user for a new phone in a day, SMS sent or not, and serves the other users",
 			Rules: []string{"J28"}, Step: 11,
 		},
 		limitsThePhoneChangesOfAUser,

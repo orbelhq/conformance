@@ -1087,8 +1087,8 @@ class `AuthUserCreator` is the one of `auth/new-accounts`: a user can have no em
 PostgreSQL, `id-token-nonces.sql`, which makes every nonce one minute older.
 
 - The checks give `GOOGLE_CLIENT_IDS`, `APPLE_CLIENT_IDS`, `APPLE_TEAM_ID`, `APPLE_KEY_ID` and `APPLE_PRIVATE_KEY`, which
-  holds the whole file `.p8`, with its lines, or with `\n` in their place for one check. The start must refuse the absence of each one, except the three last ones
-  with `ENVIRONMENT=local`.
+  holds the whole file `.p8`, with its lines, or with `\n` in their place for one check. The start must refuse the
+  absence of each one, except the three last ones with `ENVIRONMENT=local`.
 - No setting changes the address of Google or of Apple. The names `accounts.google.com`, `www.googleapis.com` and
   `appleid.apple.com` lead to the machine of the checks, as the [README](README.md#play-google-and-apple) says, and
   `ALLOWED_PRIVATE_HOSTS` names them with the port 443. The checks answer there at the real addresses:

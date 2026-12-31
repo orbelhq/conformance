@@ -64,7 +64,7 @@ and those named below.
 - Some checks give more settings: `DATABASE_REPLICA_URL`, `DATABASE_CONNECTIONS`, `CACHE_STORE`, `RATE_LIMIT_STORE`,
   `LOCK_STORE`, `IDEMPOTENCY_STORE`, `REDIS_URL`, `MEMCACHED_URL`, `ALLOWED_PRIVATE_HOSTS`, `LOG_HIDDEN_FIELDS`,
   `ALLOWED_ORIGINS` and `MEMORY_LIMIT`, right or wrong. `program` gives them to the core as they are, and adds none.
-- One check gives `OPENAPI=public`, and reads the documentation at `/openapi.json`.
+- Two checks give `OPENAPI=public`, and read the documentation at `/openapi.json`.
 - The folder `later` holds the migration `20990101_000000_limit_open_parcels.sql`, which `program` does not read. A check
   copies it to `migrations`. It creates the unique key `sender_already_waits`, computed with `CASE`: a sender has one open
   parcel. The witness has the conflict of this name.

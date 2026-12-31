@@ -8,6 +8,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"strings"
 )
 
 // approvalFile is what `orbel approve` writes, and what `migrate` reads in production.
@@ -54,4 +55,15 @@ func (p project) approve(name, sql string) error {
 	}
 
 	return os.WriteFile(filepath.Join(p.program.Directory, approvalFile), written, 0o600)
+}
+
+// databaseFolder is the name that a project gives to the folder of its database, as in `migrations/postgresql/`. A
+// project without an address uses SQLite.
+func (p project) databaseFolder() string {
+	scheme, _, hasAddress := strings.Cut(p.program.Database, "://")
+	if !hasAddress {
+		return "sqlite"
+	}
+
+	return scheme
 }

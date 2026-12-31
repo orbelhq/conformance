@@ -6,6 +6,7 @@ import (
 	"io/fs"
 	"net/http"
 	"os"
+	"path"
 	"slices"
 	"time"
 
@@ -95,9 +96,9 @@ func (s documentServer) killDuring(ctx context.Context, send func() api.Answer, 
 	return err
 }
 
-// ageFiles runs a file of SQL of the witness as a migration: the program knows how to run it on each database.
+// ageFiles runs a file of SQL of the witness as a migration: the program knows how to reach its database.
 func (p project) ageFiles(ctx context.Context, migration string) error {
-	sql, err := fs.ReadFile(os.DirFS(p.program.Directory), "ages/files.sql")
+	sql, err := fs.ReadFile(os.DirFS(p.program.Directory), path.Join("ages", p.databaseFolder(), "files.sql"))
 	if err != nil {
 		return err
 	}

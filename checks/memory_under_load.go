@@ -50,6 +50,8 @@ func survivesLargeBodies(ctx context.Context, server *program.Server) error {
 		err,
 		haveStatusOrAreBusy(answers, http.StatusNoContent, largeBodiesAtOnce),
 		sendLargeBody(ctx, client, 0).Is(http.StatusNoContent),
+		// A server that reads no body takes no memory either.
+		client.Post(ctx, sentPauses, padded("{}", largestUsualBody+1)).Blames("seconds: required"),
 	)
 }
 

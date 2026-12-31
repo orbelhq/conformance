@@ -131,6 +131,9 @@ func TestChoosesByStepRuleAndContainer(t *testing.T) {
 		{selection{step: 3, rule: "H6", hasContainer: true}, 1},
 		{selection{step: 5, hasContainer: true}, 4},
 		{selection{step: 5}, 3},
+		{selection{fromStep: 4, step: 5, hasContainer: true}, 2},
+		{selection{fromStep: 4, step: 4, hasContainer: true}, 1},
+		{selection{fromStep: 4, step: 3, hasContainer: true}, 0},
 	} {
 		if found := len(asked.choice.apply(all())); found != asked.expected {
 			t.Errorf("%+v gives %d checks, expected %d", asked.choice, found, asked.expected)

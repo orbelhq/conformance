@@ -18,6 +18,8 @@ go run . -step 3 ../php-framework/tests/Witness
 | Option | What it does |
 | --- | --- |
 | `-step 3` | Only the checks up to this step of the construction |
+| `-from-step 11` | Only the checks from this step on. `-from-step 11 -step 11` does the step 11 alone |
+| `-shard 1/2` | Only the first of two parts of the checks, to share them between two machines: the other one does `-shard 2/2`. Each check is in exactly one part, and the checks with a long limit are spread. Give every machine the same commit and the same other options |
 | `-rule H6` | Only the checks of this rule |
 | `-short` | Leaves out each check that takes more than 10 minutes, and names it: today, the 25 minutes of `M10`. Do that check in a second command, with `-rule M10` and without `-short` |
 | `-database postgresql://…` | One MySQL or PostgreSQL database for every server, instead of SQLite, for the first witness. It must be empty |

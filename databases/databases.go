@@ -189,7 +189,7 @@ func (d *Database) output(command *exec.Cmd) (string, error) {
 
 	output, err := command.Output()
 	if failure, isExit := errors.AsType[*exec.ExitError](err); isExit {
-		return "", fmt.Errorf("docker: %s", strings.TrimSpace(string(failure.Stderr)))
+		return "", fmt.Errorf("docker: %w: %s", failure, strings.TrimSpace(string(failure.Stderr)))
 	}
 
 	return strings.TrimSpace(string(output)), err

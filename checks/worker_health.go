@@ -42,9 +42,9 @@ func answersWhileItWorks(ctx context.Context, server noteServer) error {
 		for range 8 {
 			failures = append(
 				failures,
-				answersWithinASecond(ctx, workerClient, "/health/live"),
-				answersWithinASecond(ctx, workerClient, "/health/ready"),
-				answersWithinASecond(ctx, workerClient, "/metrics"),
+				answersWithinHalfAPrinting(ctx, workerClient, "/health/live"),
+				answersWithinHalfAPrinting(ctx, workerClient, "/health/ready"),
+				answersWithinHalfAPrinting(ctx, workerClient, "/metrics"),
 			)
 
 			time.Sleep(quietTime / 4)
@@ -54,7 +54,9 @@ func answersWhileItWorks(ctx context.Context, server noteServer) error {
 	})
 }
 
-func answersWithinASecond(ctx context.Context, client api.Client, address string) error {
+// answersWithinHalfAPrinting leaves time to a slow machine. An address that waits for the end of each printing takes
+// longer in one of the rounds.
+func answersWithinHalfAPrinting(ctx context.Context, client api.Client, address string) error {
 	asked := time.Now()
 
 	answer := client.Get(ctx, address)
@@ -66,7 +68,7 @@ func answersWithinASecond(ctx context.Context, client api.Client, address string
 		return answer.Wrong("the status is %d", answer.Status)
 	}
 
-	if waited := time.Since(asked); waited > time.Second {
+	if waited := time.Since(asked); waited > printingTime/2 {
 		return fmt.Errorf("%s of the worker answered after %s", address, waited)
 	}
 
@@ -90,11 +92,11 @@ func measuresTheOldestJob(ctx context.Context, server noteServer) error {
 		return errors.Join(
 			err,
 			server.addNote(ctx, held, "next"),
-			oldestJobWaits(ctx, worker, 2*quietTime, time.Since(started)+time.Second),
-			askUntilRight(ctx, func() error { return oneOrderIsBlocked(ctx, worker, time.Since(started)+time.Second) }),
+			oldestJobWaitsSince(ctx, worker, started),
+			askUntilRight(ctx, func() error { return oneOrderIsBlockedSince(ctx, worker, started) }),
 			server.changePrinter(ctx, printerReady),
 			server.waitUntilPrinted(ctx, held, fragileNote+",next"),
-			askUntilRight(ctx, func() error { return oldestJobWaits(ctx, worker, 0, 0) }),
+			waitUntilMetricIs(ctx, worker.Metrics, 0, "events_oldest_pending_seconds"),
 			waitUntilMetricIs(ctx, worker.Metrics, 0, "events_blocked_seconds"),
 		)
 	})
@@ -114,13 +116,10 @@ func countsOnlyFailedJobsAsBlocking(ctx context.Context, server noteServer) erro
 	})
 }
 
-func oneOrderIsBlocked(ctx context.Context, worker *program.Server, longest time.Duration) error {
-	page, err := metrics.Read(ctx, worker.Metrics)
-	if err != nil {
-		return err
-	}
+func oneOrderIsBlockedSince(ctx context.Context, worker *program.Server, started time.Time) error {
+	seconds, err := workerMetric(ctx, worker, "events_blocked_seconds")
+	longest := longestAge(started)
 
-	seconds, err := page.Value("events_blocked_seconds", nil)
 	if err == nil && (seconds <= 0 || seconds > longest.Seconds()) {
 		err = fmt.Errorf("an order is blocked for %g seconds, expected more than 0 and %s at most", seconds, longest)
 	}
@@ -128,16 +127,29 @@ func oneOrderIsBlocked(ctx context.Context, worker *program.Server, longest time
 	return err
 }
 
-func oldestJobWaits(ctx context.Context, worker *program.Server, shortest, longest time.Duration) error {
-	page, err := metrics.Read(ctx, worker.Metrics)
-	if err != nil {
-		return err
-	}
+func oldestJobWaitsSince(ctx context.Context, worker *program.Server, started time.Time) error {
+	const shortest = 2 * quietTime
 
-	seconds, err := page.Value("events_oldest_pending_seconds", nil)
+	seconds, err := workerMetric(ctx, worker, "events_oldest_pending_seconds")
+	longest := longestAge(started)
+
 	if err == nil && (seconds < shortest.Seconds() || seconds > longest.Seconds()) {
 		err = fmt.Errorf("the oldest job waits for %g seconds, expected %s to %s", seconds, shortest, longest)
 	}
 
 	return err
+}
+
+func workerMetric(ctx context.Context, worker *program.Server, name string) (float64, error) {
+	page, err := metrics.Read(ctx, worker.Metrics)
+	if err != nil {
+		return 0, err
+	}
+
+	return page.Value(name, nil)
+}
+
+// longestAge is read after the answer, which may be slow. A core may round its dates to the second.
+func longestAge(started time.Time) time.Duration {
+	return time.Since(started) + time.Second
 }

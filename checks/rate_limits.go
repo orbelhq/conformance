@@ -67,6 +67,10 @@ func acceptsRequestsPerMinute(ctx context.Context, client api.Client) error {
 		return err
 	}
 
+	return acceptsRequestsOfThisMinute(ctx, client)
+}
+
+func acceptsRequestsOfThisMinute(ctx context.Context, client api.Client) error {
 	answers := atOnce(3*perMinute, func() api.Answer { return client.Get(ctx, countries+"FR") })
 
 	accepted, err := countOf(answers, http.StatusOK, http.StatusTooManyRequests)
@@ -84,8 +88,9 @@ func acceptsRequestsPerMinute(ctx context.Context, client api.Client) error {
 }
 
 // awaitLongEnoughMinute waits for the next minute when this one ends soon: each one gives the whole limit again.
+// The margin is for a server that reads the time with less precision: its minute changes a little later.
 func awaitLongEnoughMinute(ctx context.Context) error {
-	const enough = 10 * time.Second
+	const enough, margin = 10 * time.Second, time.Second
 
 	now := time.Now()
 
@@ -94,7 +99,7 @@ func awaitLongEnoughMinute(ctx context.Context) error {
 		return nil
 	}
 
-	return sleep(ctx, next.Sub(now))
+	return sleep(ctx, next.Sub(now)+margin)
 }
 
 func saysWhenToComeBack(refused api.Answer) error {
@@ -116,8 +121,11 @@ func saysWhatRemains(ctx context.Context, witness Witness) error {
 		func(ctx context.Context, server *program.Server) error {
 			client := api.Client{Address: server.Address}
 
+			waited := awaitLongEnoughMinute(ctx)
+
 			first := client.Post(ctx, exports, "")
 			err := errors.Join(
+				waited,
 				first.Is(http.StatusNoContent),
 				writesNumber(first, "RateLimit-Policy", perMinute),
 				writesNumber(first, "RateLimit-Policy", perHour),

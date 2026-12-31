@@ -77,8 +77,12 @@ func codesInText(text string) []string {
 	return regexp.MustCompile(`\b\d{8}\b`).FindAllString(text, -1)
 }
 
-// wrong gives another code of the same request.
+// wrong gives another code of the same request. A code that never came stays empty: its own error says why.
 func (c receivedCode) wrong() receivedCode {
+	if c.digits == "" {
+		return c
+	}
+
 	last := len(c.digits) - 1
 	c.digits = c.digits[:last] + string('0'+(c.digits[last]-'0'+1)%10)
 

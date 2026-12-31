@@ -20,6 +20,8 @@ func encryption() []Check {
 			Rules: []string{"J55"}, Step: 6, Run: onAccountServer(nil, refusesTamperedValues)},
 		{Says: "encrypts with the new key, and decrypts with both",
 			Rules: []string{"J56", "J55"}, Step: 6, Run: onAccountWitness(onSQLiteProject(decryptsAfterAKeyChange))},
+		{Says: "decrypts on each server the values of the other one, while two servers restart with a new ENCRYPTION_KEY",
+			Rules: []string{"J56"}, Step: 6, Run: onAccountWitness(onSQLiteProject(decryptsDuringRollingRestarts))},
 		{Says: "refuses to start with a wrong ENCRYPTION_KEY when the project encrypts",
 			Rules: []string{"J56", "P2"}, Step: 6, Run: onAccountWitness(refusesWrongKeys)},
 	}
@@ -153,6 +155,37 @@ func decryptsAfterAKeyChange(ctx context.Context, own project) error {
 			return errors.Join(server.cannotDecrypt(ctx, beforeChange), server.decryptsTo(ctx, afterChange, text))
 		}),
 	)
+}
+
+// decryptsDuringRollingRestarts first adds the new key after the old one, then writes it before.
+func decryptsDuringRollingRestarts(ctx context.Context, own project) error {
+	oldKey, newKey := encryptionKey("a"), encryptionKey("b")
+
+	readEachOther := func(keysBefore, keysAfter string) error {
+		return withAccountServer(program.Settings{"ENCRYPTION_KEY": keysBefore}, func(
+			ctx context.Context, before accountServer,
+		) error {
+			return withAccountServer(program.Settings{"ENCRYPTION_KEY": keysAfter}, func(
+				ctx context.Context, after accountServer,
+			) error {
+				return errors.Join(before.encryptsFor(ctx, after), after.encryptsFor(ctx, before))
+			})(ctx, own)
+		})(ctx, own)
+	}
+
+	return errors.Join(readEachOther(oldKey, oldKey+","+newKey), readEachOther(oldKey+","+newKey, newKey+","+oldKey))
+}
+
+// encryptsFor encrypts on this server, and decrypts on the other one.
+func (s accountServer) encryptsFor(ctx context.Context, other accountServer) error {
+	const text = "the key of another service"
+
+	encrypted, err := s.encrypt(ctx, text)
+	if err != nil {
+		return err
+	}
+
+	return other.decryptsTo(ctx, encrypted, text)
 }
 
 func refusesWrongKeys(ctx context.Context, witness Witness) error {

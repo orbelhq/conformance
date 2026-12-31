@@ -31,12 +31,15 @@ func listenerChanges() []Check {
 	)
 }
 
-// otherVersion gives another version of the witness, on the same database.
-func (s noteServer) otherVersion(folder string) project {
-	version := s.project
-	version.program.Directory = filepath.Join(version.program.Directory, folder)
+// otherVersion copies another version of the witness beside this one, for the same database.
+func (s noteServer) otherVersion(folder string) (project, error) {
+	version, other := s.project, s.original
+	other.Directory = filepath.Join(other.Directory, folder)
 
-	return version
+	copied, err := other.Copy(filepath.Join(filepath.Dir(s.program.Directory), folder))
+	version.program = copied
+
+	return version, err
 }
 
 // migratedNoteCount is the number of notes that every order has once the migration of the later version is applied.
@@ -46,13 +49,13 @@ const migratedNoteCount = 100
 // while it is set aside, and at last when it is done.
 func protectsUnfinishedJobs(folder string) func(context.Context, noteServer) error {
 	return func(ctx context.Context, server noteServer) error {
-		later := server.otherVersion(folder)
+		later, copyErr := server.otherVersion(folder)
 		migration := fmt.Sprintf("UPDATE orders SET note_count = %d;\n", migratedNoteCount)
 
 		order, err := server.placeOrder(ctx, fragileNote)
 
 		err = errors.Join(
-			err,
+			copyErr, err,
 			later.refuses(ctx, "PrintNote", program.Migrate),
 			later.writeApproved("20990101_000000_change_orders.sql", migration),
 			server.refusesToMigrate(ctx, later, order),
@@ -94,10 +97,10 @@ func (s noteServer) setsThePrintingAside(ctx context.Context, order string) erro
 }
 
 func leavesUnknownJobs(ctx context.Context, server noteServer) error {
-	without := server.otherVersion("without-statistics")
+	without, copyErr := server.otherVersion("without-statistics")
 
 	order, err := server.placeOrder(ctx, "first")
-	if err != nil {
+	if err = errors.Join(copyErr, err); err != nil {
 		return err
 	}
 
@@ -116,7 +119,10 @@ func leavesUnknownJobs(ctx context.Context, server noteServer) error {
 }
 
 func givesNoPastEvent(ctx context.Context, server noteServer) error {
-	without := server.otherVersion("without-statistics")
+	without, err := server.otherVersion("without-statistics")
+	if err != nil {
+		return err
+	}
 
 	return without.withServer(ctx, nil, func(ctx context.Context, before projectServer) error {
 		order, err := noteServer{without, api.Client{Address: before.process.Address}}.placeOrder(ctx, "past")

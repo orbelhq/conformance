@@ -85,3 +85,11 @@ func RunUnknownAction(ctx context.Context) *exec.Cmd {
 func PassCheckpoint(ctx context.Context) *exec.Cmd {
 	return exec.CommandContext(ctx, "./program", "run", "PassCheckpoint", "outcome=done")
 }
+
+// UnknownUser is an identifier that no user of a witness has.
+const UnknownUser = "01a2bebf-bad9-7eff-9eb7-f547342e8c61"
+
+// ResetMFAOfUnknownUser asks for the code of a user who does not exist.
+func ResetMFAOfUnknownUser(ctx context.Context) *exec.Cmd {
+	return exec.CommandContext(ctx, "./program", "run", "ResetMfa", "userId="+UnknownUser)
+}

@@ -88,16 +88,14 @@ func limitsAText(ctx context.Context, witness Witness) error {
 
 func limitsAList(ctx context.Context, witness Witness) error {
 	send := func(length int) api.Answer {
-		phones := strings.TrimSuffix(strings.Repeat(`"+33612345678",`, length), ",")
-
-		return witness.API().Post(ctx, visits, `{"startsAt":"2027-01-05T10:00:00Z","phones":[`+phones+`]}`)
+		return witness.API().Post(ctx, visits, objectOf(`"startsAt":"2027-01-05T10:00:00Z"`, manyPhones(length)))
 	}
 
-	if err := send(1_000).Is(http.StatusCreated); err != nil {
+	if err := send(longestList).Is(http.StatusCreated); err != nil {
 		return err
 	}
 
-	return send(1_001).Blames("phones: wrong_length")
+	return send(longestList + 1).Blames("phones: wrong_length")
 }
 
 func limitsTheFaults(ctx context.Context, witness Witness) error {

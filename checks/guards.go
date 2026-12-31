@@ -12,6 +12,8 @@ import (
 const (
 	notes = "/v1/notes"
 	users = "/v1/users"
+	// publicGreetings has no guard.
+	publicGreetings = "/v1/greetings"
 	// teamGreetings has the guard `TeamOnly`.
 	teamGreetings = "/v1/team-greetings"
 	// teamAdminGreetings has `TeamOnly`, then `AdminOnly`.
@@ -45,7 +47,7 @@ func checksEachCaller(ctx context.Context, server accountServer, member user) er
 	return errors.Join(
 		server.client.Get(ctx, note).RefusesWith(http.StatusUnauthorized, "unauthenticated"),
 		stranger.send(ctx, http.MethodGet, note, "").RefusesWith(http.StatusUnauthorized, "unauthenticated"),
-		server.client.Post(ctx, "/v1/greetings", "").Is(http.StatusNoContent),
+		server.client.Post(ctx, publicGreetings, "").Is(http.StatusNoContent),
 		member.send(ctx, http.MethodGet, note, "").Is(http.StatusOK),
 		admin.send(ctx, http.MethodGet, note, "").RefusesWith(http.StatusNotFound, "note_not_found"),
 	)

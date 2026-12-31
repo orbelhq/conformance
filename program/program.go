@@ -4,8 +4,6 @@ package program
 import (
 	"context"
 	"errors"
-	"os"
-	"path/filepath"
 	"time"
 )
 
@@ -103,12 +101,4 @@ func (p Program) Run(ctx context.Context, changes Settings, command Command) (Re
 	result, err := prepared.run(ctx, command)
 
 	return result, errors.Join(err, prepared.clean())
-}
-
-// Copy gives the same witness in a new folder, that a check can change.
-func (p Program) Copy(folder string) (Program, error) {
-	copied := p
-	copied.Directory = filepath.Join(folder, "witness")
-
-	return copied, os.CopyFS(copied.Directory, os.DirFS(p.Directory))
 }

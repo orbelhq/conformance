@@ -53,7 +53,8 @@ func migratesABusyTable(reader tableLock) func(context.Context, Witness, *databa
 }
 
 func (p project) migratesWhileOthersRead(ctx context.Context, client api.Client, address string) error {
-	if err := p.write("20990101_000000_add_note.sql", "ALTER TABLE parcels ADD COLUMN note VARCHAR(40);\n"); err != nil {
+	err := p.writeApproved("20990101_000000_add_note.sql", "ALTER TABLE parcels ADD COLUMN note VARCHAR(40);\n")
+	if err != nil {
 		return err
 	}
 

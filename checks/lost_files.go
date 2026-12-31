@@ -102,5 +102,5 @@ func (p project) ageFiles(ctx context.Context, migration string) error {
 		return err
 	}
 
-	return errors.Join(p.write(migration, string(sql)), p.succeeds(ctx, program.Migrate))
+	return errors.Join(p.writeApproved(migration, string(sql)), p.succeeds(ctx, program.Migrate))
 }

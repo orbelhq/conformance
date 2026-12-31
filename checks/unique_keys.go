@@ -3,9 +3,9 @@ package checks
 import (
 	"context"
 	"errors"
+	"io/fs"
 	"net/http"
 	"os"
-	"path/filepath"
 
 	"github.com/orbelhq/conformance/api"
 	"github.com/orbelhq/conformance/databases"
@@ -28,8 +28,8 @@ func uniqueKeys() []Check {
 }
 
 func namesAComputedKey(ctx context.Context, own project) error {
-	waiting := filepath.Join(own.program.Directory, "later", openParcelsMigration)
-	if err := os.Rename(waiting, filepath.Join(own.migrations(), openParcelsMigration)); err != nil {
+	sql, err := fs.ReadFile(os.DirFS(own.program.Directory), "later/"+openParcelsMigration)
+	if err = errors.Join(err, own.writeApproved(openParcelsMigration, string(sql))); err != nil {
 		return err
 	}
 

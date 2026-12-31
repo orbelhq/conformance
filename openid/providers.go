@@ -26,6 +26,8 @@ const (
 // Providers is one server that answers by the names of Google and of Apple.
 type Providers struct {
 	Google, Apple *Provider
+	// AppleGrants are the codes that Apple gives with its ID tokens.
+	AppleGrants *AppleGrants
 
 	server *http.Server
 	ended  chan error
@@ -45,9 +47,13 @@ func Listen(ctx context.Context, certificates ...tls.Certificate) (*Providers, e
 	google, googleErr := newProvider("https://"+googleHost, "https://"+googleKeysHost+"/oauth2/v3/certs")
 	apple, appleErr := newProvider("https://"+appleHost, "https://"+appleHost+"/auth/keys")
 
-	if err := errors.Join(googleErr, appleErr); err != nil {
+	team, teamErr := NewAppleTeam()
+
+	if err := errors.Join(googleErr, appleErr, teamErr); err != nil {
 		return nil, err
 	}
+
+	grants := &AppleGrants{Team: team, signer: apple}
 
 	listener, err := new(net.ListenConfig).Listen(ctx, "tcp", net.JoinHostPort(thisMachine, port))
 	if err != nil {
@@ -55,8 +61,8 @@ func Listen(ctx context.Context, certificates ...tls.Certificate) (*Providers, e
 	}
 
 	providers := &Providers{
-		Google: google, Apple: apple,
-		server: &http.Server{Handler: routes(google, apple), ReadHeaderTimeout: headerLimit},
+		Google: google, Apple: apple, AppleGrants: grants,
+		server: &http.Server{Handler: routes(google, apple, grants), ReadHeaderTimeout: headerLimit},
 		ended:  make(chan error, 1),
 	}
 
@@ -79,12 +85,14 @@ func (p *Providers) Close() error {
 	return err
 }
 
-func routes(google, apple *Provider) http.Handler {
+func routes(google, apple *Provider, grants *AppleGrants) http.Handler {
 	known := http.NewServeMux()
 	known.HandleFunc("GET "+googleHost+"/.well-known/openid-configuration", google.showDiscovery)
 	known.HandleFunc("GET "+googleKeysHost+"/oauth2/v3/certs", google.showKeys)
 	known.HandleFunc("GET "+appleHost+"/.well-known/openid-configuration", apple.showDiscovery)
 	known.HandleFunc("GET "+appleHost+"/auth/keys", apple.showKeys)
+	known.HandleFunc("POST "+appleHost+"/auth/token", grants.giveRefreshToken)
+	known.HandleFunc("POST "+appleHost+"/auth/revoke", grants.revoke)
 
 	return known
 }

@@ -10,6 +10,7 @@ import (
 
 	"github.com/orbelhq/conformance/api"
 	"github.com/orbelhq/conformance/databases"
+	"github.com/orbelhq/conformance/openid"
 	"github.com/orbelhq/conformance/program"
 )
 
@@ -24,7 +25,7 @@ func (s *sharedProviders) accountLinks() []Check {
 			{Says: "links and shows an account of Google or Apple for nobody who is not signed in",
 				Rules: []string{"J50"}, Step: 11, Run: s.onServer(linksNothingForAStranger)},
 			{Says: "links an account of Google or Apple less than 10 minutes after the sign in, and not later",
-				Rules: []string{"J30"}, Step: 11, Run: onProviderWitness(onPostgreSQLProject(s.asksForARecentSignInToLink))},
+				Rules: []string{"J30"}, Step: 11, Run: s.onServerWithOlderSessions(asksForARecentSignInToLink)},
 			{Says: "removes the linked accounts when the user changes or resets the password",
 				Rules: []string{"J32"}, Step: 11, Run: s.onServer(whileCodesLeave(removesLinksWithThePassword))},
 			{Says: "opens no account, and creates none, for an account of Google that nobody linked",
@@ -95,26 +96,36 @@ func linksNothingForAStranger(ctx context.Context, server serverWithProviders) e
 	})
 }
 
-func (s *sharedProviders) asksForARecentSignInToLink(
-	ctx context.Context, own project, database *databases.Database,
-) error {
-	settings, err := providerSettings()
-	maps.Copy(own.settings, settings)
+// onServerWithOlderSessions gives a check its own server, whose sessions can be made older.
+func (s *sharedProviders) onServerWithOlderSessions(
+	run func(context.Context, serverWithProviders, *databases.Database) error,
+) func(context.Context, Witness) error {
+	return onProviderWitness(onPostgreSQLProject(func(
+		ctx context.Context, own project, database *databases.Database,
+	) error {
+		team, teamErr := openid.NewAppleTeam()
+		settings, err := providerSettings(team)
+		maps.Copy(own.settings, settings)
 
-	if err = errors.Join(err, own.migrateWithOldSessionStore(ctx, database)); err != nil {
-		return err
-	}
+		if err = errors.Join(teamErr, err, own.migrateWithOldSessionStore(ctx, database)); err != nil {
+			return err
+		}
 
-	return s.withServer(func(ctx context.Context, server serverWithProviders) error {
-		member, signInErr := server.member().openSession(ctx)
+		return s.withServer(func(ctx context.Context, server serverWithProviders) error {
+			return run(ctx, server, database)
+		})(ctx, own)
+	}))
+}
 
-		return errors.Join(
-			signInErr, server.age(ctx, database, sessionStarts, 9),
-			server.link(ctx, member, server.onGoogle("ada")).Is(http.StatusCreated),
-			server.age(ctx, database, sessionStarts, 1),
-			needsARecentSignIn(server.link(ctx, member, server.onApple("ada"))), member.hasLinks(ctx, "google"),
-		)
-	})(ctx, own)
+func asksForARecentSignInToLink(ctx context.Context, server serverWithProviders, database *databases.Database) error {
+	member, err := server.member().openSession(ctx)
+
+	return errors.Join(
+		err, server.age(ctx, database, sessionStarts, 9),
+		server.link(ctx, member, server.onGoogle("ada")).Is(http.StatusCreated),
+		server.age(ctx, database, sessionStarts, 1),
+		needsARecentSignIn(server.link(ctx, member, server.onApple("ada"))), member.hasLinks(ctx, "google"),
+	)
 }
 
 // removesLinksWithThePassword signs in with the account that was linked: it is now the one of somebody else.

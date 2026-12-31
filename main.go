@@ -9,6 +9,7 @@ import (
 	"os"
 	"os/signal"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"syscall"
 	"time"
@@ -19,8 +20,11 @@ import (
 
 const (
 	lastStep = 15
-	// checksAtOnce is how many checks work with the core together.
-	checksAtOnce = 8
+	// mostChecksAtOnce is how many checks work with the core together, on a machine that has enough processors.
+	mostChecksAtOnce = 8
+	// checksPerProcessor is more than one, because a check often waits. With four for each of two processors, some
+	// checks reached their limit while a server started.
+	checksPerProcessor = 2
 )
 
 // selection says which checks to do.
@@ -103,7 +107,9 @@ func runChecks(ctx context.Context, witness program.Program, chosen selection) e
 
 	witness.Directory = path
 
-	results, err := run(ctx, witness, chosen.apply(checks.All()), checksAtOnce)
+	atOnce := min(mostChecksAtOnce, checksPerProcessor*runtime.GOMAXPROCS(0))
+
+	results, err := run(ctx, witness, chosen.apply(checks.All()), atOnce)
 	if err != nil {
 		return err
 	}

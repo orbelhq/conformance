@@ -109,14 +109,24 @@ func refusesInEachEnvironment(refuses func(program.Settings) error) error {
 }
 
 func refusesWrongLines(ctx context.Context, witness Witness) error {
-	var failures []error
-
-	for _, folder := range []string{
+	folders := []string{
 		"two-lines", "too-many-weights", "too-few-weights", "failover-and-weights", "failover-and-sticky",
 		"sticky-and-weights", "prefix-on-last-line", "wrong-company",
-	} {
+	}
+
+	return refusesEachFolder(ctx, witness, folders, startWithCompanies)
+}
+
+// refusesEachFolder starts each of these faulty projects with its tables and with right settings: only the lines of its
+// channels are wrong.
+func refusesEachFolder(
+	ctx context.Context, witness Witness, folders []string, settingsWith func(program.Settings) program.Settings,
+) error {
+	var failures []error
+
+	for _, folder := range folders {
 		err := refusesInEachEnvironment(func(more program.Settings) error {
-			return refusesFaultyWitness(folder, startRefusal{settings: startWithCompanies(more)})(ctx, witness)
+			return onSQLiteProject(refusesWithItsTables(settingsWith(more)))(ctx, faultyWitness(witness, folder))
 		})
 		if err != nil {
 			failures = append(failures, fmt.Errorf("%s: %w", folder, err))
@@ -124,4 +134,17 @@ func refusesWrongLines(ctx context.Context, witness Witness) error {
 	}
 
 	return errors.Join(failures...)
+}
+
+// refusesWithItsTables lets `migrate` refuse the project too: the start must refuse it in any case.
+func refusesWithItsTables(settings program.Settings) func(context.Context, project) error {
+	return func(ctx context.Context, own project) error {
+		maps.Copy(own.settings, settings)
+
+		if _, err := own.program.Run(ctx, own.settings, program.Migrate); err != nil {
+			return err
+		}
+
+		return startRefusal{settings: own.settings}.check(ctx, Witness{Program: own.program})
+	}
 }

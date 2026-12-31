@@ -41,7 +41,7 @@ and those named below.
   `mysqldump` and `mysql`, are installed.
 - `./program worker` does the background work, until it is stopped. On the port `METRICS_WORKER_PORT`, the core
   answers at `/health/live`, `/health/ready` and `/metrics`. Only the witnesses `webhooks`, `files`,
-  `jobs`, `schedules`, `background-calls`, `notifications`, `emails`, `auth` and `project-settings` need it. Two of them may
+  `jobs`, `schedules`, `background-calls`, `notifications`, `push`, `emails`, `auth` and `project-settings` need it. Two of them may
   run at the same time.
 - `./program serve --with-worker` does what `serve` does, and the background work too.
 - `./program jobs` lists what waits and what is set aside, with the name of each action or notification.
@@ -111,7 +111,7 @@ and those named below.
   again. In `never-approved`, there is no `approved.json`. Each has its own `program` and its own `migrations`, and works when
   it is copied alone.
 - The folders `accounts`, `request-order`, `cache`, `webhooks`, `api-keys`, `files`, `jobs`, `schedules`, `services`,
-  `background-calls`, `notifications`, `emails`, `auth` and `project-settings` are other witnesses, with their own
+  `background-calls`, `notifications`, `push`, `emails`, `auth` and `project-settings` are other witnesses, with their own
   `program` and their own `migrations`. They are described at the end.
   The first witness has no users.
 - Several servers run at the same time from the same directory: `program` writes nothing in it. Only two
@@ -914,6 +914,34 @@ lines for the SMS:
 `no-company` must refuse to start in production. With `ENVIRONMENT=local` it starts, and its worker shows the text of
 each SMS in its terminal. The others must always refuse to start. When the compiler of the language refuses one of
 them, `program` ends with this refusal.
+
+## The witness `push`
+
+The project `accounts` with what `orbel add jobs` and `orbel add push` write in `migrations`, the last one in the file
+`…_create_push_devices.sql`, and one more domain, `Reminders`. Its `expiry/sessions.sql` also moves the end of a session
+where the core keeps a copy of it for a device. `POST /v1/reminders` is for a signed in user, and receives nothing. It keeps a new `Reminder` of this user, which
+records the event `ReminderWritten` with only `reminderId`, and answers 201 with its `id`. `ReminderNotification` listens
+to this event. Its only channel is `toPush`: `to` is the identifier of the user, `title` is `Reminder`, and `text` is
+`Reminder {reminderId} is waiting.`
+
+Two classes carry the pushes, `AlphaPush` with the setting `ALPHA_PUSH_URL`, and `BetaPush` with `BETA_PUSH_URL`. To send,
+each one calls the address of its setting with `POST` and the JSON `{ "to": "…", "title": "…", "text": "…" }`, where `to` is
+one device. When the answer is 404 with the JSON `{ "error": "unregistered" }`, it throws `UnknownDevice`. It lets every
+other error go up as it is, also when the answer has no JSON. `Channels` has one line for the pushes, with `AlphaPush`. The settings name both companies in
+`ALLOWED_PRIVATE_HOSTS`.
+
+The folder `push/two-companies` holds the same project, which works when it is copied alone: its line
+has `AlphaPush`, then `BetaPush`. The folder `push/faults` holds other ones, each with its own `program` and its own
+`migrations`. Each one also works when it is copied alone, has another line, and must refuse to start. When the compiler of the language refuses one of them, `program` ends with this refusal.
+
+| Folder | Line for the pushes |
+| --- | --- |
+| `no-company` | There is no file `Channels`. It must refuse to start in production |
+| `failover` | `AlphaPush` and `BetaPush`, with `failover` |
+| `weights` | `AlphaPush` and `BetaPush`, with the `weights` 1 and 1 |
+| `sticky` | `AlphaPush` and `BetaPush`, with `sticky` |
+| `for-prefix` | `AlphaPush` and `BetaPush`, only for `+225` |
+| `wrong-company` | `AlphaSms` of the witness `notifications`, which does not carry pushes |
 
 ## The witness `emails`
 

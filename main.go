@@ -31,7 +31,9 @@ type selection struct {
 	hasContainer bool
 	// isShort leaves out the checks whose limit is over `longestShortCheck`.
 	isShort bool
-	shard   shard
+	// isWithoutAuth leaves out the checks that need the package `auth`.
+	isWithoutAuth bool
+	shard         shard
 }
 
 // longestShortCheck is how long one check of a short run may last.
@@ -68,6 +70,12 @@ func readOptions() (chosen selection, database string) {
 		"the core builds its classes in plain code, as in Go, Rust and Node.js",
 	)
 	flag.BoolVar(&chosen.isShort, "short", false, "leave out the checks that take more than 10 minutes, and name them")
+	flag.BoolVar(
+		&chosen.isWithoutAuth,
+		"no-auth",
+		false,
+		"for a core alone: leave out the checks that need the package auth, and name them",
+	)
 	flag.Var(&chosen.shard, "shard", "do one part of the checks, such as `1/2` on one machine and 2/2 on another")
 
 	flag.Usage = func() {
@@ -105,15 +113,19 @@ func runChecks(ctx context.Context, witness program.Program, chosen selection) e
 
 func (c selection) apply(all []checks.Check) []checks.Check {
 	return c.shard.pick(slices.DeleteFunc(all, func(check checks.Check) bool {
-		return !c.asksFor(check) || c.isShort && isLong(check)
+		return !c.asksFor(check) || c.skips(check)
 	}))
 }
 
-// leftOut gives the checks that only a short run does not do.
+// leftOut gives the checks that the other options ask for, and that this run skips.
 func (c selection) leftOut(all []checks.Check) []checks.Check {
 	return slices.DeleteFunc(all, func(check checks.Check) bool {
-		return !c.asksFor(check) || !c.isShort || !isLong(check)
+		return !c.asksFor(check) || !c.skips(check)
 	})
+}
+
+func (c selection) skips(check checks.Check) bool {
+	return c.isShort && isLong(check) || c.isWithoutAuth && check.OfAuthPackage
 }
 
 func (c selection) asksFor(check checks.Check) bool {

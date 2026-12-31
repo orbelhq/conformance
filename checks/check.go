@@ -23,6 +23,8 @@ type Check struct {
 	Step int
 	// OfContainer is true when only a core with a container must do it: PHP and Kotlin.
 	OfContainer bool
+	// OfAuthPackage is true when its witness needs the package `auth`, which a core alone does not have.
+	OfAuthPackage bool
 	// Limit is how long a check that waits for the clock may last. The others leave it out.
 	Limit time.Duration
 	// Run gives nil when the core does it.

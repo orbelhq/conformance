@@ -83,7 +83,7 @@ func report(out io.Writer, results []result) error {
 	return err
 }
 
-// nameLeftOut says which checks a short run does not do: nobody must believe that they passed.
+// nameLeftOut says which checks this run does not do: nobody must believe that they passed.
 func nameLeftOut(out io.Writer, leftOut []checks.Check) error {
 	for _, check := range leftOut {
 		if err := writeLine(out, "NOT RUN", check); err != nil {

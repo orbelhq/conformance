@@ -12,7 +12,8 @@ func packages() []Check {
 
 	return []Check{
 		{Says: "opens no address of a package that the project does not use, and asks for none of its settings",
-			Rules: []string{"K10"}, Step: 11, Run: onWitnessIn("unused-package", onSQLiteProject(ignoresThePackage))},
+			Rules: []string{"K10"}, Step: 11, OfAuthPackage: true,
+			Run: onWitnessIn("unused-package", onSQLiteProject(ignoresThePackage))},
 		{Says: "refuses to start when a line needs a package that is not installed, and names this package",
 			Rules: []string{"K10"}, Step: 11, Run: refusesFaultyWitness("missing-package", noPackage)},
 		{Says: "refuses to start with a file of EntryPoints that nobody reads, and names this file",

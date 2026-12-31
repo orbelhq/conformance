@@ -33,13 +33,19 @@ type authServer struct {
 
 // authPackage gives the checks of the package `auth`.
 func authPackage() []Check {
-	return slices.Concat(
+	all := slices.Concat(
 		authStarts(), emailCodes(), codeRequests(), codeSecrets(), passwordResets(), emailChanges(), recentSignIns(),
 		authIdempotencyKeys(), devicePINs(), pinChanges(), secondProofs(), appSecrets(),
 		waitingSignIns(), firstApps(), mfaResets(), mailboxProofs(), mfaChanges(), rollingKeyChanges(),
 		smsStarts(), smsRequests(), smsCodes(), phoneChanges(), takenPhones(), smsSecrets(), newAccounts(), projectSignIns(),
 		passkeyChecks(), sharedSignInLimits(), googleAndAppleChecks(),
 	)
+
+	for number := range all {
+		all[number].OfAuthPackage = true
+	}
+
+	return all
 }
 
 func onAuthWitness(run func(context.Context, Witness) error) func(context.Context, Witness) error {

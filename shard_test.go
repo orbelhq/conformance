@@ -14,6 +14,7 @@ func TestShardsTogetherGiveEachCheckOnce(t *testing.T) {
 	t.Parallel()
 
 	splitsWithoutLoss(t, selection{step: lastStep, hasContainer: true})
+	splitsWithoutLoss(t, selection{step: lastStep, hasContainer: true, isWithoutAuth: true})
 	splitsWithoutLoss(t, selection{fromStep: 11, step: 11, isShort: true})
 }
 

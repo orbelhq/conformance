@@ -17,14 +17,15 @@ import (
 const (
 	lifetimeOfPasskeyRequest = 5 * time.Minute
 	sizeOfChallenge          = 32
-	signaturesTogether       = 12
+	// signaturesTogether stays under the tries that J5 gives to one value from one address.
+	signaturesTogether = signInsPerEmailAndAddress - 1
 )
 
 // passkeyRequests checks what a passkey is asked to sign.
 func passkeyRequests() []Check {
 	return slices.Concat(
 		onEachDatabaseWithPasskeys(
-			Check{Says: "opens one session when the same signature of a passkey arrives twelve times together",
+			Check{Says: "opens one session when the same signature of a passkey arrives several times together",
 				Rules: []string{"J47"}, Step: 11},
 			takesASignatureOnce,
 		),

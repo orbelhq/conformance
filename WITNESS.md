@@ -640,10 +640,9 @@ moment in one check, and the worker goes on by itself. Other checks cut or freez
 `migrate` and the start. Other ones start the witness with a setting missing or wrong, which it refuses, or with the settings `S3_…`
 alone, which change nothing.
 
-`ages/files.sql` holds SQL written for the tables of the core, that SQLite, PostgreSQL and MySQL all accept. It moves 23
-hours back every moment that the core compares with the 24 hours of a file that no action kept, for all the files. A
-check runs it as a migration, while no
-server runs.
+`ages/sqlite/files.sql`, `ages/postgresql/files.sql` and `ages/mysql/files.sql` hold SQL written for the tables of the core,
+one for each database. Each one moves 23 hours back every moment that the core compares with the 24 hours of a file that no
+action kept, for all the files. A check runs the file of its database as a migration, while no server runs.
 
 An action that receives `outcome` ends with it, once it has done and saved everything else: `done` changes nothing,
 `refused` is the conflict `document_refused`, `failed` fails in the same way as the action of `POST /v1/failures`, and

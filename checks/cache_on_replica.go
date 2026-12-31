@@ -4,18 +4,14 @@ import (
 	"context"
 	"errors"
 	"fmt"
-
-	"github.com/orbelhq/conformance/program"
 )
 
 func readsTheReplicaWithoutTheCache(ctx context.Context, own project) error {
-	return own.withServer(
-		ctx, program.Settings{"CACHE_STORE": "database"}, func(ctx context.Context, running projectServer) error {
-			server := priceServer{running.process, running.client}
+	return own.withServer(ctx, nil, func(ctx context.Context, running projectServer) error {
+		server := priceServer{running.process, running.client}
 
-			return errors.Join(server.copiesTakeNothing(ctx), server.copiesKeepNothing(ctx))
-		},
-	)
+		return errors.Join(server.copiesTakeNothing(ctx), server.copiesKeepNothing(ctx))
+	})
 }
 
 // copiesTakeNothing asks for a price that the cache holds and that the replica never received.

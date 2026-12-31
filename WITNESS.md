@@ -878,6 +878,9 @@ Two notifications of `Orders` read the phone number of the order with its `Queri
 | `OrderShippedNotification` | `OrderShipped` | SMS, and `toWhatsapp`, a channel that the project adds | `Your order {orderId} left.` |
 | `OrderPaidNotification` | `OrderPaid`, `within('3 seconds')` | SMS | `Your order {orderId} is paid.` |
 
+The message of `toWhatsapp` is `WhatsappMessage`, a class of the project in the layer `application` of the domain
+`Notifications`, with `to` and `text`. The faulty projects have it at the same place.
+
 The jobs of `OrderShippedNotification` have a limit of 20 seconds.
 
 Four companies carry the messages. Each class receives its setting in its constructor, and catches nothing. To send, it

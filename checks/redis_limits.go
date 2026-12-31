@@ -70,13 +70,13 @@ func countsWithoutRedis(failure redisFailure) func(context.Context, Witness, pro
 		return onNewSQLiteServer(
 			redisLimitSettings(redis),
 			func(ctx context.Context, server *program.Server) error {
-				if err := failure.begin(ctx, redis); err != nil {
+				if err := errors.Join(failure.begin(ctx, redis), awaitLongEnoughMinute(ctx)); err != nil {
 					return err
 				}
 
 				client := api.Client{Address: server.Address}
 				limited := finishesWithin(2*silentStoreTimeout, func() error {
-					return acceptsRequestsPerMinute(ctx, client)
+					return acceptsRequestsOfThisMinute(ctx, client)
 				})
 				warning := logsAWarning(ctx, server, failure.event)
 

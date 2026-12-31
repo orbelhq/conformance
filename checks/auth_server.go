@@ -36,7 +36,7 @@ func authPackage() []Check {
 	return slices.Concat(
 		authStarts(), emailCodes(), codeRequests(), codeSecrets(), passwordResets(), emailChanges(), recentSignIns(),
 		authIdempotencyKeys(), devicePINs(), pinChanges(), secondProofs(), appSecrets(),
-		waitingSignIns(), firstApps(), mailboxProofs(), mfaChanges(),
+		waitingSignIns(), firstApps(), mfaResets(), mailboxProofs(), mfaChanges(), rollingKeyChanges(),
 		smsStarts(), smsRequests(), smsCodes(), phoneChanges(), takenPhones(), smsSecrets(), newAccounts(), projectSignIns(),
 		passkeyChecks(), sharedSignInLimits(), googleAndAppleChecks(),
 	)

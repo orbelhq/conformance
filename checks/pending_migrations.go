@@ -22,7 +22,7 @@ func pendingMigrations() []Check {
 }
 
 func waitsForItsTables(ctx context.Context, witness Witness, database *databases.Database) error {
-	own := project{witness.Program, program.Settings{"DATABASE_URL": database.Address()}}
+	own := project{witness.Program, program.Settings{"DATABASE_URL": database.Address()}, witness.Program}
 
 	return onServerWithoutMigrating(own.settings, func(ctx context.Context, server *program.Server) error {
 		client := api.Client{Address: server.Address}

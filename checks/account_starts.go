@@ -95,7 +95,7 @@ func refusesCommandsWithAWrongSetting(ctx context.Context, own project) error {
 
 func warnsAboutTheName(ctx context.Context, server accountServer) error {
 	// A core can write its logs a little later: the line of a request comes after those of the start.
-	greeting := server.client.Post(ctx, "/v1/greetings", "")
+	greeting := server.client.Post(ctx, publicGreetings, "")
 	if _, err := server.process.Output.WaitForRequestLines(ctx, greeting.RequestID); err != nil {
 		return err
 	}

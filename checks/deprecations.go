@@ -2,7 +2,6 @@ package checks
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"net/http"
@@ -12,6 +11,7 @@ import (
 	"time"
 
 	"github.com/orbelhq/conformance/api"
+	"github.com/orbelhq/conformance/openapi"
 	"github.com/orbelhq/conformance/program"
 )
 
@@ -36,8 +36,7 @@ func deprecations() []Check {
 		{Says: "announces the end of an address with Deprecation, Sunset and Link, and still answers after it",
 			Rules: []string{"H14"}, Step: 10, Run: onServer(nil, announcesDeprecations)},
 		{Says: "marks an address that ends as deprecated in OpenAPI",
-			Rules: []string{"H14"}, Step: 12,
-			Run: onNewSQLiteServer(program.Settings{"OPENAPI": "public"}, marksDeprecationsInOpenAPI)},
+			Rules: []string{"H14"}, Step: 12, Run: onDocumentedServer(marksDeprecationsInOpenAPI)},
 	}
 }
 
@@ -135,12 +134,7 @@ func tellsAnEnd(link api.Link) bool {
 	return slices.Contains(link.Relations, "deprecation") || slices.Contains(link.Relations, "sunset")
 }
 
-func marksDeprecationsInOpenAPI(ctx context.Context, server *program.Server) error {
-	paths, err := pathsInOpenAPI(ctx, server)
-	if err != nil {
-		return err
-	}
-
+func marksDeprecationsInOpenAPI(_ context.Context, server documentedServer) error {
 	expected := map[string]string{countries: "false"}
 	for _, one := range deprecatedAddresses() {
 		expected[one.address] = "true"
@@ -150,7 +144,7 @@ func marksDeprecationsInOpenAPI(ctx context.Context, server *program.Server) err
 
 	for address, value := range expected {
 		path := address + "{countryCode}"
-		if written := deprecatedOf(paths[path]); written != value {
+		if written := deprecatedOf(server.document.Operation(http.MethodGet, path)); written != value {
 			failures = append(failures, fmt.Errorf("in OpenAPI, deprecated is %s for GET %s, expected %s", written, path, value))
 		}
 	}
@@ -158,28 +152,14 @@ func marksDeprecationsInOpenAPI(ctx context.Context, server *program.Server) err
 	return errors.Join(failures...)
 }
 
-func pathsInOpenAPI(ctx context.Context, server *program.Server) (map[string]json.RawMessage, error) {
-	// An extension beside the paths can hold anything.
-	var document struct {
-		Paths map[string]json.RawMessage `json:"paths"`
-	}
-
-	err := api.Client{Address: server.Address}.Get(ctx, "/openapi.json").Read(http.StatusOK, &document)
-
-	return document.Paths, err
-}
-
-// deprecatedOf reads the GET of a path. An absent deprecated is false, as OpenAPI says.
-func deprecatedOf(path json.RawMessage) string {
-	var operations struct {
-		Get *struct {
-			Deprecated bool `json:"deprecated"`
-		} `json:"get"`
-	}
-
-	if err := json.Unmarshal(path, &operations); err != nil || operations.Get == nil {
+// deprecatedOf reads an operation. An absent deprecated is false, as OpenAPI says.
+func deprecatedOf(operation openapi.Operation) string {
+	switch {
+	case !operation.IsThere():
 		return "not described"
+	case !operation.In("deprecated").IsThere():
+		return "false"
+	default:
+		return operation.In("deprecated").JSON()
 	}
-
-	return strconv.FormatBool(operations.Get.Deprecated)
 }

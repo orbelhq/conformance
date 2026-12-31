@@ -24,7 +24,8 @@ and those named below.
   open sessions: `…_create_user_sessions.sql`, `…_create_session_revocations.sql` and `…_create_session_store.sql`.
   `accounts` also holds the one of the idempotency keys.
 - Its migrations are in the folder `migrations`. A check copies the witness and changes this folder: `program` must work
-  from any place.
+  from any place. A folder inside the witness that has its own `program` is another project: the copy leaves it out, so
+  the witness never needs it.
 - The other commands end by themselves: `./program migrate`, `./program backup`, `./program restore`, alone or with the
   name of a copy, `./program feature`, `./program feature preview on` and `./program run WriteNote text=hello`. They have
   the same settings as `serve`. `backup` writes one file in the folder `backups`, which the checks read. They keep
@@ -64,7 +65,7 @@ and those named below.
 - Some checks give more settings: `DATABASE_REPLICA_URL`, `DATABASE_CONNECTIONS`, `CACHE_STORE`, `RATE_LIMIT_STORE`,
   `LOCK_STORE`, `IDEMPOTENCY_STORE`, `REDIS_URL`, `MEMCACHED_URL`, `ALLOWED_PRIVATE_HOSTS`, `LOG_HIDDEN_FIELDS`,
   `ALLOWED_ORIGINS` and `MEMORY_LIMIT`, right or wrong. `program` gives them to the core as they are, and adds none.
-- Two checks give `OPENAPI=public`, and read the documentation at `/openapi.json`.
+- Several checks give `OPENAPI=public`, and read the documentation at `/openapi.json`, here and in other witnesses.
 - The folder `later` holds the migration `20990101_000000_limit_open_parcels.sql`, which `program` does not read. A check
   copies it to `migrations`. It creates the unique key `sender_already_waits`, computed with `CASE`: a sender has one open
   parcel. The witness has the conflict of this name.
@@ -134,7 +135,8 @@ Plans a visit, and answers 201 with it.
 | `note` | Text | No | 1 to 20 characters | `wrong_length` |
 | `guests` | Whole number | No, 1 | 1 to 50 | `out_of_range` |
 
-The answer has `id`, a new UUID version 7, then the same fields.
+`note` has one example for the documentation, `Near the window`. The answer has `id`, a new UUID version 7, then the same
+fields.
 
 ### `GET /v1/countries/{countryCode}`
 
@@ -440,7 +442,9 @@ The three other addresses of the sessions come from the core.
 
 The checks run the actions `CreateUser`, `WriteNote` and `WriteRefusedNote` with `./program run`. They also ask for
 `WriteTaggedNote` and `WriteAuthoredNote`, which the core refuses to run in this way. The domains `Users` and
-`Notes` both have an action `Greet`.
+`Notes` both have an action `Greet`: `POST /v1/greetings` names the one of `Notes`, and the three other greetings the one
+of `Users`. The document of OpenAPI gives the names of classes: `CreateUser` receives a `CreateUserInput`, `WriteNote`
+answers a `NoteView`, and the project declares its routes in the order of this table.
 
 ## The witness that shows the order of a request
 
@@ -712,7 +716,7 @@ One check hides the table `background_jobs` of the core for a moment, under anot
 
 Five folders each hold another version of this witness, with its own `program` and its own copy of the same `migrations`,
 not a link: a check adds a file to one of them. When a domain is missing, its tables stay. The checks run this witness and
-one of the first three versions on the same database. Each of the two others works when it is copied alone. When `migrate`
+one of the first three versions on the same database. Each of the five works when it is copied alone. When `migrate`
 refuses because of a job, its message contains the name of the action, such as `PrintNote`.
 
 | Folder | What changes |
@@ -1024,7 +1028,8 @@ They also hold the file that `orbel add idempotency` writes.
   `POST /v1/password/reset` to `ResetPassword`, `POST /v1/password/change` to `ChangePassword`, `POST /v1/email/change` to
   `ChangeEmail` and `POST /v1/email/confirm` to `ConfirmEmail`. They answer 202, 204, 204, 202 and 204. The first two are
   public.
-- The class `AuthUserProvider` follows `UserProvider`, and no class follows `UserCreator`.
+- The class `AuthUserProvider` follows `UserProvider`, and no class follows `UserCreator`. A user who does not exist is
+  the refusal `user_not_found`, with the status 404.
 - `ages` holds files of SQL for PostgreSQL: `session-store.sql` and `session-starts.sql`, which do and are used as in the
   witness `api-keys`, and `codes.sql`, which makes every code one minute older while the server runs.
 
@@ -1043,7 +1048,8 @@ third line, `SignInMethod::mfa()->exceptAfter(SignInWithPin::class)`, and with w
 - Its folder `migrations` holds the files of `auth/pins`, with the same names, and others after them: one check starts
   `auth/pins`, then `auth/mfa` on the same database.
 - `POST /v1/users/{userId}/reset-mfa` is public, and names the action `ResetMfa` of the package. It answers 200 with
-  the `enrollmentCode` that this action gives.
+  the `enrollmentCode` that this action gives. The checks also run this action with `./program run`.
+- Some checks start two servers on the same database, each with its own order of the keys in `AUTH_KEY`.
 - The project writes two sign ins, `SignInWithBadge` at `POST /v1/badge-sessions` and `SignInWithPinPad` at
   `POST /v1/pin-pad-sessions`. Both are public, receive `userId`, count the tries with `limitSignInAttempts('userId')`, and
   open a session of this user without another proof: they answer 201 with the session, or 202 with the sign in that waits.

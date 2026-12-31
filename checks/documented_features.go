@@ -2,55 +2,33 @@ package checks
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
-
-	"github.com/orbelhq/conformance/program"
+	"net/http"
 )
 
 func documentedFeatures() []Check {
 	return []Check{
 		{Says: "shows in OpenAPI an address whose feature is closed, with the name of the feature",
-			Rules: []string{"E13"}, Step: 12,
-			Run: onNewSQLiteServer(program.Settings{"OPENAPI": "public"}, namesFeaturesInOpenAPI)},
+			Rules: []string{"E13"}, Step: 12, Run: onDocumentedServer(namesFeaturesInOpenAPI)},
 	}
 }
 
-func namesFeaturesInOpenAPI(ctx context.Context, server *program.Server) error {
-	paths, err := pathsInOpenAPI(ctx, server)
-	if err != nil {
-		return err
-	}
+func namesFeaturesInOpenAPI(_ context.Context, server documentedServer) error {
+	const nothing = "null"
 
 	var failures []error
 
 	for path, expected := range map[string]string{
-		previews: `"preview"`, quotes: `"preview"`, countries + "{countryCode}": "absent",
+		previews: `"preview"`, quotes: `"preview"`, countryRoute: nothing,
 	} {
-		if written := featureOf(paths[path]); written != expected {
-			failures = append(failures, fmt.Errorf(
-				"in OpenAPI, x-feature is %s for GET %s, expected %s", written, path, expected,
-			))
+		operation := server.document.Operation(http.MethodGet, path)
+		if !operation.IsThere() {
+			failures = append(failures, fmt.Errorf("OpenAPI does not show GET %s", path))
 		}
+
+		failures = append(failures, isWritten("x-feature of GET "+path, operation.In("x-feature"), expected))
 	}
 
 	return errors.Join(failures...)
-}
-
-// featureOf reads the note of the GET of a path, as JSON.
-func featureOf(path json.RawMessage) string {
-	var operations struct {
-		Get map[string]json.RawMessage `json:"get"`
-	}
-
-	if err := json.Unmarshal(path, &operations); err != nil || operations.Get == nil {
-		return "not described"
-	}
-
-	if note, isWritten := operations.Get["x-feature"]; isWritten {
-		return string(note)
-	}
-
-	return "absent"
 }

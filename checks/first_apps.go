@@ -67,7 +67,11 @@ func addsTheAppOfAnAccountThatNeverServed(ctx context.Context, server authServer
 
 // resetMFA removes the app of a user, and gives the code that the team tells this user.
 func (s authServer) resetMFA(ctx context.Context, userID string) (string, error) {
-	return textOf(s.client.Post(ctx, users+"/"+userID+"/reset-mfa", ""), http.StatusOK, "enrollmentCode")
+	return textOf(s.askToResetMFA(ctx, userID), http.StatusOK, "enrollmentCode")
+}
+
+func (s authServer) askToResetMFA(ctx context.Context, userID string) api.Answer {
+	return s.client.Post(ctx, users+"/"+userID+"/reset-mfa", "")
 }
 
 func (s authServer) createTeammate(ctx context.Context) (teammate user, id string, err error) {

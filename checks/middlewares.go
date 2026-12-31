@@ -131,7 +131,7 @@ func keepsTheHeadersOfTheCore(ctx context.Context, server checkpointServer) erro
 	return errors.Join(
 		answer.RefusesWith(http.StatusConflict, "checkpoint_refused"),
 		answer.CheckHeader("X-Added", "yes"),
-		hasOnlyValue(answer, "Content-Type", "application/problem+json"),
+		hasOnlyValue(answer, "Content-Type", problemJSON),
 		hasOnlyValue(answer, "Cache-Control", "no-store"),
 		hasOnlyValue(answer, "X-Content-Type-Options", "nosniff"),
 		hasOnlyValue(answer, "X-Request-Id", answer.RequestID),

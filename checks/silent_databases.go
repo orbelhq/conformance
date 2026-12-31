@@ -39,7 +39,7 @@ func startsBeforeItsDatabase(
 	ctx context.Context, witness Witness, database *databases.Database, silence func(*databases.TCPProxy),
 ) error {
 	return withDatabaseProxy(ctx, database, func(proxy *databases.TCPProxy, settings program.Settings) error {
-		if err := (project{witness.Program, settings}).succeeds(ctx, program.Migrate); err != nil {
+		if err := (project{witness.Program, settings, witness.Program}).succeeds(ctx, program.Migrate); err != nil {
 			return err
 		}
 

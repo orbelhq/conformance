@@ -145,7 +145,7 @@ func waitsForItsSessions(
 		})
 		answered := finishesWithin(silentStoreTimeout, func() error {
 			return errors.Join(
-				server.client.Post(ctx, "/v1/greetings", "").Is(http.StatusNoContent),
+				server.client.Post(ctx, publicGreetings, "").Is(http.StatusNoContent),
 				member.signIn(ctx).Is(http.StatusServiceUnavailable),
 			)
 		})

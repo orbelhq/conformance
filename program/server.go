@@ -61,7 +61,7 @@ func (s *Server) WaitForExit(ctx context.Context, limit time.Duration) (int, err
 	case <-time.After(limit):
 		return 0, fmt.Errorf("the program still runs after %s", limit)
 	case <-ctx.Done():
-		return 0, ctx.Err()
+		return 0, fmt.Errorf("the program still runs, and the time of the check is over: %w", ctx.Err())
 	}
 }
 
@@ -111,7 +111,7 @@ func (s *Server) waitUntilLive(ctx context.Context) error {
 		case <-limit:
 			return fmt.Errorf("no answer on /health/live after %s: %s", startLimit, s.Output.Excerpt())
 		case <-ctx.Done():
-			return ctx.Err()
+			return fmt.Errorf("no answer on /health/live, and the time of the check is over: %w", ctx.Err())
 		case <-time.After(pause):
 		}
 

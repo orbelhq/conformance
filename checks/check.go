@@ -71,8 +71,8 @@ func All() []Check {
 		failureReports(), backgroundReports(), traces(), tracedCalls(), observationServices(), steadyMemory(),
 		callsToServices(), callLimits(), retryWaits(), pausedCalls(), serviceNames(), backgroundCalls(),
 		jobTries(), notifications(), messageCompanies(), tokenCompanies(), messageChannels(), pushChecks(),
-		documentedFeatures(), deprecations(), projectExtensions(), recordedEvents(), emails(), emailPrivacy(), packages(),
-		mailServers(), approvals(), authPackage(),
+		openAPIChecks(), documentedFeatures(), deprecations(), projectExtensions(), recordedEvents(),
+		emails(), emailPrivacy(), packages(), mailServers(), approvals(), authPackage(),
 	)
 }
 
@@ -126,12 +126,19 @@ func onDatabase(
 	run func(context.Context, Witness, *databases.Database) error,
 ) func(context.Context, Witness) error {
 	return func(ctx context.Context, witness Witness) error {
+		begin := time.Now()
+
 		database, err := configuration.Start(ctx)
 		if err != nil {
 			return err
 		}
 
-		return errors.Join(run(ctx, witness, database), database.Stop(ctx))
+		ready := time.Since(begin).Round(time.Second)
+		if err = run(ctx, witness, database); err != nil {
+			err = fmt.Errorf("%w (its database was ready after %s)", err, ready)
+		}
+
+		return errors.Join(err, database.Stop(ctx))
 	}
 }
 

@@ -25,6 +25,8 @@ const sessionStarts = "ages/session-starts.sql"
 type project struct {
 	program  program.Program
 	settings program.Settings
+	// original is the witness that the copy comes from. It also holds the other projects of its folder.
+	original program.Program
 }
 
 // onSQLiteProject gives a check its own project, on a SQLite file.
@@ -129,7 +131,7 @@ func onProjectCopy(ctx context.Context, witness Witness, run func(context.Contex
 
 	copied, err := witness.Program.Copy(folder)
 	if err == nil {
-		err = run(ctx, project{copied, program.Settings{}})
+		err = run(ctx, project{copied, program.Settings{}, witness.Program})
 	}
 
 	return errors.Join(err, os.RemoveAll(folder))

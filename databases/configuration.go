@@ -35,6 +35,9 @@ type engine struct {
 	settings func(password string) map[string]string
 	// empty is the SQL that deletes every table.
 	empty string
+	// dataFolder is what a database keeps in memory: the disk of a small machine is slow, and nothing outlives a
+	// check. The other servers leave it empty.
+	dataFolder string
 }
 
 // PostgreSQL starts this image, with more arguments for the server when they are given.
@@ -51,6 +54,7 @@ func PostgreSQL(image string, arguments ...string) Configuration {
 	return Configuration{
 		engine: engine{
 			"postgresql", "postgres", "5432", readySQL, settings, "DROP SCHEMA public CASCADE; CREATE SCHEMA public;",
+			"/var/lib/postgresql",
 		},
 		image: image, arguments: arguments,
 	}
@@ -85,6 +89,7 @@ func mySQLEngine(tool string) engine {
 
 	return engine{
 		"mysql", "root", "3306", readySQL, settings, "DROP DATABASE " + Name + "; CREATE DATABASE " + Name + ";",
+		"/var/lib/mysql",
 	}
 }
 
@@ -93,7 +98,7 @@ func Redis() Configuration {
 	settings := func(string) map[string]string { return map[string]string{"CLIENT": "redis-cli --no-raw"} }
 
 	return Configuration{
-		engine:    engine{"redis", "", "6379", "redis-cli ping", settings, ""},
+		engine:    engine{"redis", "", "6379", "redis-cli ping", settings, "", ""},
 		image:     "redis:8",
 		arguments: []string{"--save", ""},
 	}
@@ -104,7 +109,7 @@ func Memcached() Configuration {
 	settings := func(string) map[string]string { return map[string]string{"CLIENT": "false"} }
 
 	return Configuration{
-		engine: engine{"memcached", "", "11211", "bash -c '</dev/tcp/127.0.0.1/11211'", settings, ""},
+		engine: engine{"memcached", "", "11211", "bash -c '</dev/tcp/127.0.0.1/11211'", settings, "", ""},
 		image:  "memcached:1.6",
 	}
 }
@@ -122,7 +127,7 @@ func S3() Configuration {
 	}
 
 	return Configuration{
-		engine:    engine{"http", "", "7070", "nc -z 127.0.0.1 7070", settings, ""},
+		engine:    engine{"http", "", "7070", "nc -z 127.0.0.1 7070", settings, "", ""},
 		image:     "versity/versitygw:v1.9.0",
 		arguments: []string{"posix", "/srv"},
 	}
@@ -139,6 +144,7 @@ type composeService struct {
 	Environment map[string]string     `json:"environment"`
 	Ports       []string              `json:"ports"`
 	Healthcheck healthcheck           `json:"healthcheck"`
+	TmpFS       string                `json:"tmpfs,omitempty"`
 }
 
 type dependency struct {
@@ -158,6 +164,7 @@ func (r Configuration) composeFile(password string) composition {
 		Command:     r.arguments,
 		Environment: r.engine.settings(password),
 		Ports:       []string{r.engine.port},
+		TmpFS:       r.engine.dataFolder,
 		Healthcheck: healthcheck{
 			Test:        []string{"CMD-SHELL", r.engine.ready},
 			Interval:    "500ms",

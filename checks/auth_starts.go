@@ -19,7 +19,7 @@ func authStarts() []Check {
 			Rules: []string{"J64"}, Step: 11, Run: refusesAuthProject("no-user-creator", "UserCreator")},
 		{Says: "has no address and no field for the ways to sign in that the project does not use",
 			Rules: []string{"J20"}, Step: 11, Run: onAuthServer(nil, hasOnlyTheWaysOfTheProject)},
-		{Says: "asks for either an email or a phone when the project accepts both, and sends nothing to two at once",
+		{Says: "refuses an email and a phone together, or neither, when the project accepts both, and sends nothing",
 			Rules: []string{"J20"}, Step: 11, Run: onSMSServer(asksForOneContact)},
 	}
 }

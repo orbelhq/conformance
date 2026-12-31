@@ -33,12 +33,12 @@ type serverWithProviders struct {
 
 // googleAndAppleChecks have more time than the others: some wait until nobody else uses the providers.
 func googleAndAppleChecks() []Check {
-	const limit = 5 * time.Minute
+	const limit = 10 * time.Minute
 
 	providers := new(sharedProviders)
 	all := slices.Concat(
 		providers.providerStarts(), providers.tokenRefusals(), providers.nonces(), providers.publishedKeys(),
-		providers.firstSignIns(), providers.accountLinks(), providers.linkLimits(), providers.passkeyNames(),
+		providers.firstSignIns(), providers.accountLinks(), providers.linkLimits(), providers.deviceChecks(),
 		providers.lastSignInMethods(), providers.linksOfSuspendedUsers(),
 		providers.erasedUsers(), providers.appleTokens(), providers.appleNotices(),
 		providers.linksWithMFA(), providers.sharedSignInLimits(),

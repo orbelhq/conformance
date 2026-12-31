@@ -19,9 +19,9 @@ func (s *sharedProviders) linkLimits() []Check {
 	)
 }
 
-// keepsTwentyLinks has room for 4 more when 10 arrive together.
+// keepsTwentyLinks has room for one more when 10 arrive together.
 func keepsTwentyLinks(ctx context.Context, server serverWithProviders) error {
-	const room, together = 4, 10
+	const room, together = 1, 10
 
 	first := server.onGoogle(randomText())
 
@@ -40,6 +40,12 @@ func keepsTwentyLinks(ctx context.Context, server serverWithProviders) error {
 	added, err := countOf(answers, http.StatusCreated, http.StatusConflict, http.StatusServiceUnavailable)
 	if added > room {
 		return errors.Join(err, fmt.Errorf("the user has room for %d links, and added %d", room, added))
+	}
+
+	for _, answer := range answers {
+		if answer.Status == http.StatusConflict {
+			err = errors.Join(err, hasTooManyLinks(answer))
+		}
 	}
 
 	return errors.Join(

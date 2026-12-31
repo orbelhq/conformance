@@ -1087,13 +1087,14 @@ class `AuthUserCreator` is the one of `auth/new-accounts`: a user can have no em
 PostgreSQL, `id-token-nonces.sql`, which makes every nonce one minute older.
 
 - The checks give `GOOGLE_CLIENT_IDS`, `APPLE_CLIENT_IDS`, `APPLE_TEAM_ID`, `APPLE_KEY_ID` and `APPLE_PRIVATE_KEY`, which
-  holds the whole file `.p8`, with its lines. The start must refuse the absence of each one, except the three last ones
+  holds the whole file `.p8`, with its lines, or with `\n` in their place for one check. The start must refuse the absence of each one, except the three last ones
   with `ENVIRONMENT=local`.
 - No setting changes the address of Google or of Apple. The names `accounts.google.com`, `www.googleapis.com` and
   `appleid.apple.com` lead to the machine of the checks, as the [README](README.md#play-google-and-apple) says, and
   `ALLOWED_PRIVATE_HOSTS` names them with the port 443. The checks answer there at the real addresses:
   `https://www.googleapis.com/oauth2/v3/certs` and `https://appleid.apple.com/auth/keys` for the keys, and
-  `/.well-known/openid-configuration` of both issuers for the discovery document of OpenID Connect. `SSL_CERT_FILE` holds the authority of their certificates.
+  `/.well-known/openid-configuration` of both issuers for the discovery document of OpenID Connect. One check makes the
+  addresses of the keys answer 503. `SSL_CERT_FILE` holds the authority of their certificates.
 
 The folder `auth/google-for-known-users` holds a tenth project, which works when it is copied alone too. It is the project
 `auth/google-and-apple` with `SignInMethod::google()` as its only line, without `createsAccount()`, and without
@@ -1122,16 +1123,17 @@ routes more, for a signed in user:
 The folder `auth/google-with-mfa` holds an eleventh project, which works when it is copied alone too. It is the project
 `auth/google-and-apple` with a fourth line, `SignInMethod::mfa()`, and with what `orbel add auth --with mfa` writes.
 
-The folder `auth/without-google-and-apple` holds another project, which works when it is copied alone too. It is the project
-`auth/google-and-apple` with `SignInMethod::emailOtp()` as its only line. Its folder `migrations` holds the same files, with
-the same names: one check starts the first project, then this one on the same database. It then has `APPLE_TEAM_ID`,
-`APPLE_KEY_ID` and `APPLE_PRIVATE_KEY`, but neither `GOOGLE_CLIENT_IDS` nor `APPLE_CLIENT_IDS`.
-
 The folder `auth/google-and-devices` holds a twelfth project, which works when it is copied alone too. It is the project
 `auth/google-and-apple`, but the four lines of its `SignInMethods` are `smsOtp('CI', 'CA', 'FR')->perDay(12)`,
 `google()->createsAccount()`, `passkey()` and `pin()`, with their tables. It has no line for Apple, and no code by email:
 the email of a user is not a way to sign in. Its file `Channels` is the one of `auth/sms`. The checks give `ALPHA_SMS_URL`,
 the settings of `auth/passkeys`, and all the settings of Google and Apple.
+
+The folder `auth/without-google-and-apple` holds a thirteenth project, which works when it is copied alone too. It is the
+project `auth/google-and-apple` with `SignInMethod::emailOtp()` as its only line, and without `AuthUserCreator`. Its folder
+`migrations` holds the same files, with the same names: one check starts the first project, then this one on the same
+database. It then has `APPLE_TEAM_ID`, `APPLE_KEY_ID` and `APPLE_PRIVATE_KEY`, but neither `GOOGLE_CLIENT_IDS` nor
+`APPLE_CLIENT_IDS`.
 
 The folder `auth/faults` holds other projects, each with its own `program` and its own `migrations`. Each one is the
 project `auth` with one difference, or the project that its line names, and must refuse to start. Those named `sms-…` are

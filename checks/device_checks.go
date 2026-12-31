@@ -5,13 +5,17 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+
+	"github.com/orbelhq/conformance/api"
 )
 
-// passkeyNames has users with and without an email: Google creates both.
-func (s *sharedProviders) passkeyNames() []Check {
+// deviceChecks has users without an email: Google creates them.
+func (s *sharedProviders) deviceChecks() []Check {
 	return []Check{
 		{Says: "names a passkey on its device after the email of the user, else the phone, else the ID",
 			Rules: []string{"J48"}, Step: 11, Run: s.onDeviceServer(namesAPasskeyAfterItsUser)},
+		{Says: "asks for more than a PIN to change a phone, a passkey or a linked account",
+			Rules: []string{"J30"}, Step: 11, Run: s.onDeviceServer(asksForMoreThanAPIN)},
 	}
 }
 
@@ -69,4 +73,25 @@ func (u user) hasPasskeysNamedByID(ctx context.Context, member user) error {
 	}
 
 	return u.isSignedOut(ctx)
+}
+
+// asksForMoreThanAPIN signs in with the PIN just before.
+func asksForMoreThanAPIN(ctx context.Context, server deviceServer) error {
+	member, device, err := server.addPIN(ctx)
+	_, passkeyErr := member.addPasskey(ctx)
+	linkErr := server.link(ctx, member, server.onGoogle("ada")).Is(http.StatusCreated)
+	passkey, listErr := member.onlyPasskey(ctx)
+	openedByPIN, signInErr := member.withTokenOf(server.signInWithPIN(ctx, device))
+
+	if err = errors.Join(err, passkeyErr, linkErr, listErr, signInErr); err != nil {
+		return err
+	}
+
+	return checkEach(map[string]api.Answer{
+		"a new phone":       openedByPIN.askForNewPhone(ctx, ivorianPhone),
+		"a new passkey":     openedByPIN.askForNewPasskey(ctx),
+		"a removed passkey": openedByPIN.removePasskey(ctx, passkey.ID),
+		"a new link":        server.link(ctx, openedByPIN, server.onGoogle("grace")),
+		"a removed link":    openedByPIN.removeLinkTo(ctx, "google"),
+	}, needsARecentSignIn)
 }

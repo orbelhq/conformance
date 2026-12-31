@@ -12,7 +12,7 @@ import (
 // appleNotices checks that Apple learns of every account that a user of the project no longer has.
 func (s *sharedProviders) appleNotices() []Check {
 	return []Check{
-		{Says: "tells Apple when a user removes the linked account, or changes the password",
+		{Says: "tells Apple when a user removes the linked account, or changes or resets the password",
 			Rules: []string{"J52", "J32"}, Step: 11, Run: s.onServer(whileCodesLeave(tellsAppleAboutRemovedLinks))},
 		{Says: "tells Apple with a key that the settings hold on one line",
 			Rules: []string{"J52"}, Step: 11, Run: onProviderWitness(onSQLiteProject(
@@ -38,7 +38,21 @@ func tellsAppleAboutRemovedLinks(ctx context.Context, server serverWithProviders
 		first.removeLinkTo(ctx, "apple").Is(http.StatusNoContent), isRevoked(ctx, first.given),
 		second.given.CheckNotRevoked(),
 		second.chooseReplacementPassword(ctx).Is(http.StatusNoContent), isRevoked(ctx, second.given),
+		tellsAppleAboutAResetPassword(ctx, server),
 	)
+}
+
+func tellsAppleAboutAResetPassword(ctx context.Context, server serverWithProviders) error {
+	who := server.onApple(randomText())
+	member, err := server.member().openSession(ctx)
+	linkErr := server.link(ctx, member, who).Is(http.StatusCreated)
+	given, signInErr := server.signInWithApple(ctx, who)
+
+	if err = errors.Join(err, linkErr, signInErr, hasRefreshToken(ctx, given)); err != nil {
+		return err
+	}
+
+	return errors.Join(server.resetForgottenPassword(ctx), isRevoked(ctx, given))
 }
 
 // tellsAppleWithoutItsLine adds the users with one witness, and removes them with another, on the same database.

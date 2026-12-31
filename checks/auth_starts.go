@@ -2,6 +2,7 @@ package checks
 
 import (
 	"context"
+	"errors"
 	"net/http"
 	"strings"
 )
@@ -18,6 +19,8 @@ func authStarts() []Check {
 			Rules: []string{"J64"}, Step: 11, Run: refusesAuthProject("no-user-creator", "UserCreator")},
 		{Says: "has no address and no field for the ways to sign in that the project does not use",
 			Rules: []string{"J20"}, Step: 11, Run: onAuthServer(nil, hasOnlyTheWaysOfTheProject)},
+		{Says: "asks for either an email or a phone when the project accepts both, and sends nothing to two at once",
+			Rules: []string{"J20"}, Step: 11, Run: onSMSServer(asksForOneContact)},
 	}
 }
 
@@ -73,5 +76,8 @@ func hasOnlyTheWaysOfTheProject(ctx context.Context, server authServer) error {
 
 	body := objectOf(field("email", memberEmail), field("phone", "+33612345678"))
 
-	return server.client.Post(ctx, otps, body).Blames("phone: unknown_field")
+	return errors.Join(
+		server.client.Post(ctx, otps, body).Blames("phone: unknown_field"),
+		server.client.Post(ctx, otps, "{}").Blames("email: required"),
+	)
 }

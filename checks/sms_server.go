@@ -17,6 +17,8 @@ const (
 
 	ivorianPhone  = "+2250123456789"
 	canadianPhone = "+14165550123"
+	// The witnesses send no SMS to this country.
+	ghanaianPhone = "+233231234567"
 )
 
 // smsServer is a running server of the witness `auth/sms`. Its only company carries every SMS.

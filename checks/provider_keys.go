@@ -10,7 +10,6 @@ import (
 
 	"github.com/orbelhq/conformance/api"
 	"github.com/orbelhq/conformance/openid"
-	"github.com/orbelhq/conformance/program"
 )
 
 // readsPerMinute allows two reads of the keys: a check can go over the end of a minute.
@@ -25,6 +24,8 @@ func (s *sharedProviders) publishedKeys() []Check {
 			Rules: []string{"J49"}, Step: 11, Run: s.onServer(followsNewKeys)},
 		{Says: "reads the keys once per minute at most, however many tokens name an unknown key",
 			Rules: []string{"J49"}, Step: 11, Run: onProviderWitness(onSQLiteProject(s.readsKeysRarely))},
+		{Says: "says that the service is not there when the provider does not give its keys",
+			Rules: []string{"J49"}, Step: 11, Run: onProviderWitness(onSQLiteProject(s.waitsForHiddenKeys))},
 	}
 }
 
@@ -87,10 +88,28 @@ func followsNewKeys(ctx context.Context, server serverWithProviders) error {
 // readsKeysRarely is alone with the providers: they count what every server asks.
 func (s *sharedProviders) readsKeysRarely(ctx context.Context, own project) error {
 	return s.alone(ctx, func(providers trustedProviders) error {
-		return providers.serve(func(program.Settings) {}, func(ctx context.Context, server serverWithProviders) error {
+		return providers.serve(keepSettings, func(ctx context.Context, server serverWithProviders) error {
 			return server.onEachProvider(func(who, _ identity) error { return server.readsKeysRarelyOf(ctx, who) })
 		})(ctx, own)
 	})
+}
+
+// waitsForHiddenKeys is alone with the providers: nobody can read their keys meanwhile. Its server has none yet.
+func (s *sharedProviders) waitsForHiddenKeys(ctx context.Context, own project) error {
+	return s.alone(ctx, func(providers trustedProviders) error {
+		return providers.serve(keepSettings, func(ctx context.Context, server serverWithProviders) error {
+			return server.onEachProvider(func(who, _ identity) error {
+				who.provider.HideKeys()
+				defer who.provider.ShowKeysAgain()
+
+				return errors.Join(hasNoKeys(server.signInAs(ctx, who)), hasNoKeys(server.signInAs(ctx, who)))
+			})
+		})(ctx, own)
+	})
+}
+
+func hasNoKeys(answer api.Answer) error {
+	return answer.RefusesWith(http.StatusServiceUnavailable, "service_unavailable")
 }
 
 // readsKeysRarelyOf sends the tokens one after the other, then all together.

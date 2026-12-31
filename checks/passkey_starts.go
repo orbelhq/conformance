@@ -13,7 +13,7 @@ import (
 	"github.com/orbelhq/conformance/webauthn"
 )
 
-// passkeyStarts checks the settings of the passkeys.
+// passkeyStarts checks the settings of the passkeys, and the devices that they come from.
 func passkeyStarts() []Check {
 	return []Check{
 		{Says: "refuses to start with passkeys and without their domain, or with an address in its place",
@@ -27,6 +27,8 @@ func passkeyStarts() []Check {
 			Rules: []string{"J46"}, Step: 11, Run: onPasskeyWitness(onSQLiteProject(takesPasskeysOfLocalhost))},
 		{Says: "takes a passkey that the devices of the same person share",
 			Rules: []string{"J46"}, Step: 11, Run: onPasskeyServer(takesASharedPasskey)},
+		{Says: "refuses a passkey whose counter goes back, as a copy of it would do",
+			Rules: []string{"J46"}, Step: 11, Run: onPasskeyServer(refusesACounterThatGoesBack)},
 		{Says: "takes a passkey from the websites and the app that the project declared, in the domain of its passkeys",
 			Rules: []string{"J46"}, Step: 11, Run: onPasskeyServer(takesPasskeysOfDeclaredPlaces)},
 	}

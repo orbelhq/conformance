@@ -17,7 +17,6 @@ const (
 	sizeOfID         = 32
 	sizeOfCoordinate = 32
 	sizeOfModelID    = 16
-	sizeOfCounter    = 4
 )
 
 // Passkey is a pair of keys in a device. It belongs to the user of its creation.
@@ -127,11 +126,10 @@ func (p *Passkey) publicKey() ([]byte, error) {
 	return inCBOR(map[int]any{1: 2, 3: es256, -1: 1, -2: x, -3: y})
 }
 
-// authenticatorData holds a counter that stays at 0, as most passkeys do.
 func (c Ceremony) authenticatorData(more byte) []byte {
 	domain := sha256.Sum256([]byte(c.Domain))
 
-	return append(append(domain[:], c.Flags|more), make([]byte, sizeOfCounter)...)
+	return binary.BigEndian.AppendUint32(append(domain[:], c.Flags|more), c.Counter)
 }
 
 func (p *Passkey) credential(response map[string]any) (string, error) {

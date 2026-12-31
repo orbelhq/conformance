@@ -33,7 +33,7 @@ func filesOnS3() []Check {
 		{Says: "stores on S3 a file that the project makes, unless the action refuses or fails",
 			Rules: []string{"B47", "B41"}, Step: 10, Run: withServer(storesAReport)},
 		{Says: "erases from S3 after 24 hours a file that arrived when the server was killed",
-			Rules: []string{"B47", "B6"}, Step: 10,
+			Rules: []string{"B47", "B6"}, Step: 10, Limit: twoCleanings,
 			Run: onS3(func(ctx context.Context, own documentProject, _ s3Bucket) error {
 				return erasesALostFile(newPDF(), uploadToSlowAction)(ctx, own)
 			})},
@@ -94,7 +94,7 @@ func erasesAFileRemovedWithoutS3(ctx context.Context, own documentProject, bucke
 				time.Sleep(receptionTime)
 				bucket.proxy.Restore()
 
-				return errors.Join(err, eventually(ctx, "S3", func() error { return server.holdsNothingOf(ctx, file) }))
+				return errors.Join(err, server.erasesAtNextCleaning(ctx, file))
 			})
 		},
 	))(ctx, own)

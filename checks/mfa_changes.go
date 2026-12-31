@@ -3,10 +3,8 @@ package checks
 import (
 	"context"
 	"errors"
-	"maps"
 	"net/http"
 
-	"github.com/orbelhq/conformance/databases"
 	"github.com/orbelhq/conformance/program"
 	"github.com/orbelhq/conformance/webauthn"
 )
@@ -23,39 +21,12 @@ func mfaChanges() []Check {
 	}
 }
 
-// startOf is one start of a witness, with what a check does on its server.
-type startOf struct {
-	witness  string
-	settings program.Settings
-	run      func(context.Context, authServer) error
-}
-
 // whenMFAComes runs the witness without the MFA, then the one with it, on the same database.
 func whenMFAComes(before, after func(context.Context, authServer) error) func(context.Context, Witness) error {
-	return onSameDatabase(startOf{witness: "auth/pins", run: before}, startOf{witness: "auth/mfa", run: after})
-}
-
-func onSameDatabase(starts ...startOf) func(context.Context, Witness) error {
-	return onDatabase(
-		databases.PostgreSQL(postgreSQL),
-		func(ctx context.Context, witness Witness, database *databases.Database) error {
-			for _, start := range starts {
-				if err := start.on(database)(ctx, witness); err != nil {
-					return err
-				}
-			}
-
-			return nil
-		})
-}
-
-func (s startOf) on(database *databases.Database) func(context.Context, Witness) error {
-	settings := program.Settings{"DATABASE_URL": database.Address()}
-	maps.Copy(settings, s.settings)
-
-	return onWitnessIn(s.witness, func(ctx context.Context, witness Witness) error {
-		return onProjectCopy(ctx, witness, withEmptyAuthServer(settings, whileCodesLeave(s.run)))
-	})
+	return onSameDatabase(
+		startOf{"auth/pins", withEmptyAuthServer(nil, whileCodesLeave(before))},
+		startOf{"auth/mfa", withEmptyAuthServer(nil, whileCodesLeave(after))},
+	)
 }
 
 func endsWhatCameBeforeTheMFA(ctx context.Context, witness Witness) error {
@@ -118,7 +89,8 @@ func exemptsNewPasskeys(ctx context.Context, witness Witness) error {
 	}
 
 	return onSameDatabase(
-		startOf{"auth/passkeys", passkeySettings(), before}, startOf{"auth/passkeys-with-mfa", passkeySettings(), after},
+		startOf{"auth/passkeys", withEmptyAuthServer(passkeySettings(), whileCodesLeave(before))},
+		startOf{"auth/passkeys-with-mfa", withEmptyAuthServer(passkeySettings(), whileCodesLeave(after))},
 	)(ctx, witness)
 }
 

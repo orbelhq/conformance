@@ -117,23 +117,29 @@ func givesUpWithTheSession(ctx context.Context, server pushServer, member user) 
 	)
 }
 
-// forgetsAnUnknownDevice hears it from the status 410, then from the error `UnknownDevice` of the witness.
 func forgetsAnUnknownDevice(ctx context.Context, server pushServer, member user) error {
-	company := server.companies[0].willAnswerBody("{" + field("error", "unregistered") + "}")
+	deviceIDs := []string{"laptop", "phone", "tablet"}
 
-	left := []string{"laptop", "phone", "tablet"}
-	err := member.signsInOnEach(ctx, left...)
+	return errors.Join(
+		member.signsInOnEach(ctx, deviceIDs...), server.forgetsUnknownDevices(ctx, member, deviceIDs...),
+	)
+}
+
+// forgetsUnknownDevices hears it from the status 410, then from the error `UnknownDevice` of the witness.
+func (s pushServer) forgetsUnknownDevices(ctx context.Context, owner user, deviceIDs ...string) error {
+	left := slices.Clone(deviceIDs)
+	company := s.companies[0].willAnswerBody("{" + field("error", "unregistered") + "}")
 
 	for _, status := range []int{http.StatusGone, http.StatusNotFound} {
 		company.willAnswerStatuses(status, http.StatusOK)
 
-		refused, sendErr := server.deviceRefusedOnce(ctx, member, len(left))
-		if err = errors.Join(err, sendErr); err != nil {
+		refused, err := s.deviceRefusedOnce(ctx, owner, len(left))
+		if err != nil {
 			return fmt.Errorf("%d: %w", status, err)
 		}
 
 		left = slices.DeleteFunc(left, func(deviceID string) bool { return deviceID == refused })
-		if err = server.reachesOnly(ctx, member, left...); err != nil {
+		if err = s.reachesOnly(ctx, owner, left...); err != nil {
 			return fmt.Errorf("after %d for %s: %w", status, refused, err)
 		}
 	}

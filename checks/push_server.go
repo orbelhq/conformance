@@ -40,6 +40,17 @@ func onPushServer(run func(context.Context, pushServer, user) error) func(contex
 func withPushServer(
 	settings program.Settings, run func(context.Context, pushServer, user) error,
 ) func(context.Context, project) error {
+	return withPushServerWithoutMember(settings, func(ctx context.Context, server pushServer) error {
+		return withMember(func(ctx context.Context, _ accountServer, member user) error {
+			return run(ctx, server, member)
+		})(ctx, server.accountServer)
+	})
+}
+
+// withPushServerWithoutMember creates no user.
+func withPushServerWithoutMember(
+	settings program.Settings, run func(context.Context, pushServer) error,
+) func(context.Context, project) error {
 	return func(ctx context.Context, own project) error {
 		services, hosts := startCalledServices(2)
 		defer closeAll(services)
@@ -47,11 +58,11 @@ func withPushServer(
 		all := pushSettings(hosts)
 		maps.Copy(all, settings)
 
-		return withAccountServer(all, withMember(func(ctx context.Context, server accountServer, member user) error {
+		return withAccountServer(all, func(ctx context.Context, server accountServer) error {
 			return server.whileRuns(ctx, program.Work, func(worker *program.Server) error {
-				return run(ctx, pushServer{server, worker, services}, member)
+				return run(ctx, pushServer{server, worker, services})
 			})
-		}))(ctx, own)
+		})(ctx, own)
 	}
 }
 

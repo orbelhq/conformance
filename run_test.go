@@ -65,7 +65,10 @@ func emptyWitness(t *testing.T) program.Program {
 func TestNoCheckAcceptsAServerThatKeepsNoRule(t *testing.T) {
 	t.Parallel()
 
-	results, err := run(t.Context(), emptyWitness(t), checks.All())
+	// This server does no work, and most checks wait for what never comes: more of them fit in the same time.
+	const waitingAtOnce = 16
+
+	results, err := run(t.Context(), emptyWitness(t), checks.All(), waitingAtOnce)
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -2,11 +2,6 @@ package checks
 
 import (
 	"context"
-	"crypto/ecdsa"
-	"crypto/elliptic"
-	"crypto/rand"
-	"crypto/x509"
-	"encoding/pem"
 	"maps"
 	"net/http"
 	"slices"
@@ -33,6 +28,7 @@ type serverWithProviders struct {
 	authServer
 
 	google, apple *openid.Provider
+	appleGrants   *openid.AppleGrants
 }
 
 // googleAndAppleChecks have more time than the others: some wait until nobody else uses the providers.
@@ -42,7 +38,8 @@ func googleAndAppleChecks() []Check {
 	providers := new(sharedProviders)
 	all := slices.Concat(
 		providers.providerStarts(), providers.tokenRefusals(), providers.nonces(), providers.publishedKeys(),
-		providers.firstSignIns(), providers.accountLinks(),
+		providers.firstSignIns(), providers.accountLinks(), providers.lastSignInMethods(), providers.linksOfSuspendedUsers(),
+		providers.erasedUsers(), providers.appleTokens(), providers.linksWithMFA(),
 	)
 
 	for number := range all {
@@ -69,7 +66,7 @@ func (s *sharedProviders) onEachDatabase(check Check, run func(context.Context, 
 func (s *sharedProviders) withServer(
 	run func(context.Context, serverWithProviders) error,
 ) func(context.Context, project) error {
-	return s.withChangedServer(func(program.Settings) {}, run)
+	return s.withChangedServer(keepSettings, run)
 }
 
 func (s *sharedProviders) withChangedServer(
@@ -85,51 +82,50 @@ func (s *sharedProviders) withChangedServer(
 func (p trustedProviders) serve(
 	change func(program.Settings), run func(context.Context, serverWithProviders) error,
 ) func(context.Context, project) error {
+	return p.serveEmpty(change, func(ctx context.Context, server serverWithProviders) error {
+		return afterCreatingTheMember(func(ctx context.Context, created authServer) error {
+			server.authServer = created
+
+			return run(ctx, server)
+		})(ctx, server.authServer)
+	})
+}
+
+// serveEmpty gives a server without `memberEmail`.
+func (p trustedProviders) serveEmpty(
+	change func(program.Settings), run func(context.Context, serverWithProviders) error,
+) func(context.Context, project) error {
 	return func(ctx context.Context, own project) error {
-		settings, err := providerSettings()
+		settings, err := providerSettings(p.AppleGrants.Team)
 		if err != nil {
 			return err
 		}
 
 		change(settings)
 
-		serve := afterCreatingTheMember(func(ctx context.Context, server authServer) error {
-			return run(ctx, serverWithProviders{server, p.Google, p.Apple})
-		})
-
-		return withAuthServerTrusting(p.authority, settings, serve)(ctx, own)
+		return withAuthServerTrusting(p.authority, settings, func(ctx context.Context, server authServer) error {
+			return run(ctx, serverWithProviders{server, p.Google, p.Apple, p.AppleGrants})
+		})(ctx, own)
 	}
 }
 
-// providerSettings gives two applications for each provider, and the account of the project at Apple.
-func providerSettings() (program.Settings, error) {
+// providerSettings gives two applications for each provider, and what Apple gave to the project.
+func providerSettings(team openid.AppleTeam) (program.Settings, error) {
 	hosts := openid.Hosts()
 	for number, host := range hosts {
 		hosts[number] = host + ":443"
 	}
 
 	settings := privateHosts(hosts...)
-	key, err := newAppleKey()
+	key, err := team.PrivateKey()
 
 	maps.Copy(settings, program.Settings{
 		"GOOGLE_CLIENT_IDS": googleApplication + "," + googlePhoneApplication,
 		"APPLE_CLIENT_IDS":  appleApplication + "," + applePhoneApplication,
-		"APPLE_TEAM_ID":     "TEAM123456", "APPLE_KEY_ID": "KEY1234567", "APPLE_PRIVATE_KEY": key,
+		"APPLE_TEAM_ID":     team.ID, "APPLE_KEY_ID": team.KeyID, "APPLE_PRIVATE_KEY": key,
 	})
 
 	return settings, err
-}
-
-// newAppleKey gives what holds the file `.p8` that Apple gives to a project.
-func newAppleKey() (string, error) {
-	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
-	if err != nil {
-		return "", err
-	}
-
-	written, err := x509.MarshalPKCS8PrivateKey(key)
-
-	return string(pem.EncodeToMemory(&pem.Block{Type: "PRIVATE KEY", Bytes: written})), err
 }
 
 // identity is who somebody is for Google or for Apple, and the application where this person pressed the button.

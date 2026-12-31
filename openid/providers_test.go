@@ -26,7 +26,7 @@ func startProviders(t *testing.T) (google, apple *Provider, handler http.Handler
 		t.Fatal(err)
 	}
 
-	return google, apple, routes(google, apple)
+	return google, apple, routes(google, apple, new(AppleGrants))
 }
 
 func read[T any](t *testing.T, handler http.Handler, address string) T {

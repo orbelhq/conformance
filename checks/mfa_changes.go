@@ -124,11 +124,6 @@ func exemptsNewPasskeys(ctx context.Context, witness Witness) error {
 
 // keepsAppsWithANewKey starts with the new key and the old one, then with the new one alone.
 func keepsAppsWithANewKey(ctx context.Context, own project) error {
-	const (
-		newKey     = "another-key-of-the-codes-of-32-c"
-		unknownKey = "a-key-that-never-hid-any-secrets"
-	)
-
 	var app authenticatorApp
 
 	err := withAuthServer(nil, func(ctx context.Context, server authServer) error {
@@ -141,9 +136,9 @@ func keepsAppsWithANewKey(ctx context.Context, own project) error {
 		return err
 	}
 
-	own.settings["AUTH_KEY"] = unknownKey
+	own.settings["AUTH_KEY"] = unknownAuthKey
 	refusal := own.refuses(ctx, "AUTH_KEY", program.Migrate)
-	own.settings["AUTH_KEY"] = newKey + "," + authKey
+	own.settings["AUTH_KEY"] = replacementAuthKey + "," + authKey
 
 	if err = errors.Join(refusal, own.succeeds(ctx, program.Migrate)); err != nil {
 		return err
@@ -153,8 +148,8 @@ func keepsAppsWithANewKey(ctx context.Context, own project) error {
 
 	return errors.Join(
 		err,
-		acceptsSecondProofs(newKey+","+authKey, codes[codeNow], app.RecoveryCodes[0])(ctx, own),
-		acceptsSecondProofs(newKey, codes[codeAfter], app.RecoveryCodes[1])(ctx, own),
+		acceptsSecondProofs(replacementAuthKey+","+authKey, codes[codeNow], app.RecoveryCodes[0])(ctx, own),
+		acceptsSecondProofs(replacementAuthKey, codes[codeAfter], app.RecoveryCodes[1])(ctx, own),
 	)
 }
 

@@ -5,6 +5,7 @@ import (
 	"errors"
 	"maps"
 
+	"github.com/orbelhq/conformance/openid"
 	"github.com/orbelhq/conformance/program"
 )
 
@@ -27,21 +28,29 @@ func asADeveloperWithoutAppleKey(settings program.Settings) {
 }
 
 func refusesMissingProviderSettings(ctx context.Context, witness Witness) error {
-	const closedService = "127.0.0.1:9"
-
 	var failures []error
 
 	for _, missing := range []string{
 		"GOOGLE_CLIENT_IDS", "APPLE_CLIENT_IDS", "APPLE_TEAM_ID", "APPLE_KEY_ID", "APPLE_PRIVATE_KEY",
 	} {
-		own, err := providerSettings()
-		settings := emailSettings("smtps", closedService)
-		maps.Copy(settings, authSettings())
-		maps.Copy(settings, withPrivateHost(own, closedService))
+		settings, err := providerStartSettings()
 		delete(settings, missing)
 
 		failures = append(failures, err, startRefusal{settings, []string{missing}}.check(ctx, witness))
 	}
 
 	return errors.Join(failures...)
+}
+
+// providerStartSettings are right, for a start that must refuse another thing.
+func providerStartSettings() (program.Settings, error) {
+	const closedService = "127.0.0.1:9"
+
+	team, teamErr := openid.NewAppleTeam()
+	own, err := providerSettings(team)
+	settings := emailSettings("smtps", closedService)
+	maps.Copy(settings, authSettings())
+	maps.Copy(settings, withPrivateHost(own, closedService))
+
+	return settings, errors.Join(teamErr, err)
 }

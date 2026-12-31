@@ -1021,10 +1021,37 @@ The folder `auth/google-for-known-users` holds a tenth project, which works when
 `AuthUserCreator`. Its routes are `POST /v1/sessions` to `SignIn`, `POST /v1/users` to `CreateUser`, and
 `POST /v1/users/{userId}/suspend` to `SuspendUser`.
 
+`auth/google-and-apple`, `auth/google-with-mfa` and `auth/google-and-devices` have three routes more, for a signed in user:
+
+| Route | Answers |
+| --- | --- |
+| `POST /v1/users/{userId}/suspend` | Receives nothing. Keeps that this user is suspended, ends every session of this user, then answers 204. From then on, `checkCanSignIn` refuses with the conflict `user_suspended` |
+| `POST /v1/users/{userId}/resume` | Receives nothing. The user can sign in again. Answers 204 |
+| `POST /v1/users/{userId}/erase` | Receives `isRefused`, false when it is absent. In one transaction, ends every session of the user, removes all that the package keeps with `$credentials->removeAll(...)`, and deletes the user, then answers 204. When `isRefused` is true, it refuses with the conflict `erasure_refused` inside the transaction, once all this is done: nothing is erased |
+
+- In every project with Google or Apple, the class that follows `UserProvider` answers `hasPassword` from the password that
+  the user keeps.
+- With an ID token of Apple, the checks can send `authorizationCode` to `POST /v1/id-token-sessions`. They play
+  `https://appleid.apple.com/auth/token`, which gives a refresh token once for each code, and
+  `https://appleid.apple.com/auth/revoke`, and can leave a request without an answer.
+- These two addresses check who asks. `client_id` is the application that the ID token names. `client_secret` is a JWT that
+  `APPLE_PRIVATE_KEY` signs with `ES256`, with `APPLE_KEY_ID` as `kid`, `APPLE_TEAM_ID` as `iss`, the application as `sub`,
+  the text `https://appleid.apple.com` as `aud`, and `iat` and `exp` in whole seconds, with 15,777,000 seconds at most
+  before the end.
+
+The folder `auth/google-with-mfa` holds an eleventh project, which works when it is copied alone too. It is the project
+`auth/google-and-apple` with a fourth line, `SignInMethod::mfa()`, and with what `orbel add auth --with mfa` writes.
+
+The folder `auth/google-and-devices` holds a twelfth project, which works when it is copied alone too. It is the project
+`auth/google-and-apple`, but the four lines of its `SignInMethods` are `smsOtp('CI', 'CA', 'FR')->perDay(12)`,
+`google()->createsAccount()`, `passkey()` and `pin()`, with their tables. It has no line for Apple, and no code by email:
+the email of a user is not a way to sign in. Its file `Channels` is the one of `auth/sms`. The checks give `ALPHA_SMS_URL`,
+the settings of `auth/passkeys`, and all the settings of Google and Apple.
+
 The folder `auth/faults` holds other projects, each with its own `program` and its own `migrations`. Each one is the
-project `auth` with one difference, and must refuse to start. Those named `sms-…` are the project `auth/sms`, and those
-named `passkey-…` are `auth/passkeys-as-only-line`. When the compiler of the language refuses one of them, `program` ends
-with this refusal.
+project `auth` with one difference, or the project that its line names, and must refuse to start. Those named `sms-…` are
+the project `auth/sms`, and those named `passkey-…` are `auth/passkeys-as-only-line`. When the compiler of the language
+refuses one of them, `program` ends with this refusal.
 
 | Folder | Difference |
 | --- | --- |
@@ -1032,6 +1059,7 @@ with this refusal.
 | `no-user-provider` | No class follows `UserProvider` |
 | `two-user-providers` | Two classes follow it: `AuthUserProvider` and `OtherUserProvider` |
 | `mfa-exemption-without-route` | A second line, `SignInMethod::mfa()->exceptAfter(SignInWithPin::class)`, and no `SignInMethod::pin()` |
+| `mfa-exemption-for-google` | The project is `auth/google-with-mfa`, and its last line is `SignInMethod::mfa()->exceptAfter(SignInWithIdToken::class)`. The refusal names this action |
 | `no-user-creator` | The line is `SignInMethod::emailOtp()->createsAccount()` |
 | `sms-to-nowhere` | The second line is `SignInMethod::smsOtp()`. The refusal speaks of the countries |
 | `sms-to-unknown-country` | The second line is `SignInMethod::smsOtp('CI', 'XX')` |

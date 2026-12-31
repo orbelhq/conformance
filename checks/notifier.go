@@ -117,7 +117,7 @@ func (n notifier) waitUntilCounted(ctx context.Context, order string, shipments 
 	})
 }
 
-// sentMessage is an SMS or a WhatsApp message, as a company received it.
+// sentMessage is an SMS, a WhatsApp message or a push, as a company received it. Only a push has a title.
 type sentMessage struct {
 	at time.Time
 	// company is the place of the company in the list of the witness.
@@ -126,6 +126,7 @@ type sentMessage struct {
 	// status is what the company answered.
 	status int
 	To     string `json:"to"`
+	Title  string `json:"title"`
 	Text   string `json:"text"`
 }
 
@@ -146,29 +147,38 @@ func messagesOf(company int, service *calledService) ([]sentMessage, error) {
 
 // smsTo gives the SMS for these numbers in the order in which they came, whatever the company.
 func (n notifier) smsTo(phones ...string) ([]sentMessage, error) {
+	return messagesThat(n.companies, func(one sentMessage) bool { return slices.Contains(phones, one.To) })
+}
+
+// messagesThat gives some messages of these companies in the order in which they came.
+func messagesThat(companies []*calledService, fits func(sentMessage) bool) ([]sentMessage, error) {
 	var (
 		found    []sentMessage
 		failures []error
 	)
 
-	for number, company := range n.companies {
+	for number, company := range companies {
 		messages, err := messagesOf(number, company)
 		found, failures = append(found, messages...), append(failures, err)
 	}
 
-	found = slices.DeleteFunc(found, func(one sentMessage) bool { return !slices.Contains(phones, one.To) })
+	found = slices.DeleteFunc(found, func(one sentMessage) bool { return !fits(one) })
 	slices.SortFunc(found, func(one, other sentMessage) int { return one.at.Compare(other.at) })
 
 	return found, errors.Join(failures...)
 }
 
 func (n notifier) waitForSMS(ctx context.Context, count int, phones ...string) ([]sentMessage, error) {
+	return waitForMessages(ctx, count, func() ([]sentMessage, error) { return n.smsTo(phones...) })
+}
+
+func waitForMessages(ctx context.Context, count int, read func() ([]sentMessage, error)) ([]sentMessage, error) {
 	var found []sentMessage
 
 	err := askUntilRight(ctx, func() error {
 		var err error
-		if found, err = n.smsTo(phones...); err == nil && len(found) < count {
-			err = fmt.Errorf("the companies received %d SMS, expected %d", len(found), count)
+		if found, err = read(); err == nil && len(found) < count {
+			err = fmt.Errorf("the companies received %d messages, expected %d", len(found), count)
 		}
 
 		return err
@@ -191,8 +201,8 @@ func companyNumbers(messages []sentMessage) []int {
 	return numbers
 }
 
-func (n notifier) showsNoJobOf(ctx context.Context, notification string) error {
-	result, err := n.program.Run(ctx, n.settings, program.ShowJobs)
+func (p project) showsNoJobOf(ctx context.Context, notification string) error {
+	result, err := p.program.Run(ctx, p.settings, program.ShowJobs)
 	if err == nil && (result.Code != 0 || strings.Contains(result.Text, notification)) {
 		err = fmt.Errorf("`jobs` shows %s, code %d: %.800s", notification, result.Code, result.Text)
 	}

@@ -70,8 +70,8 @@ func All() []Check {
 		jobLogs(), jobMetrics(), connectionMetrics(), logMetrics(),
 		failureReports(), backgroundReports(), traces(), tracedCalls(), observationServices(), steadyMemory(),
 		callsToServices(), callLimits(), retryWaits(), pausedCalls(), serviceNames(), backgroundCalls(),
-		jobTries(), notifications(), messageCompanies(), messageChannels(), deprecations(), projectExtensions(),
-		recordedEvents(), emails(), emailPrivacy(), packages(), approvals(),
+		jobTries(), notifications(), messageCompanies(), messageChannels(), pushChecks(),
+		deprecations(), projectExtensions(), recordedEvents(), emails(), emailPrivacy(), packages(), approvals(),
 		authPackage(),
 	)
 }

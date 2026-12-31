@@ -6,7 +6,6 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
-	"time"
 
 	"github.com/orbelhq/conformance/api"
 	"github.com/orbelhq/conformance/openid"
@@ -63,31 +62,15 @@ func (s serverWithProviders) signInTogether(ctx context.Context, on func(subject
 func followsNewKeys(ctx context.Context, server serverWithProviders) error {
 	who := server.onApple("ada")
 	err := server.signInAs(ctx, who).Is(http.StatusCreated)
-	added, keyErr := server.apple.AddKey()
+	added, keyErr := server.apple.AddKey(openid.RS256)
 
 	if err = errors.Join(err, keyErr); err != nil {
 		return err
 	}
 
-	useNewKey := func(token *openid.IDToken) { token.UseKey(added) }
-
-	return opensWithinAMinute(ctx, func() api.Answer { return server.signInWithChanged(ctx, who, useNewKey) })
-}
-
-// opensWithinAMinute leaves pauses: every try to sign in counts. A core reads the keys once per minute at most.
-func opensWithinAMinute(ctx context.Context, signIn func() api.Answer) error {
-	const patience, pause = 70 * time.Second, 5 * time.Second
-
-	for start := time.Now(); ; {
-		err := signIn().Is(http.StatusCreated)
-		if err == nil || time.Since(start) > patience {
-			return err
-		}
-
-		if err = sleep(ctx, pause); err != nil {
-			return err
-		}
-	}
+	return answersWithinAMinute(ctx, http.StatusCreated, func() api.Answer {
+		return server.signInWithChanged(ctx, who, func(token *openid.Token) { token.UseKey(added) })
+	})
 }
 
 // readsKeysRarely is alone with the providers: they count what every server asks.
@@ -114,7 +97,9 @@ func (s *sharedProviders) waitsForHiddenKeys(ctx context.Context, own project) e
 			providers.showKeysAgain()
 
 			shown := server.onEachProvider(func(who, _ identity) error {
-				return opensWithinAMinute(ctx, func() api.Answer { return server.signInAs(ctx, who) })
+				return answersWithinAMinute(ctx, http.StatusCreated, func() api.Answer {
+					return server.signInAs(ctx, who)
+				})
 			})
 
 			providers.hideKeys()
@@ -169,12 +154,12 @@ func (s serverWithProviders) readsKeysRarelyOf(ctx context.Context, who identity
 }
 
 func (s serverWithProviders) sendTokenOfUnknownKey(ctx context.Context, who identity) api.Answer {
-	return s.signInWithChanged(ctx, who, func(token *openid.IDToken) { token.Header["kid"] = "unknown-" + rand.Text() })
+	return s.signInWithChanged(ctx, who, func(token *openid.Token) { token.Header["kid"] = "unknown-" + rand.Text() })
 }
 
 // signInWithChanged changes the token before the provider signs it.
 func (s serverWithProviders) signInWithChanged(
-	ctx context.Context, who identity, change func(*openid.IDToken),
+	ctx context.Context, who identity, change func(*openid.Token),
 ) api.Answer {
 	given, err := s.askForNonce(ctx)
 	if err != nil {

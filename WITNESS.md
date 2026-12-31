@@ -112,7 +112,7 @@ and those named below.
   again. In `never-approved`, there is no `approved.json`. Each has its own `program` and its own `migrations`, and works when
   it is copied alone.
 - The folders `accounts`, `request-order`, `cache`, `webhooks`, `api-keys`, `files`, `jobs`, `schedules`, `services`,
-  `background-calls`, `notifications`, `push`, `emails`, `auth` and `project-settings` are other witnesses, with their own
+  `background-calls`, `notifications`, `push`, `emails`, `auth`, `jwt` and `project-settings` are other witnesses, with their own
   `program` and their own `migrations`. They are described at the end.
   The first witness has no users.
 - Several servers run at the same time from the same directory: `program` writes nothing in it. Only two
@@ -1159,3 +1159,44 @@ refuses one of them, `program` ends with this refusal.
 | `sms-without-company` | There is no file `Channels`: nothing says who carries the SMS |
 | `passkey-alone` | The action `SignIn` and its route are absent: nobody can sign in a first time |
 | `passkey-and-pin` | As `passkey-alone`, with a second line, `SignInMethod::pin()`, and its table in `migrations` |
+
+## The witness `jwt`
+
+A project whose users have their account in the sign in service of a company, with the package `jwt`. It keeps no user, no
+session and no phone. Its folder `migrations` holds only what `orbel new` writes. Its file `OutsideAccounts` holds one line,
+`OutsideAccounts::from('COMPANY_LOGIN_URL', audience: 'depot')`.
+
+| Address | Who can call it | What it does |
+| --- | --- | --- |
+| `GET /v1/sender` | A user of the company. The route says nothing about it | Answers 200 with the `id` of the caller |
+| `GET /v1/team-sender` | The guard `TeamOnly`, which lets in only the user `grace` | The same action |
+| `GET /v1/visitor` | Everybody | The same action, which can answer without an `id` |
+
+- `COMPANY_LOGIN_URL` is an address such as `https://127.0.0.1:41443/realms/staff`, with another port each time. The checks
+  play this service there, and name it in `ALLOWED_PRIVATE_HOSTS`, except in one check. Two checks give an address in
+  `http`, with `ENVIRONMENT=local`.
+- In production, the project must refuse to start when this setting is absent, in `http`, or without a scheme. The refusal
+  names it.
+- `SSL_CERT_FILE` names the only authority to trust, and `program` does with it what it does in the witness `emails`. It is
+  absent in the checks where the address is in `http`, in those where the project must refuse to start, and in one check
+  where the project must not believe the service.
+
+The folder `jwt/own-phones` holds the same project, which works when it is copied alone. Its file `Channels` has one line for
+the pushes, with the class `AlphaPush` of the witness `push` and its setting `ALPHA_PUSH_URL`. No notification uses it. The
+project also has what `orbel add jobs` writes. Nobody ran `orbel add push`: the class `ProjectPushAddresses` follows the
+contract `PushAddresses`, and gives no phone.
+
+The folder `jwt/faults` holds other projects, each with its own `program` and its own `migrations`. Each one is the project
+`jwt` with one difference, or the project that its line names, and must refuse to start. The refusal holds the word of the
+last column. When the compiler of the language refuses one of them, `program` ends with this refusal, which holds it too.
+
+| Folder | Difference | Word |
+| --- | --- | --- |
+| `no-audience` | The line gives no `audience` | `OutsideAccounts` |
+| `empty-audience` | The line gives an empty text as `audience` | `OutsideAccounts` |
+| `two-companies` | A second line, `OutsideAccounts::from('PARTNER_LOGIN_URL', audience: 'depot')` | `OutsideAccounts` |
+| `sign-in` | One more action, `SignIn`, with its route and the tables of the sessions. It is the one of the witness `request-order` | `OutsideAccounts` |
+| `recent-login` | The route of `/v1/sender` says `recentLogin`. The tables of the sessions are there | `/v1/sender` |
+| `api-keys` | The route of `/v1/sender` says `accepts(ApiKeys)`. The tables of the sessions and of the API keys are there, and the checks give `API_KEY_PREFIX` and `ENCRYPTION_KEY` | `/v1/sender` |
+| `signed-requests` | The same, with `accepts(SignedRequests)` | `/v1/sender` |
+| `pushes` | The project is `jwt/own-phones`, without `ProjectPushAddresses`, and with the table that `orbel add push` writes | `PushAddresses` |

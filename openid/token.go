@@ -13,8 +13,8 @@ import (
 	"time"
 )
 
-// IDToken is what the token says before its signature. A check can change each part.
-type IDToken struct {
+// Token is what a token says before its signature. A check can change each part.
+type Token struct {
 	Header map[string]any
 	Claims map[string]any
 
@@ -22,12 +22,12 @@ type IDToken struct {
 }
 
 // NewToken gives a right token of the provider, for this user of its own, this application and this nonce.
-func (p *Provider) NewToken(subject, application, nonce string) *IDToken {
+func (p *Provider) NewToken(subject, application, nonce string) *Token {
 	key := p.firstKey()
 	now := time.Now()
 
-	return &IDToken{
-		Header: map[string]any{"alg": "RS256", "typ": "JWT", "kid": key.id},
+	return &Token{
+		Header: map[string]any{"alg": key.algorithm, "typ": "JWT", "kid": key.id},
 		Claims: map[string]any{
 			"iss": p.issuer, "aud": application, "sub": subject, "nonce": nonce,
 			"iat": now.Unix(), "exp": now.Add(time.Hour).Unix(),
@@ -37,16 +37,16 @@ func (p *Provider) NewToken(subject, application, nonce string) *IDToken {
 }
 
 // UseKey names another key of the provider, and signs with it.
-func (t *IDToken) UseKey(other Key) {
+func (t *Token) UseKey(other Key) {
 	t.Header["kid"] = other.id
 	t.key = other.private
 }
 
 // UseKeyOf signs with the key of another token.
-func (t *IDToken) UseKeyOf(other *IDToken) { t.key = other.key }
+func (t *Token) UseKeyOf(other *Token) { t.key = other.key }
 
 // Sign gives the token that the application receives.
-func (t *IDToken) Sign() (string, error) {
+func (t *Token) Sign() (string, error) {
 	return t.write(func(text []byte) ([]byte, error) {
 		digest := sha256.Sum256(text)
 
@@ -54,9 +54,9 @@ func (t *IDToken) Sign() (string, error) {
 	})
 }
 
-// SignWithAnotherAlgorithm signs well, with the right key and an algorithm that the provider never uses.
-func (t *IDToken) SignWithAnotherAlgorithm() (string, error) {
-	t.Header["alg"] = "RS512"
+// SignWithRS512 signs well, with the same key and another algorithm than Sign.
+func (t *Token) SignWithRS512() (string, error) {
+	t.Header["alg"] = RS512
 
 	return t.write(func(text []byte) ([]byte, error) {
 		digest := sha512.Sum512(text)
@@ -66,20 +66,24 @@ func (t *IDToken) SignWithAnotherAlgorithm() (string, error) {
 }
 
 // WithoutSignature gives a token that says that nothing signs it.
-func (t *IDToken) WithoutSignature() (string, error) {
+func (t *Token) WithoutSignature() (string, error) {
 	t.Header["alg"] = "none"
 
 	return t.write(func([]byte) ([]byte, error) { return nil, nil })
 }
 
 // SignWithPublicKey signs as if the public key, which everybody can read, was a shared secret.
-func (t *IDToken) SignWithPublicKey() (string, error) {
-	t.Header["alg"] = "HS256"
-
+func (t *Token) SignWithPublicKey() (string, error) {
 	secret, err := publicPEM(&t.key.PublicKey)
 	if err != nil {
 		return "", err
 	}
+
+	return t.signWithSecret(secret)
+}
+
+func (t *Token) signWithSecret(secret []byte) (string, error) {
+	t.Header["alg"] = hs256
 
 	return t.write(func(text []byte) ([]byte, error) {
 		signature := hmac.New(sha256.New, secret)
@@ -89,7 +93,7 @@ func (t *IDToken) SignWithPublicKey() (string, error) {
 	})
 }
 
-func (t *IDToken) write(sign func(text []byte) ([]byte, error)) (string, error) {
+func (t *Token) write(sign func(text []byte) ([]byte, error)) (string, error) {
 	text, err := t.text()
 	if err != nil {
 		return "", err
@@ -97,13 +101,13 @@ func (t *IDToken) write(sign func(text []byte) ([]byte, error)) (string, error) 
 
 	signature, err := sign([]byte(text))
 	if err != nil {
-		return "", fmt.Errorf("the signature of an ID token: %w", err)
+		return "", fmt.Errorf("the signature of a token: %w", err)
 	}
 
 	return text + "." + encode(signature), nil
 }
 
-func (t *IDToken) text() (string, error) {
+func (t *Token) text() (string, error) {
 	header, err := json.Marshal(t.Header)
 	if err != nil {
 		return "", err

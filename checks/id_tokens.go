@@ -48,39 +48,39 @@ func takesRightTokens(ctx context.Context, server serverWithProviders) error {
 }
 
 // wrongTokens changes one thing each time, before the provider signs.
-func wrongTokens() map[string]func(*openid.IDToken) {
-	return map[string]func(*openid.IDToken){
-		"another issuer":      func(one *openid.IDToken) { one.Claims["iss"] = "https://accounts.example.com" },
-		"no issuer":           func(one *openid.IDToken) { delete(one.Claims, "iss") },
-		"another application": func(one *openid.IDToken) { one.Claims["aud"] = "456-web.apps.googleusercontent.com" },
-		"no application":      func(one *openid.IDToken) { delete(one.Claims, "aud") },
-		"an expired token":    func(one *openid.IDToken) { one.Claims["exp"] = time.Now().Add(-10 * time.Minute).Unix() },
-		"no expiry":           func(one *openid.IDToken) { delete(one.Claims, "exp") },
-		"another nonce":       func(one *openid.IDToken) { one.Claims["nonce"] = strings.Repeat("a", 64) },
-		"no nonce":            func(one *openid.IDToken) { delete(one.Claims, "nonce") },
-		"no subject":          func(one *openid.IDToken) { delete(one.Claims, "sub") },
-		"an unknown key":      func(one *openid.IDToken) { one.Header["kid"] = "a-key-that-nobody-published" },
+func wrongTokens() map[string]func(*openid.Token) {
+	return map[string]func(*openid.Token){
+		"another issuer":      func(one *openid.Token) { one.Claims["iss"] = "https://accounts.example.com" },
+		"no issuer":           func(one *openid.Token) { delete(one.Claims, "iss") },
+		"another application": func(one *openid.Token) { one.Claims["aud"] = "456-web.apps.googleusercontent.com" },
+		"no application":      func(one *openid.Token) { delete(one.Claims, "aud") },
+		"an expired token":    func(one *openid.Token) { one.Claims["exp"] = time.Now().Add(-10 * time.Minute).Unix() },
+		"no expiry":           func(one *openid.Token) { delete(one.Claims, "exp") },
+		"another nonce":       func(one *openid.Token) { one.Claims["nonce"] = strings.Repeat("a", 64) },
+		"no nonce":            func(one *openid.Token) { delete(one.Claims, "nonce") },
+		"no subject":          func(one *openid.Token) { delete(one.Claims, "sub") },
+		"an unknown key":      func(one *openid.Token) { one.Header["kid"] = "a-key-that-nobody-published" },
 	}
 }
 
 // eachWrongToken gives each refused token by what is wrong. The other identity is at the other provider.
 func (s serverWithProviders) eachWrongToken(ctx context.Context, who, other identity) (map[string]string, error) {
-	signings := map[string]func(*openid.IDToken) (string, error){
-		"nothing signs it":                  (*openid.IDToken).WithoutSignature,
-		"another algorithm":                 (*openid.IDToken).SignWithAnotherAlgorithm,
-		"the public key as a secret":        (*openid.IDToken).SignWithPublicKey,
+	signings := map[string]func(*openid.Token) (string, error){
+		"nothing signs it":                  (*openid.Token).WithoutSignature,
+		"another algorithm":                 (*openid.Token).SignWithRS512,
+		"the public key as a secret":        (*openid.Token).SignWithPublicKey,
 		"somebody else after the signature": changedAfterItsSignature,
 	}
 
 	changes := wrongTokens()
-	changes["the application of the other provider"] = func(one *openid.IDToken) { one.Claims["aud"] = other.application }
-	changes["the key of the other provider"] = func(one *openid.IDToken) { one.UseKeyOf(other.tokenWith("")) }
-	changes["the name of the other provider"] = func(one *openid.IDToken) {
+	changes["the application of the other provider"] = func(one *openid.Token) { one.Claims["aud"] = other.application }
+	changes["the key of the other provider"] = func(one *openid.Token) { one.UseKeyOf(other.tokenWith("")) }
+	changes["the name of the other provider"] = func(one *openid.Token) {
 		one.Claims["iss"], one.Claims["aud"] = other.tokenWith("").Claims["iss"], other.application
 	}
 
 	for name, change := range changes {
-		signings[name] = func(one *openid.IDToken) (string, error) {
+		signings[name] = func(one *openid.Token) (string, error) {
 			change(one)
 
 			return one.Sign()
@@ -91,7 +91,7 @@ func (s serverWithProviders) eachWrongToken(ctx context.Context, who, other iden
 }
 
 func (s serverWithProviders) writeTokens(
-	ctx context.Context, who identity, signings map[string]func(*openid.IDToken) (string, error),
+	ctx context.Context, who identity, signings map[string]func(*openid.Token) (string, error),
 ) (map[string]string, error) {
 	var failures []error
 
@@ -107,7 +107,7 @@ func (s serverWithProviders) writeTokens(
 	return written, errors.Join(failures...)
 }
 
-func changedAfterItsSignature(token *openid.IDToken) (string, error) {
+func changedAfterItsSignature(token *openid.Token) (string, error) {
 	signed, err := token.Sign()
 	token.Claims["sub"] = "somebody-else"
 	changed, changeErr := token.Sign()

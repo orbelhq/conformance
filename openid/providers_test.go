@@ -84,7 +84,7 @@ func publishedKeys(t *testing.T, handler http.Handler, issuer string) map[string
 func TestSignsWithAKeyThatItPublishes(t *testing.T) {
 	google, apple, handler := startProviders(t)
 
-	added, err := google.AddKey()
+	added, err := google.AddKey(RS256)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -94,7 +94,7 @@ func TestSignsWithAKeyThatItPublishes(t *testing.T) {
 
 	for _, one := range []struct {
 		provider *Provider
-		written  *IDToken
+		written  *Token
 	}{{google, changed}, {apple, apple.NewToken("a-subject", "an-application", "a-nonce")}} {
 		provider := one.provider
 

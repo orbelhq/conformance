@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"strings"
 
 	"github.com/orbelhq/conformance/api"
 )
@@ -25,6 +26,10 @@ func refusedUploads() []Check {
 			Rules: []string{"B7"}, Step: 10, Run: onDocumentOwner(refusesAFormForNoFile)},
 		{Says: "refuses JSON on a route that receives a file, even an optional one",
 			Rules: []string{"B7"}, Step: 10, Run: onDocumentOwner(refusesJSONForAFile)},
+		{Says: "refuses a form that is cut or not well written, and keeps nothing of it",
+			Rules: []string{"H25"}, Step: 10, Run: onDocumentOwner(refusesUnreadableForms)},
+		{Says: "refuses a cut form even when its file can be left out",
+			Rules: []string{"H25"}, Step: 10, Run: onDocumentOwner(refusesACutFormForAnOptionalFile)},
 		{Says: "names the field whose file is missing",
 			Rules: []string{"B7"}, Step: 10, Run: onDocumentOwner(namesAMissingFile)},
 	}
@@ -89,6 +94,44 @@ func (o documentOwner) sendFormWithoutFile(ctx context.Context, address string) 
 	headers["Content-Type"] = "multipart/form-data; boundary=end-of-part"
 
 	return o.client.Send(ctx, api.Request{Method: http.MethodPost, Path: address, Body: form, Headers: headers})
+}
+
+func refusesUnreadableForms(ctx context.Context, server documentServer, owner documentOwner) error {
+	file := newPDF()
+
+	request, err := owner.uploadRequest(documents, file, outcomeDone)
+	if err != nil {
+		return err
+	}
+
+	untilTheFile, _, _ := strings.Cut(request.Body, file.mark)
+	refusals := checkEach(map[string]string{
+		"cut in its file":          untilTheFile + file.mark,
+		"cut before its end":       request.Body[:strings.LastIndex(request.Body, "\r\n--")],
+		"parts without a name":     strings.ReplaceAll(request.Body, "form-data; name=", "form-data; title="),
+		"a header without a colon": strings.ReplaceAll(request.Body, "Content-Disposition:", "Content-Disposition"),
+	}, func(body string) error {
+		request.Body = body
+
+		return owner.client.Send(ctx, request).RefusesWith(http.StatusBadRequest, "invalid_form")
+	})
+
+	return errors.Join(refusals, server.erases(ctx, file))
+}
+
+// refusesACutFormForAnOptionalFile checks that a cut form is not taken for one that leaves the file out.
+func refusesACutFormForAnOptionalFile(ctx context.Context, _ documentServer, owner documentOwner) error {
+	kept := newPDF()
+
+	document, err := owner.createDocument(ctx, kept)
+	request, requestErr := owner.uploadRequest(document+"/replace-file", newPDF(), outcomeDone)
+	request.Body = request.Body[:len(request.Body)/2]
+
+	return errors.Join(
+		err, requestErr,
+		owner.client.Send(ctx, request).RefusesWith(http.StatusBadRequest, "invalid_form"),
+		owner.receives(ctx, document, kept),
+	)
 }
 
 func refusesJSONForAFile(ctx context.Context, _ documentServer, owner documentOwner) error {

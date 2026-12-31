@@ -85,6 +85,9 @@ and those named below.
 - In `faults/inner-class`, the action `OpenDoor`, at `POST /v1/doors`, receives the class `DoorKeeper`, which asks to receive
   the class with which the core finds who calls. The core builds this class and uses it at each request, but keeps it for
   itself. When the compiler of the language refuses it, `program` ends with this refusal, which names `DoorKeeper`.
+- In `faults/both-kinds-of-keys`, the route `POST /v1/greetings` accepts both `ApiKeys` and
+  `SignedRequests`. The refusal names the address of the route. The checks give
+  `API_KEY_PREFIX` and `ENCRYPTION_KEY`, and the folder holds the migrations that both kinds of keys ask for.
 - In `faults/feature-input` and `faults/feature-answer`, `GET /v1/quotes` is behind a feature and names another action for
   the time when it is closed. This action receives another input, or gives another answer.
 - In `faults/scattered-middlewares`, two domains, `Doors` and `Windows`, each write a global middleware in
@@ -604,13 +607,16 @@ expect a refusal without them.
 | `POST /v1/admin-greetings` | The guard `AdminOnly`, with a session or an API key | Answers 204 |
 | `GET /v1/badge-profiles/current` | A signed in user, or a badge | The same action as `GET /v1/profiles/current` |
 | `POST /v1/badge-admin-greetings` | The guard `AdminOnly`, with a session or a badge | Answers 204 |
-| `POST /v1/transfers` | A signed in user, or a signed request | Receives `amount`, an integer, required. Stores a transfer of the caller, then answers 201 with its `id` and `amount`. An amount under 1 is refused with the conflict `empty_transfer`, inside the transaction |
+| `POST /v1/transfers` | A signed in user, or a signed request | Receives `amount`, an integer, required. The route also says `header('X-Reference', 'reference')`: a text, `null` by default, which changes nothing. Stores a transfer of the caller, then answers 201 with its `id` and `amount`. An amount under 1 is refused with the conflict `empty_transfer`, inside the transaction |
 | `GET /v1/transfers` | A signed in user, or a signed request | A page of the transfers of the caller, with the same fields |
 | `GET /v1/transfers/{transferId}` | A signed in user, or a signed request | One transfer of the caller |
 
 The four addresses of `/v1/api-keys` come from the core, because some routes accept a program. The routes of the
 transfers say `accepts(SignedRequests)`, the two that accept an API key say
 `accepts(ApiKeys)`, and the two that accept a badge say `accepts(BadgeCallers)`.
+
+Beside this folder, `plain-api-keys` holds the same project without its domain `Transfers`, with its own `program` and
+`migrations`: no route accepts a signed request.
 
 ## The witness that stores files
 

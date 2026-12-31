@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"time"
 
 	"github.com/orbelhq/conformance/api"
 	"github.com/orbelhq/conformance/program"
@@ -26,6 +27,9 @@ const (
 	slowNote    = "slow"
 	endlessNote = "endless"
 	deadlyNote  = "deadly"
+
+	// Printing the text `slow` lasts this long.
+	printingTime = 4 * time.Second
 
 	// The witness writes these events in the logs, before a long work and before the death of its process.
 	printerBusy   = "printer.busy"

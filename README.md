@@ -40,7 +40,7 @@ nobody signs in with Google or Apple on it. One suite at a time can play them.
 
 ## What is checked
 
-[rules/rules.txt](rules/rules.txt) lists the 265 rules that a common test must prove, each with its step. The tests of
+[rules/rules.txt](rules/rules.txt) lists the 266 rules that a common test must prove, each with its step. The tests of
 this repository refuse a rule of a finished step that has no check. Steps 2 and 3 are finished: the settings, the logs,
 and a request from its address to its answer. Step 5, the assembly, is finished too. Step 4, the database, and
 step 6, the security, still have rules without a check.

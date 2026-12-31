@@ -27,13 +27,15 @@ func messageChannels() []Check {
 			Rules: []string{"B2"}, Step: 10, Run: onWitnessIn("notifications", refusesWithoutACompanySetting)},
 		{Says: "refuses to start with a wrong line of the channels, on the machine of a developer too",
 			Rules: []string{"B31", "B38"}, Step: 10, Run: onWitnessIn("notifications", refusesWrongLines)},
+		{Says: "refuses to start with a notification at a fixed time, on the machine of a developer too",
+			Rules: []string{"F1"}, Step: 10, Run: onWitnessIn("notifications", refusesAScheduledNotification)},
 	}
 }
 
 // startWithCompanies gives every setting that the companies need: only what the check looks for is wrong. No company is
 // called.
 func startWithCompanies(more program.Settings) program.Settings {
-	settings := companySettings(slices.Repeat([]string{"127.0.0.1:9"}, 4))
+	settings := companySettings(slices.Repeat([]string{"127.0.0.1:9"}, len(companySettingNames())))
 	maps.Copy(settings, more)
 
 	return settings
@@ -117,8 +119,12 @@ func refusesWrongLines(ctx context.Context, witness Witness) error {
 	return refusesEachFolder(ctx, witness, folders, startWithCompanies)
 }
 
-// refusesEachFolder starts each of these faulty projects with its tables and with right settings: only the lines of its
-// channels are wrong.
+func refusesAScheduledNotification(ctx context.Context, witness Witness) error {
+	return refusesEachFolder(ctx, witness, []string{"scheduled-notification"}, startWithCompanies)
+}
+
+// refusesEachFolder starts each of these faulty projects with its tables and with right settings: only the fault that
+// its folder names is wrong.
 func refusesEachFolder(
 	ctx context.Context, witness Witness, folders []string, settingsWith func(program.Settings) program.Settings,
 ) error {

@@ -23,10 +23,7 @@ func asksAnotherCompanyAtOnce(ctx context.Context, server notifier) error {
 
 		first.willAskToWait("120")
 
-		for number, status := range []int{
-			http.StatusUnauthorized, http.StatusPaymentRequired, http.StatusForbidden, http.StatusTooManyRequests,
-			http.StatusServiceUnavailable,
-		} {
+		for number, status := range clearRefusals() {
 			first.willAnswerStatuses(status)
 
 			if err := server.goesTo(ctx, phoneNumber(failoverCountry, number), "0 1"); err != nil {
@@ -42,6 +39,14 @@ func asksAnotherCompanyAtOnce(ctx context.Context, server notifier) error {
 
 		return nil
 	})
+}
+
+// clearRefusals are the statuses of a company that sent nothing for sure.
+func clearRefusals() []int {
+	return []int{
+		http.StatusUnauthorized, http.StatusPaymentRequired, http.StatusForbidden, http.StatusTooManyRequests,
+		http.StatusServiceUnavailable,
+	}
 }
 
 // beginsAgainWithTheFirstCompany makes both companies refuse the first try: none of them can have sent the message.

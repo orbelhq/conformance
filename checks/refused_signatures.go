@@ -94,11 +94,11 @@ func refusesWrongParameters(ctx context.Context, partner signingPartner) error {
 	return partner.refusesEach(ctx, requests)
 }
 
-// transferWithEveryHeader sends all the headers that must be signed.
+// transferWithEveryHeader sends all the headers that must be signed. The route reads `X-Reference`.
 func transferWithEveryHeader() api.Request {
 	request := transferOf(1)
 	request.Headers = map[string]string{
-		"Idempotency-Key": newIdempotencyKey(), "If-Match": `"1"`, "If-None-Match": `"2"`,
+		"Idempotency-Key": newIdempotencyKey(), "If-Match": `"1"`, "If-None-Match": `"2"`, "X-Reference": "rent",
 	}
 
 	return request
@@ -120,7 +120,7 @@ func refusesUnsignedParts(ctx context.Context, partner signingPartner) error {
 
 	for _, name := range []string{
 		"@method", "@authority", "@path", "@query",
-		"content-type", "content-digest", "idempotency-key", "if-match", "if-none-match",
+		"content-type", "content-digest", "idempotency-key", "if-match", "if-none-match", "x-reference",
 	} {
 		signature := partner.newSignature()
 		signature.unsigned = []string{name}
@@ -143,6 +143,7 @@ func refusesChangedRequests(ctx context.Context, partner signingPartner) error {
 		"another idempotency key":     func(r *api.Request) { r.Headers["Idempotency-Key"] = newIdempotencyKey() },
 		"no idempotency key":          func(r *api.Request) { delete(r.Headers, "Idempotency-Key") },
 		"another version":             func(r *api.Request) { r.Headers["If-Match"] = `"3"` },
+		"another reference":           func(r *api.Request) { r.Headers["X-Reference"] = "gift" },
 	} {
 		request := partner.newSignature().sign(transferWithEveryHeader())
 		change(&request)

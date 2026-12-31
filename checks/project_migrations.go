@@ -60,7 +60,7 @@ func (p project) approve(name, sql string) error {
 // databaseFolder is the name that a project gives to the folder of its database, as in `migrations/postgresql/`. A
 // project without an address uses SQLite.
 func (p project) databaseFolder() string {
-	scheme, _, hasAddress := strings.Cut(p.program.Database, "://")
+	scheme, _, hasAddress := strings.Cut(p.settings["DATABASE_URL"], "://")
 	if !hasAddress {
 		return "sqlite"
 	}

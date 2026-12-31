@@ -641,7 +641,7 @@ moment in one check, and the worker goes on by itself. Other checks cut or freez
 alone, which change nothing.
 
 `ages/sqlite/files.sql`, `ages/postgresql/files.sql` and `ages/mysql/files.sql` hold SQL written for the tables of the core,
-one for each database. It moves 23 hours back every moment that the core compares with the 24 hours of a file that no
+one for each database. Each one moves 23 hours back every moment that the core compares with the 24 hours of a file that no
 action kept, for all the files. A check runs the file of its database as a migration, while no server runs.
 
 An action that receives `outcome` ends with it, once it has done and saved everything else: `done` changes nothing,

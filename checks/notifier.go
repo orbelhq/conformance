@@ -21,6 +21,8 @@ type notifier struct {
 	// companies carry the SMS, in the order in which the witness names them.
 	companies []*calledService
 	whatsapp  *calledService
+	// tokenCompany carries SMS too, and gives a token before each one.
+	tokenCompany *calledService
 }
 
 func onNotifier(run func(context.Context, notifier) error) func(context.Context, Witness) error {
@@ -32,22 +34,27 @@ func startNotifier(
 	settings program.Settings, run func(context.Context, notifier) error,
 ) func(context.Context, project) error {
 	return func(ctx context.Context, own project) error {
-		services, hosts := startCalledServices(4)
+		services, hosts := startCalledServices(len(companySettingNames()))
 		defer closeAll(services)
 
 		all := companySettings(hosts)
 		maps.Copy(all, settings)
 
 		return own.withServer(ctx, all, func(ctx context.Context, server projectServer) error {
-			return run(ctx, notifier{server, services[:3], services[3]})
+			return run(ctx, notifier{server, services[:3], services[3], services[4]})
 		})
 	}
 }
 
-// companySettings gives an address to each company, in the order in which the witness names them.
+// companySettingNames follows the order in which the witness names the companies.
+func companySettingNames() []string {
+	return []string{"ALPHA_SMS_URL", "BETA_SMS_URL", "GAMMA_SMS_URL", "META_WHATSAPP_URL", "DELTA_SMS_URL"}
+}
+
+// companySettings gives an address to each company, in the order of their settings.
 func companySettings(hosts []string) program.Settings {
 	settings := privateHosts(hosts...)
-	for number, name := range []string{"ALPHA_SMS_URL", "BETA_SMS_URL", "GAMMA_SMS_URL", "META_WHATSAPP_URL"} {
+	for number, name := range companySettingNames() {
 		settings[name] = "http://" + hosts[number]
 	}
 

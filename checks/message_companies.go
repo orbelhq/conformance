@@ -113,8 +113,8 @@ func (n notifier) beginsTheTurnsAgain(ctx context.Context, redis proxiedStore) e
 	})
 }
 
-// sharesAsTheProjectSays reads the four lines of the witness. +2257 is in the line of `failover` and in the one of the
-// weights: the first line counts.
+// sharesAsTheProjectSays reads the lines of the witness whose companies ask for no token. +2257 is in the line of
+// `failover` and in the one of the weights: the first line counts.
 func sharesAsTheProjectSays(ctx context.Context, server notifier) error {
 	return server.whileWorkerRuns(ctx, func() error {
 		backedUp, err := server.shipTogether(ctx, phonesOf(failoverCountry+"7", 6))

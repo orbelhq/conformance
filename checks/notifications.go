@@ -13,11 +13,12 @@ import (
 )
 
 const (
-	// failoverCountry, weightedCountry and stickyCountry begin the phone numbers of a line of the witness.
+	// failoverCountry, weightedCountry, stickyCountry and tokenCountry begin the phone numbers of a line of the witness.
 	// anyCountry is for its last line, where each company has its turn.
 	failoverCountry = "+225"
 	weightedCountry = "+226"
 	stickyCountry   = "+227"
+	tokenCountry    = "+229"
 	anyCountry      = "+228"
 
 	shippedNotification = "OrderShippedNotification"

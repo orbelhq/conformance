@@ -883,7 +883,7 @@ The message of `toWhatsapp` is `WhatsappMessage`, a class of the project in the 
 
 The jobs of `OrderShippedNotification` have a limit of 20 seconds.
 
-Four companies carry the messages. Each class receives its setting in its constructor, and catches nothing. To send, it
+Five companies carry the messages. Each class receives its setting in its constructor, and catches nothing. To send, it
 calls the address of this setting with `POST` and the JSON `{ "to": "…", "text": "…" }`:
 
 | Class | Setting |
@@ -892,6 +892,12 @@ calls the address of this setting with `POST` and the JSON `{ "to": "…", "text
 | `BetaSms` | `BETA_SMS_URL` |
 | `GammaSms` | `GAMMA_SMS_URL` |
 | `MetaWhatsapp` | `META_WHATSAPP_URL` |
+| `DeltaSms` | `DELTA_SMS_URL` |
+
+`DeltaSms` makes two calls for each message, as a company that wants a token does. The first one asks for the token: it
+goes to the same address, with `POST` and the JSON `{ "ask": "token" }`. The witness does not read the body of the answer.
+When this call fails, the error goes up, and no message is sent. The second call sends the message, and nothing is called
+after it.
 
 `Channels` has these lines for the SMS, in this order, and one for `toWhatsapp`, with `MetaWhatsapp`:
 
@@ -900,6 +906,7 @@ calls the address of this setting with `POST` and the JSON `{ "to": "…", "text
 | `+225` | `AlphaSms`, `BetaSms` | `failover` |
 | `+226`, `+2257` | `AlphaSms`, `BetaSms`, `GammaSms` | `weights` 3, 2 and 1 |
 | `+227` | `AlphaSms`, `BetaSms`, `GammaSms` | `sticky` |
+| `+229` | `DeltaSms`, `AlphaSms` | `failover` |
 | None | `AlphaSms`, `BetaSms`, `GammaSms` | Each has its turn |
 
 The folder `notifications/faults` holds other projects, each with its own `program` and its own `migrations`. Each one
@@ -917,6 +924,12 @@ lines for the SMS:
 | `sticky-and-weights` | `AlphaSms` and `BetaSms`, with `sticky`, then the `weights` 1 and 1 |
 | `prefix-on-last-line` | `AlphaSms`, only for `+225` |
 | `wrong-company` | `MetaWhatsapp`, which does not carry SMS |
+
+`notifications/faults/scheduled-notification` is one more of these projects, with the same lines as `notifications` for
+the SMS. The domain `Orders` has one more notification there, `ShopOpeningNotification`. Its only channel is `toSms`, which
+receives no field of an event: `to` is `+22890000000`, and `text` is `The shop is open.` No event leads to it. The file
+`OrderSchedules`, in the `EntryPoints` of `Orders`, holds one line,
+`Schedule::daily('08:00', ShopOpeningNotification::class)`.
 
 `no-company` must refuse to start in production. With `ENVIRONMENT=local` it starts, and its worker shows the text of
 each SMS in its terminal. The others must always refuse to start. When the compiler of the language refuses one of

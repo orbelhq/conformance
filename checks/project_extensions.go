@@ -48,7 +48,7 @@ func opensRoutesThatAcceptBadges(ctx context.Context, server apiKeyServer) error
 		{Method: http.MethodGet, Path: keys},
 		{Method: http.MethodPost, Path: keys, Body: "{" + field("name", keyName) + "}"},
 		{Method: http.MethodDelete, Path: keys + "/" + key.ID},
-		{Method: http.MethodDelete, Path: keys},
+		{Method: http.MethodPost, Path: revokeAllKeys},
 	} {
 		one.Headers = map[string]string{"Authorization": "Badge " + seller.id}
 		answer := seller.client.Send(ctx, one)

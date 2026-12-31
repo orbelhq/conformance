@@ -24,7 +24,7 @@ func (s *sharedProviders) publishedKeys() []Check {
 			Rules: []string{"J49"}, Step: 11, Run: s.onServer(followsNewKeys)},
 		{Says: "reads the keys once per minute at most, however many tokens name an unknown key",
 			Rules: []string{"J49"}, Step: 11, Run: onProviderWitness(onSQLiteProject(s.readsKeysRarely))},
-		{Says: "says that the service is not there when the provider does not give its keys",
+		{Says: "answers 503 without the keys of Google or Apple, reads them once they are there, then keeps them",
 			Rules: []string{"J49"}, Step: 11, Run: onProviderWitness(onSQLiteProject(s.waitsForHiddenKeys))},
 	}
 }
@@ -61,8 +61,6 @@ func (s serverWithProviders) signInTogether(ctx context.Context, on func(subject
 
 // followsNewKeys waits: a core can have read the keys just before the new one.
 func followsNewKeys(ctx context.Context, server serverWithProviders) error {
-	const patience, pause = 70 * time.Second, 5 * time.Second
-
 	who := server.onApple("ada")
 	err := server.signInAs(ctx, who).Is(http.StatusCreated)
 	added, keyErr := server.apple.AddKey()
@@ -73,8 +71,15 @@ func followsNewKeys(ctx context.Context, server serverWithProviders) error {
 
 	useNewKey := func(token *openid.IDToken) { token.UseKey(added) }
 
+	return opensWithinAMinute(ctx, func() api.Answer { return server.signInWithChanged(ctx, who, useNewKey) })
+}
+
+// opensWithinAMinute leaves pauses: every try to sign in counts. A core reads the keys once per minute at most.
+func opensWithinAMinute(ctx context.Context, signIn func() api.Answer) error {
+	const patience, pause = 70 * time.Second, 5 * time.Second
+
 	for start := time.Now(); ; {
-		err = server.signInWithChanged(ctx, who, useNewKey).Is(http.StatusCreated)
+		err := signIn().Is(http.StatusCreated)
 		if err == nil || time.Since(start) > patience {
 			return err
 		}
@@ -94,18 +99,41 @@ func (s *sharedProviders) readsKeysRarely(ctx context.Context, own project) erro
 	})
 }
 
-// waitsForHiddenKeys is alone with the providers: nobody can read their keys meanwhile. Its server has none yet.
+// waitsForHiddenKeys is alone with the providers: nobody can read their keys meanwhile. They hide them before the
+// start, when a core can read them already, and once more at the end, when the core knows them.
 func (s *sharedProviders) waitsForHiddenKeys(ctx context.Context, own project) error {
 	return s.alone(ctx, func(providers trustedProviders) error {
-		return providers.serve(keepSettings, func(ctx context.Context, server serverWithProviders) error {
-			return server.onEachProvider(func(who, _ identity) error {
-				who.provider.HideKeys()
-				defer who.provider.ShowKeysAgain()
+		providers.hideKeys()
+		defer providers.showKeysAgain()
 
+		return providers.serve(keepSettings, func(ctx context.Context, server serverWithProviders) error {
+			hidden := server.onEachProvider(func(who, _ identity) error {
 				return errors.Join(hasNoKeys(server.signInAs(ctx, who)), hasNoKeys(server.signInAs(ctx, who)))
 			})
+
+			providers.showKeysAgain()
+
+			shown := server.onEachProvider(func(who, _ identity) error {
+				return opensWithinAMinute(ctx, func() api.Answer { return server.signInAs(ctx, who) })
+			})
+
+			providers.hideKeys()
+
+			return errors.Join(hidden, shown, server.onEachProvider(func(who, _ identity) error {
+				return server.signInAs(ctx, who).Is(http.StatusCreated)
+			}))
 		})(ctx, own)
 	})
+}
+
+func (p trustedProviders) hideKeys() {
+	p.Google.HideKeys()
+	p.Apple.HideKeys()
+}
+
+func (p trustedProviders) showKeysAgain() {
+	p.Google.ShowKeysAgain()
+	p.Apple.ShowKeysAgain()
 }
 
 func hasNoKeys(answer api.Answer) error {

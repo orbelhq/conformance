@@ -49,7 +49,7 @@ func limitsTheSMSOfADay(ctx context.Context, server smsServer) error {
 
 	return errors.Join(
 		err,
-		teammate.changesPhoneOnly(ctx, smsLeft, newCanadianPhones(smsPerDay, 2*smsLeft)),
+		teammate.asksForNewPhonesTogether(ctx, newCanadianPhones(smsPerDay, 2*smsLeft), smsLeft),
 		server.sendsNoMoreCode(ctx, teammate),
 		// The SMS to the old phone does not count in the day.
 		server.sentInAll(ctx, smsPerDay+1),
@@ -81,8 +81,8 @@ func (s smsServer) askForStrangers(ctx context.Context) error {
 	return errors.Join(failures...)
 }
 
-// changesPhoneOnly asks for all these phones at the same time. The limit has room for `room` of them.
-func (u user) changesPhoneOnly(ctx context.Context, room int, phones []string) error {
+// asksForNewPhonesTogether asks for all these phones at the same time. The server must accept `expected` of them.
+func (u user) asksForNewPhonesTogether(ctx context.Context, phones []string, expected int) error {
 	waiting := make(chan string, len(phones))
 	for _, phone := range phones {
 		waiting <- phone
@@ -91,8 +91,8 @@ func (u user) changesPhoneOnly(ctx context.Context, room int, phones []string) e
 	answers := atOnce(len(phones), func() api.Answer { return u.askForNewPhone(ctx, <-waiting) })
 
 	accepted, err := countOf(answers, http.StatusAccepted, http.StatusTooManyRequests)
-	if accepted != room {
-		err = errors.Join(err, fmt.Errorf("%d new phones were accepted together, expected %d", accepted, room))
+	if accepted != expected {
+		err = errors.Join(err, fmt.Errorf("%d new phones were accepted together, expected %d", accepted, expected))
 	}
 
 	return err

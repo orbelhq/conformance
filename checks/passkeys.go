@@ -180,7 +180,11 @@ func (s authServer) signRequest(
 }
 
 func (s authServer) sendSignature(ctx context.Context, request passkeyRequest, credential string) api.Answer {
-	return s.client.Post(ctx, "/v1/passkey-sessions", request.body(credential))
+	return s.client.Send(ctx, request.signedBy(credential))
+}
+
+func (r passkeyRequest) signedBy(credential string) api.Request {
+	return api.Request{Method: http.MethodPost, Path: "/v1/passkey-sessions", Body: r.body(credential)}
 }
 
 func isWrongPasskey(answer api.Answer) error {

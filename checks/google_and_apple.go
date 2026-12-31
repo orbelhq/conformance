@@ -39,7 +39,7 @@ func googleAndAppleChecks() []Check {
 	all := slices.Concat(
 		providers.providerStarts(), providers.tokenRefusals(), providers.nonces(), providers.publishedKeys(),
 		providers.firstSignIns(), providers.accountLinks(), providers.lastSignInMethods(), providers.linksOfSuspendedUsers(),
-		providers.erasedUsers(), providers.appleTokens(), providers.linksWithMFA(),
+		providers.erasedUsers(), providers.appleTokens(), providers.linksWithMFA(), providers.sharedSignInLimits(),
 	)
 
 	for number := range all {

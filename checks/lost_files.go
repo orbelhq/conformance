@@ -14,17 +14,20 @@ import (
 	"github.com/orbelhq/conformance/program"
 )
 
+// twoCleanings is enough to wait twice for the cleaning of the core, which comes every minute.
+const twoCleanings = 4 * time.Minute
+
 // lostFiles checks what a killed server leaves: a file that no action kept, because its transaction never ended.
 func lostFiles() []Check {
 	return eachOn(onFileWitness, slices.Concat(
 		onEachDatabase(
 			Check{Says: "erases after 24 hours a file that arrived when the server was killed",
-				Rules: []string{"B6"}, Step: 10},
+				Rules: []string{"B6", "P21"}, Step: 10, Limit: twoCleanings},
 			onDisk(erasesALostFile(newPDF(), uploadToSlowAction)),
 		),
 		onEachDatabase(
 			Check{Says: "erases after 24 hours a file that the project made when the server was killed",
-				Rules: []string{"B41", "B6"}, Step: 10},
+				Rules: []string{"B41", "B6", "P21"}, Step: 10, Limit: twoCleanings},
 			onDisk(erasesALostFile(newReport(), addReportToSlowAction)),
 		),
 	))

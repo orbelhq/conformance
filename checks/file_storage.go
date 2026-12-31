@@ -79,9 +79,9 @@ func (s fileStorage) holdsNothingOf(ctx context.Context, file sentFile) error {
 	return err
 }
 
-// workerErases starts the worker and waits: no rule says how often it looks.
+// workerErases starts the worker and waits: the core cleans every minute, and then needs a moment.
 func (p documentProject) workerErases(ctx context.Context, file sentFile) error {
 	return p.whileWorkerRuns(ctx, func() error {
-		return askUntilRight(ctx, func() error { return p.holdsNothingOf(ctx, file) })
+		return askWithin(ctx, time.Minute+20*time.Second, func() error { return p.holdsNothingOf(ctx, file) })
 	})
 }

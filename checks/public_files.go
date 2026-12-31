@@ -24,6 +24,8 @@ func publicFiles() []Check {
 			Rules: []string{"B42", "B9"}, Step: 10, Run: onDocumentOwner(downloadsPublicFile(newPDF()))},
 		{Says: "sends as a download a public SVG image, which can hold code",
 			Rules: []string{"B42", "B9"}, Step: 10, Run: onDocumentOwner(downloadsPublicFile(newSVG()))},
+		{Says: "refuses to start with a public route of file that has a guard, which a cache never asks again",
+			Rules: []string{"B42"}, Step: 10, Run: onFileWitness(refusesAGuardedPublicFile)},
 	}
 }
 
@@ -120,4 +122,10 @@ func downloadsPublicFile(file sentFile) func(context.Context, documentServer, do
 
 		return errors.Join(err, isAttachment(answer))
 	}
+}
+
+func refusesAGuardedPublicFile(ctx context.Context, witness Witness) error {
+	refusal := startRefusal{keysInDatabase(), []string{pictures}}
+
+	return onSQLiteProject(refusesWithItsTables(refusal))(ctx, faultyWitness(witness, "guarded-public-file"))
 }

@@ -48,7 +48,7 @@ func providerStartSettings() (program.Settings, error) {
 
 	team, teamErr := openid.NewAppleTeam()
 	own, err := providerSettings(team)
-	settings := emailSettings("smtps", closedService)
+	settings := emailSettings(smtpsScheme, closedService)
 	maps.Copy(settings, authSettings())
 	maps.Copy(settings, withPrivateHost(own, closedService))
 

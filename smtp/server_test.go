@@ -1,6 +1,7 @@
 package smtp
 
 import (
+	"context"
 	"crypto/tls"
 	"crypto/x509"
 	"errors"
@@ -9,7 +10,8 @@ import (
 	"testing"
 )
 
-const letter = "From: shop@example.com\r\nTo: ada@example.com\r\nMessage-ID: <1@example.com>\r\n" +
+const letter = "From: =?utf-8?Q?=C3=89picerie?= <shop@example.com>\r\n" +
+	"To: ada@example.com\r\nMessage-ID: <1@example.com>\r\n" +
 	"Subject: =?utf-8?B?UmXDp3U=?=\r\nContent-Type: text/plain; charset=utf-8\r\n" +
 	"Content-Transfer-Encoding: base64\r\n\r\nSGVsbG8KLgpBZGE=\r\n"
 
@@ -23,6 +25,14 @@ type trustedServer struct {
 func startServer(t *testing.T) trustedServer {
 	t.Helper()
 
+	return startServerWith(t, Listen)
+}
+
+func startServerWith(
+	t *testing.T, listen func(context.Context, string, tls.Certificate) (*Server, error),
+) trustedServer {
+	t.Helper()
+
 	authority, err := NewAuthority()
 	if err != nil {
 		t.Fatal(err)
@@ -33,7 +43,7 @@ func startServer(t *testing.T) trustedServer {
 		t.Fatal(err)
 	}
 
-	server, err := Listen(t.Context(), certificate)
+	server, err := listen(t.Context(), AnyFreeAddress, certificate)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -104,7 +114,7 @@ func TestReadsAnEmail(t *testing.T) {
 	}
 
 	message, err := tries[0].Read()
-	expected := Message{"<1@example.com>", "shop@example.com", "ada@example.com", "Reçu", "Hello\n.\nAda"}
+	expected := Message{"<1@example.com>", "Épicerie", "shop@example.com", "ada@example.com", "Reçu", "Hello\n.\nAda"}
 
 	if err != nil || message != expected {
 		t.Errorf("read %q, %v", message, err)

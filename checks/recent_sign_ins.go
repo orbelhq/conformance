@@ -46,7 +46,7 @@ func asksForARecentSignIn(ctx context.Context, own project, database *databases.
 
 // migrateWithOldSessionStore gives the settings that the package auth and its emails need, even to migrate.
 func (p project) migrateWithOldSessionStore(ctx context.Context, database *databases.Database) error {
-	maps.Copy(p.settings, emailSettings("smtps", "127.0.0.1:9"))
+	maps.Copy(p.settings, emailSettings(smtpsScheme, "127.0.0.1:9"))
 	maps.Copy(p.settings, authSettings())
 
 	return p.ageSessionStore(ctx, database)

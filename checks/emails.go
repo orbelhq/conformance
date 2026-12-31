@@ -65,7 +65,9 @@ func (i invitation) isWrittenIn(sent smtp.Try) error {
 		return err
 	}
 
-	expected := smtp.Message{ID: message.ID, From: shopEmail, To: i.email, Subject: i.subject, Text: i.text}
+	expected := smtp.Message{
+		ID: message.ID, SenderName: message.SenderName, From: shopEmail, To: i.email, Subject: i.subject, Text: i.text,
+	}
 	if message.ID == "" || message != expected || sent.Sender != shopEmail {
 		return fmt.Errorf("the e-mail of %s is %q, expected %q with a Message-ID", sent.Sender, message, expected)
 	}

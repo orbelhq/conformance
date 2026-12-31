@@ -28,7 +28,7 @@ func refusesWrongAuthKeys(ctx context.Context, witness Witness) error {
 		"absent": "", "too short": short, "nothing after the comma": authKey + ",", "nothing before it": "," + authKey,
 		"too short after the comma": authKey + "," + short, "too short before it": short + "," + authKey,
 	}, func(key string) error {
-		settings := emailSettings("smtps", "127.0.0.1:9")
+		settings := emailSettings(smtpsScheme, "127.0.0.1:9")
 		if key != "" {
 			settings["AUTH_KEY"] = key
 		}
@@ -40,7 +40,7 @@ func refusesWrongAuthKeys(ctx context.Context, witness Witness) error {
 // refusesAuthProject starts a project of the folder `auth/faults`. Its settings are right.
 func refusesAuthProject(name string, says ...string) func(context.Context, Witness) error {
 	return onAuthWitness(func(ctx context.Context, witness Witness) error {
-		settings := emailSettings("smtps", "127.0.0.1:9")
+		settings := emailSettings(smtpsScheme, "127.0.0.1:9")
 		settings["AUTH_KEY"] = authKey
 
 		return startRefusal{settings, says}.check(ctx, faultyWitness(witness, name))

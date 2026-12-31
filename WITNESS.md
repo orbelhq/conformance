@@ -973,15 +973,24 @@ project takes as they are, line breaks included. It keeps a new `Invitation`, wh
 with only its identifier, and answers 201 with its `id`. `InvitationNotification` listens to this event. Its only channel
 is `toEmail`: it reads the invitation with the `Queries`, and gives these three texts to the `EmailMessage`.
 
-`EMAIL_URL` is `smtps://shop:s3cret-of-the-mail@127.0.0.1:41025`, with another port each time, and `EMAIL_FROM` is
-`shop@example.com`. `ALLOWED_PRIVATE_HOSTS` names this server. `SSL_CERT_FILE` names a file in the PEM format: the
-certificate of the only authority to trust. `program` makes the language trust it with the usual setting of this language,
-and gives nothing about it to the core. In one check, the server shows a certificate of another authority, then one for
-another name.
+`EMAIL_URL` is `smtps://shop:s3cret%40of-the-mail@127.0.0.1:41025`, with another port each time, and `EMAIL_FROM` is
+`shop@example.com`. The password holds an `@`, written `%40` as in any address. `ALLOWED_PRIVATE_HOSTS` names this server
+with its port, even when `EMAIL_URL` has none. `SSL_CERT_FILE` names a file in the PEM format: the certificate of the only
+authority to trust. `program` makes the language trust it with the usual setting of this language, and gives nothing about
+it to the core.
 
-These checks give no `SSL_CERT_FILE`: one with a server that cannot encrypt, whose address begins with `smtp://`, one
-without `EMAIL_URL` or without `EMAIL_FROM`, which the start refuses, and one with `ENVIRONMENT=local` and neither of them,
-where the worker shows the text of the e-mail in its terminal.
+Some checks change these settings, and the project does nothing for them:
+
+- The address begins with `smtp://`. The server encrypts when the core asks for it with `STARTTLS`, refuses to do it,
+  or cannot encrypt.
+- The address has no port. The server then listens on the port 465 with `smtps://`, and 587 with `smtp://`.
+- `EMAIL_FROM` is `Épicerie de Grâce <shop@example.com>`.
+- The server shows a certificate of another authority, or one for another name.
+- `EMAIL_URL` or `EMAIL_FROM` is absent or badly written, and the project must refuse to start.
+
+These checks give no `SSL_CERT_FILE`: the one with a server that cannot encrypt, those where the project must refuse to
+start, and one with `ENVIRONMENT=local` and neither `EMAIL_URL` nor `EMAIL_FROM`, where the worker shows the text of the
+e-mail in its terminal.
 
 ## The witness `auth`
 

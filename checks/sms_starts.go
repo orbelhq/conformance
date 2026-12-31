@@ -16,7 +16,7 @@ func smsStarts() []Check {
 // refusesSMSProject starts a project of the folder `auth/faults` with right settings: only its code is wrong.
 func refusesSMSProject(name string, words ...string) func(context.Context, Witness) error {
 	return onAuthWitness(func(ctx context.Context, witness Witness) error {
-		settings := emailSettings("smtps", "127.0.0.1:9")
+		settings := emailSettings(smtpsScheme, "127.0.0.1:9")
 		settings["AUTH_KEY"] = authKey
 		settings["ALPHA_SMS_URL"] = "http://127.0.0.1:9"
 

@@ -17,15 +17,22 @@ import (
 
 // Message is an e-mail, as a person reads it.
 type Message struct {
-	ID      string
-	From    string
-	To      string
-	Subject string
-	Text    string
+	ID string
+	// SenderName is empty when the e-mail only shows the address of its sender.
+	SenderName string
+	From       string
+	To         string
+	Subject    string
+	Text       string
 }
 
 // Read parses the text of a try, as RFC 5322 and RFC 2045 describe it.
 func (t Try) Read() (Message, error) {
+	head, _, _ := strings.Cut(strings.ReplaceAll(t.Text, "\r\n", "\n"), "\n\n")
+	if strings.ContainsFunc(head, func(one rune) bool { return one > unicode.MaxASCII }) {
+		return Message{}, errors.New("a header is not in ASCII, and this server does not offer SMTPUTF8")
+	}
+
 	parsed, err := mail.ReadMessage(strings.NewReader(t.Text))
 	if err != nil {
 		return Message{}, fmt.Errorf("the e-mail cannot be read: %w", err)
@@ -38,20 +45,23 @@ func (t Try) Read() (Message, error) {
 	to, toErr := onlyAddress(parsed.Header, "To")
 	text, textErr := plainText(textproto.MIMEHeader(parsed.Header), parsed.Body)
 
-	return Message{parsed.Header.Get("Message-ID"), from, to, subject, text}, errors.Join(err, fromErr, toErr, textErr)
+	return Message{
+		ID: parsed.Header.Get("Message-ID"), SenderName: from.Name, From: from.Address, To: to.Address,
+		Subject: subject, Text: text,
+	}, errors.Join(err, fromErr, toErr, textErr)
 }
 
-func onlyAddress(header mail.Header, name string) (string, error) {
+func onlyAddress(header mail.Header, name string) (mail.Address, error) {
 	addresses, err := header.AddressList(name)
 	if err != nil {
-		return "", fmt.Errorf("the header %s: %w", name, err)
+		return mail.Address{}, fmt.Errorf("the header %s: %w", name, err)
 	}
 
 	if len(addresses) != 1 {
-		return "", fmt.Errorf("the header %s has %d addresses", name, len(addresses))
+		return mail.Address{}, fmt.Errorf("the header %s has %d addresses", name, len(addresses))
 	}
 
-	return addresses[0].Address, nil
+	return *addresses[0], nil
 }
 
 // plainText gives the text, even when a page in HTML comes beside it.

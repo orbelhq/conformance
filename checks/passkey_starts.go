@@ -36,7 +36,7 @@ func refusesWrongPasskeyDomains(ctx context.Context, witness Witness) error {
 	return checkEach(map[string]string{
 		"absent": "", "an address": "https://" + domainOfPasskeys,
 	}, func(domain string) error {
-		settings := emailSettings("smtps", "127.0.0.1:9")
+		settings := emailSettings(smtpsScheme, "127.0.0.1:9")
 		maps.Copy(settings, authSettings())
 
 		if domain != "" {
@@ -57,7 +57,7 @@ func refusesPasskeysWithoutAnotherSignIn(ctx context.Context, witness Witness) e
 
 // refusesPasskeyProject starts a project of the folder `auth/faults`. A sentence of its refusal holds one of the words.
 func refusesPasskeyProject(ctx context.Context, witness Witness, name string, words ...string) error {
-	settings := emailSettings("smtps", "127.0.0.1:9")
+	settings := emailSettings(smtpsScheme, "127.0.0.1:9")
 	maps.Copy(settings, authSettings())
 	maps.Copy(settings, passkeySettings())
 

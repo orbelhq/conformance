@@ -22,7 +22,7 @@ go run . -step 3 ../php-framework/tests/Witness
 | `-shard 1/2` | Only the first of two parts of the checks, to share them between two machines: the other one does `-shard 2/2`. Each check is in exactly one part, and the checks with a long limit are spread. Give every machine the same commit and the same other options |
 | `-rule H6` | Only the checks of this rule |
 | `-short` | Leaves out each check that takes more than 10 minutes, and names it: today, the 25 minutes of `M10`. Do that check in a second command, with `-rule M10` and without `-short` |
-| `-no-auth` | For the CI of a core, which has no witness of the package `auth`: leaves out each check that needs this package, and names it. The package itself never uses it |
+| `-no-auth` | For the CI of a core, which has no witness of the package `auth`: leaves out each check that needs this package, and names it. The CI of the package never gives it |
 | `-database postgresql://…` | One MySQL or PostgreSQL database for every server, instead of SQLite, for the first witness. It must be empty |
 | `-no-container` | For Go, Rust and Node.js, which build their classes in plain code: the refusal of a circle need not name it all |
 
@@ -36,8 +36,9 @@ From the step 10, one check gives no port in the address of its mail server. The
 
 ### Play Google and Apple
 
-From the step 11, the checks play Google and Apple, whose addresses no setting changes. On the machine of the checks, their
-names must lead to this machine, and the suite must have the right to open the port 443, which nothing else uses:
+From the step 11, the checks play Google and Apple, whose addresses no setting changes. With `-no-auth`, none does. On the
+machine of the checks, their names must lead to this machine, and the suite must have the right to open the port 443, which
+nothing else uses:
 
 ```bash
 echo '127.0.0.1 accounts.google.com www.googleapis.com appleid.apple.com' | sudo tee -a /etc/hosts

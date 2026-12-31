@@ -31,7 +31,7 @@ type selection struct {
 	hasContainer bool
 	// isShort leaves out the checks whose limit is over `longestShortCheck`.
 	isShort bool
-	// isWithoutAuth leaves out the checks of the package `auth`.
+	// isWithoutAuth leaves out the checks that need the package `auth`.
 	isWithoutAuth bool
 	shard         shard
 }

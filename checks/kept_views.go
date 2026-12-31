@@ -6,6 +6,8 @@ import (
 	"fmt"
 	"net/http"
 	"slices"
+
+	"github.com/orbelhq/conformance/program"
 )
 
 type describedPrice struct {
@@ -30,7 +32,9 @@ func keptViews() []Check {
 			{Says: "refuses to keep what is not a view, and names it",
 				Rules: rules, Step: 7, Run: onWitnessIn("cache/faults/kept-text", refusesToKeepAText)},
 			{Says: "neither reads the cache nor fills it on the route of the replica",
-				Rules: rules, Step: 7, Run: onCacheWitness(onSQLiteProject(withSQLiteReplica(readsTheReplicaWithoutTheCache)))},
+				Rules: rules, Step: 7, Run: onCacheWitness(onSQLiteProject(withSQLiteReplica(
+					program.Settings{"CACHE_STORE": "database"}, readsTheReplicaWithoutTheCache,
+				)))},
 		},
 	)
 }

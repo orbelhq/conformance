@@ -12,17 +12,18 @@ import (
 func replicas() []Check {
 	return []Check{
 		{Says: "reads the replica only when the route says it",
-			Rules: []string{"D13"}, Step: 4, Run: onSQLiteProject(withSQLiteReplica(readsFromTheReplica))},
+			Rules: []string{"D13"}, Step: 4, Run: onSQLiteProject(withSQLiteReplica(nil, readsFromTheReplica))},
 		{Says: "reads the main database when there is no replica",
 			Rules: []string{"D13"}, Step: 4, Run: readsWithoutAReplica},
 		{Says: "refuses to write during a read, in the main database and in its replica",
 			Rules: []string{"D2", "D17"}, Step: 4,
-			Run: onSQLiteProject(withSQLiteReplica(refusesToWriteInReadsOfBothDatabases))},
+			Run: onSQLiteProject(withSQLiteReplica(nil, refusesToWriteInReadsOfBothDatabases))},
 		{Says: "reads the sessions from the main database, even on the route of a replica",
 			Rules: []string{"D17"}, Step: 6,
-			Run: onAccountWitness(
-				onSQLiteProject(withSQLiteReplica(withAccountServer(nil, withMember(readsTheSessionFromTheMainDatabase)))),
-			)},
+			Run: onAccountWitness(onSQLiteProject(withSQLiteReplica(
+				program.Settings{"ENCRYPTION_KEY": encryptionKey("a")},
+				withAccountServer(nil, withMember(readsTheSessionFromTheMainDatabase)),
+			)))},
 	}
 }
 

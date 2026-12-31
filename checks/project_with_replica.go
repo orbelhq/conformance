@@ -3,6 +3,7 @@ package checks
 import (
 	"context"
 	"errors"
+	"maps"
 	"net/url"
 
 	"github.com/orbelhq/conformance/databases"
@@ -25,14 +26,17 @@ func (p project) addReplica(ctx context.Context, address string) error {
 }
 
 // withSQLiteReplica gives the project a second empty database as its replica: it never has what the main one stored.
-func withSQLiteReplica(run func(context.Context, project) error) func(context.Context, project) error {
+// The settings are for `migrate` too, which refuses to run without those that the project needs (L9).
+func withSQLiteReplica(
+	settings program.Settings, run func(context.Context, project) error,
+) func(context.Context, project) error {
 	return func(ctx context.Context, own project) error {
 		replica, err := program.EmptySQLite(own.program.Directory, "replica.db")
 		if err != nil {
 			return err
 		}
 
-		own.settings["ENCRYPTION_KEY"] = encryptionKey("a")
+		maps.Copy(own.settings, settings)
 
 		if err := own.addReplica(ctx, replica); err != nil {
 			return err

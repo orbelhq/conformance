@@ -136,13 +136,8 @@ func tellsAnEnd(link api.Link) bool {
 }
 
 func marksDeprecationsInOpenAPI(ctx context.Context, server *program.Server) error {
-	// An extension beside the paths can hold anything.
-	var document struct {
-		Paths map[string]json.RawMessage `json:"paths"`
-	}
-
-	answer := api.Client{Address: server.Address}.Get(ctx, "/openapi.json")
-	if err := answer.Read(http.StatusOK, &document); err != nil {
+	paths, err := pathsInOpenAPI(ctx, server)
+	if err != nil {
 		return err
 	}
 
@@ -155,12 +150,23 @@ func marksDeprecationsInOpenAPI(ctx context.Context, server *program.Server) err
 
 	for address, value := range expected {
 		path := address + "{countryCode}"
-		if written := deprecatedOf(document.Paths[path]); written != value {
+		if written := deprecatedOf(paths[path]); written != value {
 			failures = append(failures, fmt.Errorf("in OpenAPI, deprecated is %s for GET %s, expected %s", written, path, value))
 		}
 	}
 
 	return errors.Join(failures...)
+}
+
+func pathsInOpenAPI(ctx context.Context, server *program.Server) (map[string]json.RawMessage, error) {
+	// An extension beside the paths can hold anything.
+	var document struct {
+		Paths map[string]json.RawMessage `json:"paths"`
+	}
+
+	err := api.Client{Address: server.Address}.Get(ctx, "/openapi.json").Read(http.StatusOK, &document)
+
+	return document.Paths, err
 }
 
 // deprecatedOf reads the GET of a path. An absent deprecated is false, as OpenAPI says.

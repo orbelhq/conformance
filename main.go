@@ -17,7 +17,11 @@ import (
 	"github.com/orbelhq/conformance/program"
 )
 
-const lastStep = 15
+const (
+	lastStep = 15
+	// checksAtOnce is how many checks work with the core together.
+	checksAtOnce = 8
+)
 
 // selection says which checks to do.
 type selection struct {
@@ -81,7 +85,7 @@ func runChecks(ctx context.Context, witness program.Program, chosen selection) e
 
 	witness.Directory = path
 
-	results, err := run(ctx, witness, chosen.apply(checks.All()))
+	results, err := run(ctx, witness, chosen.apply(checks.All()), checksAtOnce)
 	if err != nil {
 		return err
 	}

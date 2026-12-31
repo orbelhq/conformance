@@ -13,18 +13,15 @@ import (
 	"github.com/orbelhq/conformance/program"
 )
 
-const (
-	checksAtOnce = 8
-	checkLimit   = 2 * time.Minute
-)
+const checkLimit = 2 * time.Minute
 
 type result struct {
 	check checks.Check
 	err   error
 }
 
-// run does the checks against one shared server, several at once, and gives the results in the order of the checks.
-func run(ctx context.Context, witness program.Program, chosen []checks.Check) ([]result, error) {
+// run does the checks against one shared server, `atOnce` together, and gives the results in the order of the checks.
+func run(ctx context.Context, witness program.Program, chosen []checks.Check, atOnce int) ([]result, error) {
 	server, err := witness.Serve(ctx, nil)
 	if err != nil {
 		return nil, err
@@ -32,7 +29,7 @@ func run(ctx context.Context, witness program.Program, chosen []checks.Check) ([
 
 	shared := checks.Witness{Program: witness, Server: server}
 	results := make([]result, len(chosen))
-	places := make(chan struct{}, checksAtOnce)
+	places := make(chan struct{}, atOnce)
 
 	var all sync.WaitGroup
 

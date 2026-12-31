@@ -26,6 +26,11 @@ go run . -step 3 ../php-framework/tests/Witness
 It prints one line for each check, with the rules that ask for it. When a check fails, the next line says what came and
 what was expected, and the command ends with an error.
 
+### Open the ports of a mail server
+
+From the step 10, one check gives no port in the address of its mail server. The suite must have the right to open the ports
+465 and 587, which nothing else uses. One suite at a time can open them.
+
 ### Play Google and Apple
 
 From the step 11, the checks play Google and Apple, whose addresses no setting changes. On the machine of the checks, their

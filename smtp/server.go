@@ -11,8 +11,11 @@ import (
 // The account that a program must use.
 const (
 	User     = "shop"
-	Password = "s3cret-of-the-mail"
+	Password = "s3cret@of-the-mail"
 )
+
+// AnyFreeAddress is an address of this machine, with a port that nothing uses.
+const AnyFreeAddress = "127.0.0.1:0"
 
 // Answer is what the server says to one e-mail.
 type Answer struct {
@@ -25,7 +28,10 @@ type Answer struct {
 // LostAnswer is not a status: the server has the message, and nobody knows it.
 const LostAnswer = 0
 
-const accepted = 250
+const (
+	accepted       = 250
+	signInRequired = 530
+)
 
 // Try is one e-mail that a program tried to send. Its text is empty when the server refused the address.
 type Try struct {
@@ -37,40 +43,66 @@ type Try struct {
 // Server keeps each try.
 type Server struct {
 	listener net.Listener
+	// startTLS is nil when the server does not know the command STARTTLS.
+	startTLS *tls.Config
 
-	mutex       sync.Mutex
-	answers     []Answer
-	tries       []Try
-	connections int
-	commands    int
+	mutex   sync.Mutex
+	answers []Answer
+	// signInRefusal is 0 when the server takes the right account.
+	signInRefusal   int
+	refusesStartTLS bool
+	refusedSignIns  int
+	tries           []Try
+	connections     int
+	commands        int
+	commandsInClear int
 }
 
 // Listen starts a server that speaks TLS from the first byte.
-func Listen(ctx context.Context, certificate tls.Certificate) (*Server, error) {
-	return listen(ctx, func(listener net.Listener) net.Listener {
-		return tls.NewListener(listener, &tls.Config{
-			Certificates: []tls.Certificate{certificate}, MinVersion: tls.VersionTLS12,
-		})
-	})
-}
-
-// ListenInClear starts a server that cannot encrypt anything.
-func ListenInClear(ctx context.Context) (*Server, error) {
-	return listen(ctx, func(listener net.Listener) net.Listener { return listener })
-}
-
-func listen(ctx context.Context, wrap func(net.Listener) net.Listener) (*Server, error) {
-	var configuration net.ListenConfig
-
-	listener, err := configuration.Listen(ctx, "tcp", "127.0.0.1:0")
+func Listen(ctx context.Context, address string, certificate tls.Certificate) (*Server, error) {
+	listener, err := listen(ctx, address)
 	if err != nil {
 		return nil, err
 	}
 
-	server := &Server{listener: wrap(listener), answers: []Answer{{accepted, accepted}}}
+	return serve(tls.NewListener(listener, tlsConfigWith(certificate)), nil), nil
+}
+
+// ListenWithStartTLS starts a server that encrypts when the program asks for it, as RFC 3207 describes it.
+func ListenWithStartTLS(ctx context.Context, address string, certificate tls.Certificate) (*Server, error) {
+	listener, err := listen(ctx, address)
+	if err != nil {
+		return nil, err
+	}
+
+	return serve(listener, tlsConfigWith(certificate)), nil
+}
+
+// ListenInClear starts a server that cannot encrypt anything.
+func ListenInClear(ctx context.Context) (*Server, error) {
+	listener, err := listen(ctx, AnyFreeAddress)
+	if err != nil {
+		return nil, err
+	}
+
+	return serve(listener, nil), nil
+}
+
+func listen(ctx context.Context, address string) (net.Listener, error) {
+	var configuration net.ListenConfig
+
+	return configuration.Listen(ctx, "tcp", address)
+}
+
+func tlsConfigWith(certificate tls.Certificate) *tls.Config {
+	return &tls.Config{Certificates: []tls.Certificate{certificate}, MinVersion: tls.VersionTLS12}
+}
+
+func serve(listener net.Listener, startTLS *tls.Config) *Server {
+	server := &Server{listener: listener, startTLS: startTLS, answers: []Answer{{accepted, accepted}}}
 	go server.accept()
 
-	return server, nil
+	return server
 }
 
 func (s *Server) accept() {
@@ -107,6 +139,27 @@ func (s *Server) WillAnswer(answers ...Answer) {
 // WillAccept takes every e-mail from now on.
 func (s *Server) WillAccept() { s.WillAnswer(Answer{accepted, accepted}) }
 
+// WillRefuseSignIns answers this status to every account, even the right one.
+func (s *Server) WillRefuseSignIns(status int) {
+	s.count(func() { s.signInRefusal, s.refusedSignIns = status, 0 })
+}
+
+// WillTakeSignIns takes the right account again.
+func (s *Server) WillTakeSignIns() { s.WillRefuseSignIns(0) }
+
+// WillRefuseStartTLS still offers STARTTLS, then refuses it, and offers to sign in in clear.
+func (s *Server) WillRefuseStartTLS() {
+	s.count(func() { s.refusesStartTLS = true })
+}
+
+// RefusedSignIns counts the refusals since the last call of WillRefuseSignIns.
+func (s *Server) RefusedSignIns() int {
+	s.mutex.Lock()
+	defer s.mutex.Unlock()
+
+	return s.refusedSignIns
+}
+
 // Tries gives the e-mails in the order in which they came.
 func (s *Server) Tries() []Try {
 	s.mutex.Lock()
@@ -129,6 +182,36 @@ func (s *Server) Commands() int {
 	defer s.mutex.Unlock()
 
 	return s.commands
+}
+
+// CommandsInClear counts those of these commands that came before the connection was encrypted.
+func (s *Server) CommandsInClear() int {
+	s.mutex.Lock()
+	defer s.mutex.Unlock()
+
+	return s.commandsInClear
+}
+
+// signInRefusalAfter gives the planned refusal and counts it, or gives 0. RFC 4954 gives 530 to MAIL, and the others to
+// AUTH.
+func (s *Server) signInRefusalAfter(command string) int {
+	s.mutex.Lock()
+	defer s.mutex.Unlock()
+
+	if s.signInRefusal == 0 || (s.signInRefusal == signInRequired) != (command == "MAIL") {
+		return 0
+	}
+
+	s.refusedSignIns++
+
+	return s.signInRefusal
+}
+
+func (s *Server) offersStartTLS() (offers, refuses bool) {
+	s.mutex.Lock()
+	defer s.mutex.Unlock()
+
+	return s.startTLS != nil, s.refusesStartTLS
 }
 
 func (s *Server) nextAnswer() Answer {

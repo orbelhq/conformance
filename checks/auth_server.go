@@ -93,7 +93,7 @@ func withAuthServerTrusting(
 		maps.Copy(own.settings, authSettings())
 		maps.Copy(own.settings, settings)
 
-		return own.withMailServer(ctx, trustedMail(trusted), func(ctx context.Context, mailed serverWithMail) error {
+		return own.withMailServer(ctx, trustedMailService(trusted), func(ctx context.Context, mailed serverWithMail) error {
 			return run(ctx, authServer{mailed})
 		})
 	}

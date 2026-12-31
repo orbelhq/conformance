@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"net/url"
 	"os"
 	"path/filepath"
 
@@ -19,6 +20,10 @@ const (
 	invitationTitle = "Votre invitation est arrivée"
 
 	invitationNotification = "InvitationNotification"
+
+	// smtpsScheme encrypts from the first byte. With startTLSScheme, the program asks the server to encrypt.
+	smtpsScheme    = "smtps"
+	startTLSScheme = "smtp"
 )
 
 // invitation is what the witness writes to a guest.
@@ -43,7 +48,7 @@ func onEmailServer(run func(context.Context, serverWithMail) error) func(context
 			return err
 		}
 
-		return own.withMailServer(ctx, trustedMail(trusted), run)
+		return own.withMailServer(ctx, trustedMailService(trusted), run)
 	})
 }
 
@@ -51,36 +56,72 @@ func onEmailProject(run func(context.Context, project) error) func(context.Conte
 	return onWitnessIn("emails", onSQLiteProject(run))
 }
 
+// mailService is how a mail server listens, and the certificate that it shows.
+type mailService struct {
+	mailCertificate
+
+	scheme string
+	// port is the usual port, which EMAIL_URL leaves out. When it is empty, the server takes a free port, and EMAIL_URL
+	// names it.
+	port string
+	// sender is what EMAIL_FROM holds.
+	sender string
+}
+
 // mailCertificate is the certificate of a mail server, and the only authority that the witness trusts.
 type mailCertificate struct {
 	trusted, signedBy smtp.Authority
-	host              string
+	certifiedHost     string
 }
 
-func trustedMail(authority smtp.Authority) mailCertificate {
-	return mailCertificate{trusted: authority, signedBy: authority, host: "127.0.0.1"}
+func trustedMailService(authority smtp.Authority) mailService {
+	return mailService{
+		mailCertificate: mailCertificate{trusted: authority, signedBy: authority, certifiedHost: "127.0.0.1"},
+		scheme:          smtpsScheme, sender: shopEmail,
+	}
+}
+
+// listen also gives the address to write in EMAIL_URL.
+func (m mailService) listen(ctx context.Context) (server *smtp.Server, host string, err error) {
+	certificate, err := m.signedBy.CertificateFor(m.certifiedHost)
+	if err != nil {
+		return nil, "", err
+	}
+
+	start := smtp.Listen
+	if m.scheme == startTLSScheme {
+		start = smtp.ListenWithStartTLS
+	}
+
+	if m.port != "" {
+		server, err = start(ctx, "127.0.0.1:"+m.port, certificate)
+
+		return server, "127.0.0.1", err
+	}
+
+	server, err = start(ctx, smtp.AnyFreeAddress, certificate)
+	if err != nil {
+		return nil, "", err
+	}
+
+	return server, server.Address(), nil
 }
 
 func (p project) withMailServer(
-	ctx context.Context, shown mailCertificate, run func(context.Context, serverWithMail) error,
+	ctx context.Context, service mailService, run func(context.Context, serverWithMail) error,
 ) error {
-	certificate, err := shown.signedBy.CertificateFor(shown.host)
-	if err != nil {
-		return err
-	}
-
-	mail, err := smtp.Listen(ctx, certificate)
+	mail, host, err := service.listen(ctx)
 	if err != nil {
 		return err
 	}
 
 	authority := filepath.Join(p.program.Directory, "authority.pem")
-	if err = os.WriteFile(authority, shown.trusted.PEM(), 0o600); err != nil {
+	if err = os.WriteFile(authority, service.trusted.PEM(), 0o600); err != nil {
 		return errors.Join(err, mail.Close())
 	}
 
-	settings := emailSettings("smtps", mail.Address())
-	settings["SSL_CERT_FILE"] = authority
+	settings := emailSettings(service.scheme, host)
+	settings["EMAIL_FROM"], settings["SSL_CERT_FILE"] = service.sender, authority
 	settings[privateHostsSetting] = withPrivateHost(p.settings, mail.Address())[privateHostsSetting]
 
 	err = p.withServer(ctx, settings, func(ctx context.Context, server projectServer) error {
@@ -91,8 +132,10 @@ func (p project) withMailServer(
 }
 
 func emailSettings(scheme, host string) program.Settings {
+	address := url.URL{Scheme: scheme, User: url.UserPassword(smtp.User, smtp.Password), Host: host}
+
 	settings := privateHosts(host)
-	settings["EMAIL_URL"] = scheme + "://" + smtp.User + ":" + smtp.Password + "@" + host
+	settings["EMAIL_URL"] = address.String()
 	settings["EMAIL_FROM"] = shopEmail
 
 	return settings

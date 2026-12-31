@@ -1,6 +1,7 @@
 package smtp
 
 import (
+	"crypto/tls"
 	"encoding/base64"
 	"errors"
 	"net"
@@ -13,26 +14,28 @@ var errEnd = errors.New("the session ends")
 
 // session is one connection of a program, as RFC 5321 describes it.
 type session struct {
-	server   *Server
-	lines    *textproto.Conn
-	isKnown  bool
-	try      Try
-	answer   Answer
-	commands map[string]func(string) error
+	server     *Server
+	connection net.Conn
+	lines      *textproto.Conn
+	isKnown    bool
+	try        Try
+	answer     Answer
+	commands   map[string]func(string) error
 }
 
 func newSession(server *Server, connection net.Conn) *session {
-	s := &session{server: server, lines: textproto.NewConn(connection)}
+	s := &session{server: server, connection: connection, lines: textproto.NewConn(connection)}
 	s.commands = map[string]func(string) error{
-		"EHLO": s.greet,
-		"HELO": func(string) error { return s.say(accepted, "localhost") },
-		"AUTH": s.recognize,
-		"MAIL": s.begin,
-		"RCPT": s.address,
-		"DATA": s.receive,
-		"RSET": func(string) error { return s.say(accepted, "forgotten") },
-		"NOOP": func(string) error { return s.say(accepted, "still here") },
-		"QUIT": func(string) error { return errors.Join(s.say(221, "bye"), errEnd) },
+		"EHLO":     s.greet,
+		"HELO":     func(string) error { return s.say(accepted, "localhost") },
+		"STARTTLS": s.encrypt,
+		"AUTH":     s.recognize,
+		"MAIL":     s.begin,
+		"RCPT":     s.address,
+		"DATA":     s.receive,
+		"RSET":     func(string) error { return s.say(accepted, "forgotten") },
+		"NOOP":     func(string) error { return s.say(accepted, "still here") },
+		"QUIT":     func(string) error { return errors.Join(s.say(221, "bye"), errEnd) },
 	}
 
 	return s
@@ -71,12 +74,73 @@ func (s *session) say(status int, text string) error {
 }
 
 func (s *session) greet(string) error {
-	return errors.Join(s.lines.PrintfLine("250-localhost"), s.say(accepted, "AUTH PLAIN LOGIN"))
+	const signIn = "AUTH PLAIN LOGIN"
+
+	offersStartTLS, refusesStartTLS := s.server.offersStartTLS()
+
+	switch {
+	case !offersStartTLS || s.isEncrypted():
+		return s.sayLines("localhost", signIn)
+	case refusesStartTLS:
+		return s.sayLines("localhost", "STARTTLS", signIn)
+	default:
+		return s.sayLines("localhost", "STARTTLS")
+	}
+}
+
+// sayLines answers with all these lines, and only the last one has a space after its status.
+func (s *session) sayLines(lines ...string) error {
+	last := len(lines) - 1
+	for _, line := range lines[:last] {
+		if err := s.lines.PrintfLine("%d-%s", accepted, line); err != nil {
+			return err
+		}
+	}
+
+	return s.say(accepted, lines[last])
+}
+
+func (s *session) isEncrypted() bool {
+	_, isEncrypted := s.connection.(*tls.Conn)
+
+	return isEncrypted
+}
+
+// encrypt forgets all that came before, as RFC 3207 asks.
+func (s *session) encrypt(string) error {
+	offersStartTLS, refusesStartTLS := s.server.offersStartTLS()
+
+	if !offersStartTLS || s.isEncrypted() {
+		return s.say(502, "this command does not exist here")
+	}
+
+	if refusesStartTLS {
+		return s.say(454, "nothing can be encrypted now")
+	}
+
+	if err := s.say(220, "encrypt now"); err != nil {
+		return err
+	}
+
+	s.connection = tls.Server(s.connection, s.server.startTLS)
+	s.lines, s.isKnown, s.try = textproto.NewConn(s.connection), false, Try{}
+
+	return nil
+}
+
+func (s *session) countCommand() {
+	s.server.count(func() {
+		s.server.commands++
+
+		if !s.isEncrypted() {
+			s.server.commandsInClear++
+		}
+	})
 }
 
 // recognize reads the two ways that every provider knows: PLAIN and LOGIN.
 func (s *session) recognize(rest string) error {
-	s.server.count(func() { s.server.commands++ })
+	s.countCommand()
 
 	way, first, _ := strings.Cut(rest, " ")
 
@@ -89,6 +153,10 @@ func (s *session) recognize(rest string) error {
 		given = "\x00" + s.decode(first, "Username:") + "\x00" + s.decode("", "Password:")
 	default:
 		return s.say(504, "write PLAIN or LOGIN")
+	}
+
+	if refusal := s.server.signInRefusalAfter("AUTH"); refusal != 0 {
+		return s.say(refusal, "sign in refused")
 	}
 
 	s.isKnown = strings.HasSuffix(given, "\x00"+User+"\x00"+Password)
@@ -127,10 +195,10 @@ func (s *session) nextLine() string {
 }
 
 func (s *session) begin(rest string) error {
-	s.server.count(func() { s.server.commands++ })
+	s.countCommand()
 
-	if !s.isKnown {
-		return s.say(530, "sign in first")
+	if refusal := s.server.signInRefusalAfter("MAIL"); refusal != 0 || !s.isKnown {
+		return s.say(signInRequired, "sign in first")
 	}
 
 	s.try, s.answer = Try{Sender: addressIn(rest)}, s.server.nextAnswer()

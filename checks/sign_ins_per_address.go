@@ -13,7 +13,7 @@ import (
 )
 
 const (
-	// signInsPerAddress leaves each of the two ways to sign in under the 10 tries of one value.
+	// signInsPerAddress is small: half of it, plus one try, stays under signInsPerEmailAndAddress.
 	signInsPerAddress = 12
 
 	codeOfNobody = "00000000"
@@ -28,8 +28,8 @@ func signInsPerAddressSettings() program.Settings {
 
 // sharedSignInLimits checks that a password and another way to sign in use up the same tries of an address.
 func sharedSignInLimits() []Check {
-	passkeyServer := signInsPerAddressSettings()
-	maps.Copy(passkeyServer, passkeySettings())
+	withPasskeys := signInsPerAddressSettings()
+	maps.Copy(withPasskeys, passkeySettings())
 
 	return []Check{
 		{Says: "counts the passwords and the codes of an address together",
@@ -39,7 +39,7 @@ func sharedSignInLimits() []Check {
 			Run: onPINWitness(onSQLiteProject(withAuthServer(signInsPerAddressSettings(), limitsPasswordsAndPINs)))},
 		{Says: "counts the passwords and the passkeys of an address together",
 			Rules: []string{"J5"}, Step: 11,
-			Run: onPasskeyWitness(onSQLiteProject(withAuthServer(passkeyServer, limitsPasswordsAndPasskeys)))},
+			Run: onPasskeyWitness(onSQLiteProject(withAuthServer(withPasskeys, limitsPasswordsAndPasskeys)))},
 	}
 }
 
@@ -64,7 +64,7 @@ func limitsPasswordsAndCodes(ctx context.Context, server authServer) error {
 	}, isWrongCode)
 }
 
-// limitsPasswordsAndPINs sends the key of no device: the PIN of the member stays.
+// limitsPasswordsAndPINs sends a key that no device has: 5 errors erase the PIN of a real one.
 func limitsPasswordsAndPINs(ctx context.Context, server authServer) error {
 	_, device, err := server.addPIN(ctx)
 	if err != nil {

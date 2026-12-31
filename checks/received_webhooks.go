@@ -122,18 +122,18 @@ func refusesWrongSignatures(ctx context.Context, server orderServer) error {
 		"an undeclared type, unsigned": {Method: http.MethodPost, Path: cardWebhooks, Body: undeclared},
 	}
 
-	return errors.Join(server.refusesWithoutSayingWhy(ctx, wrong), server.hasPaid(ctx, order, 0))
+	return errors.Join(refusesWithoutSayingWhy(ctx, server.client, wrong), server.hasPaid(ctx, order, 0))
 }
 
 // refusesWithoutSayingWhy expects the same sentence each time: another one would say why.
-func (s orderServer) refusesWithoutSayingWhy(ctx context.Context, wrong map[string]api.Request) error {
+func refusesWithoutSayingWhy(ctx context.Context, client api.Client, wrong map[string]api.Request) error {
 	details := map[string]bool{}
 
 	err := checkEach(wrong, func(request api.Request) error {
-		answer := s.client.Send(ctx, request)
+		answer := client.Send(ctx, request)
 
 		problem, err := answer.Problem(http.StatusUnauthorized)
-		details[problem.Detail] = true
+		details[problem.Detail+answer.Headers.Get("WWW-Authenticate")] = true
 
 		if err != nil {
 			return err
@@ -164,7 +164,7 @@ func refusesOldWebhooks(ctx context.Context, server orderServer) error {
 	falseSignature.Headers["Webhook-Signature"] = "v1,AAAA"
 
 	return errors.Join(
-		server.refusesWithoutSayingWhy(ctx, map[string]api.Request{
+		refusesWithoutSayingWhy(ctx, server.client, map[string]api.Request{
 			"too old":                         signedIn(-limit-margin, 100),
 			"too early":                       signedIn(limit+margin, 100),
 			"on time, with a false signature": falseSignature,
@@ -194,7 +194,7 @@ func acceptsBothSecrets(ctx context.Context, witness Witness) error {
 		return errors.Join(
 			server.accepts(ctx, cards.signedByStandard(newWebhookMessage(paymentOf(order, 1)))),
 			server.accepts(ctx, cardsAfter.signedByStandard(newWebhookMessage(paymentOf(order, 2)))),
-			server.refusesWithoutSayingWhy(ctx, map[string]api.Request{
+			refusesWithoutSayingWhy(ctx, server.client, map[string]api.Request{
 				"another secret": other.signedByStandard(newWebhookMessage(paymentOf(order, 100))),
 			}),
 			server.accepts(ctx, bank.signedLikeTheBank(newWebhookMessage(paymentOfTheBank("transfer_1", order, 4)))),
@@ -216,7 +216,7 @@ func receivesAWebhookOfTheBank(ctx context.Context, server orderServer) error {
 	other := webhookSender{bankWebhooks, cardService().secret}
 
 	return errors.Join(
-		server.refusesWithoutSayingWhy(ctx, map[string]api.Request{
+		refusesWithoutSayingWhy(ctx, server.client, map[string]api.Request{
 			"another secret": other.signedLikeTheBank(message),
 			"too old":        bankService().signedLikeTheBank(old),
 			"the usual form": bankService().signedByStandard(message),

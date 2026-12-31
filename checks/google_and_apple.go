@@ -161,7 +161,7 @@ func (i identity) withCompanyEmail(email, company string) identity {
 	return i
 }
 
-func (i identity) tokenWith(nonce string) *openid.IDToken {
+func (i identity) tokenWith(nonce string) *openid.Token {
 	token := i.provider.NewToken(i.subject, i.application, nonce)
 	maps.Copy(token.Claims, i.email)
 

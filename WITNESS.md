@@ -665,6 +665,10 @@ An action that receives `outcome` ends with it, once it has done and saved every
 Each address asks for a session, except `POST /v1/sessions` and the file of a picture. The document of somebody else is `document_not_found` for
 all of them.
 
+The folder `faults/guarded-public-file` of this witness is a copy of it, whose public route of file also names a guard: the
+class `EveryUser`, which says yes to every user. It works when it is copied alone. The refusal names the address of the
+route. When the compiler of the language refuses it, `program` ends with this refusal, which names the address too.
+
 ## The witness that does background work
 
 The folder `jobs` holds four domains: three of them listen to the first one. Its folder `migrations` also holds

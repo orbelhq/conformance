@@ -126,7 +126,9 @@ func refusesEachFolder(
 
 	for _, folder := range folders {
 		err := refusesInEachEnvironment(func(more program.Settings) error {
-			return onSQLiteProject(refusesWithItsTables(settingsWith(more)))(ctx, faultyWitness(witness, folder))
+			refusal := startRefusal{settings: settingsWith(more)}
+
+			return onSQLiteProject(refusesWithItsTables(refusal))(ctx, faultyWitness(witness, folder))
 		})
 		if err != nil {
 			failures = append(failures, fmt.Errorf("%s: %w", folder, err))
@@ -137,14 +139,14 @@ func refusesEachFolder(
 }
 
 // refusesWithItsTables lets `migrate` refuse the project too: the start must refuse it in any case.
-func refusesWithItsTables(settings program.Settings) func(context.Context, project) error {
+func refusesWithItsTables(refusal startRefusal) func(context.Context, project) error {
 	return func(ctx context.Context, own project) error {
-		maps.Copy(own.settings, settings)
+		maps.Copy(own.settings, refusal.settings)
 
 		if _, err := own.program.Run(ctx, own.settings, program.Migrate); err != nil {
 			return err
 		}
 
-		return startRefusal{settings: own.settings}.check(ctx, Witness{Program: own.program})
+		return startRefusal{own.settings, refusal.says}.check(ctx, Witness{Program: own.program})
 	}
 }

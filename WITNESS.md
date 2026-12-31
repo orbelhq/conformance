@@ -963,6 +963,21 @@ has `AlphaPush`, then `BetaPush`. The folder `push/faults` holds other ones, eac
 | `for-prefix` | `AlphaPush` and `BetaPush`, only for `+225` |
 | `wrong-company` | `AlphaSms` of the witness `notifications`, which does not carry pushes |
 
+One check starts `push/two-companies`, then `push` on the same database: both folders `migrations` hold the same files.
+
+The folder `push/own-phones` holds the project `push` of a team that keeps the phones itself. It works when it is copied
+alone, and needs no folder `expiry`. Nobody ran `orbel add push` there: `migrations` holds a file of the project for its
+phones instead of `…_create_push_devices.sql`. All that follows is in the domain `Notifications`.
+
+- `POST /v1/phones` is for a signed in user. It receives `deviceId`, and `provider`, which is optional. The project keeps
+  this phone for this user, takes any `provider`, and answers 204.
+- `SqlPushAddresses`, in the layer `infrastructure`, follows the contract `PushAddresses`. `listByUser` gives every phone of
+  the user, with the `provider` that the project received, and none when it received none. `forget` removes this phone.
+- It does not remove the phones when a session ends: no check asks for it. A real project must do it.
+
+The folder `push/own-phones-and-two-companies` holds the same project, which works when it is copied alone too: its line has
+`AlphaPush`, then `BetaPush`.
+
 ## The witness `emails`
 
 A project that writes to its guests by e-mail, with the SMTP of the core and no class for a company. Its folder

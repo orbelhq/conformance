@@ -12,7 +12,7 @@ import (
 )
 
 func pushChecks() []Check {
-	return slices.Concat(pushes(), registeredDevices(), forgottenDevices(), pushCompanies())
+	return slices.Concat(pushes(), registeredDevices(), forgottenDevices(), pushCompanies(), unknownCompanies())
 }
 
 func pushes() []Check {

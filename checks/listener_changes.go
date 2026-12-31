@@ -54,7 +54,7 @@ func protectsUnfinishedJobs(folder string) func(context.Context, noteServer) err
 		err = errors.Join(
 			err,
 			later.refuses(ctx, "PrintNote", program.Migrate),
-			later.write("20990101_000000_change_orders.sql", migration),
+			later.writeApproved("20990101_000000_change_orders.sql", migration),
 			server.refusesToMigrate(ctx, later, order),
 			server.succeeds(ctx, program.Migrate),
 			server.setsThePrintingAside(ctx, order),

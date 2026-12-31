@@ -66,7 +66,7 @@ and those named below.
   `ALLOWED_ORIGINS` and `MEMORY_LIMIT`, right or wrong. `program` gives them to the core as they are, and adds none.
 - One check gives `OPENAPI=public`, and reads the documentation at `/openapi.json`.
 - The folder `later` holds the migration `20990101_000000_limit_open_parcels.sql`, which `program` does not read. A check
-  moves it to `migrations`. It creates the unique key `sender_already_waits`, computed with `CASE`: a sender has one open
+  copies it to `migrations`. It creates the unique key `sender_already_waits`, computed with `CASE`: a sender has one open
   parcel. The witness has the conflict of this name.
 - The folders of `faults` are small witnesses that are wrong on purpose.
   Each has its own `program`, which must refuse to start.
@@ -103,7 +103,9 @@ and those named below.
 - The folder `unused-package` is the project `empty` with the package `auth` installed. It has no line of this package.
 - From step 13, `migrate` refuses in production a code that nobody approved. Each witness whose tables the checks create
   then holds the file `approved.json` that `orbel approve` writes, except where the next lines say otherwise. Some checks add
-  a migration to a copy: the code stays the approved one.
+  a migration to a copy: the code stays the approved one. They write the SHA-256 of the migration in
+  `migrations`, under the bare name of its file, as `orbel approve` does. The two checks that expect a refusal do not.
+  One check moves the approved migrations to a folder of their database, such as `migrations/sqlite/`.
 - The three folders of `approvals` are the project `empty` with one domain and one action. `approved-code` holds its right
   `approved.json`. In `changed-code`, one line of the action changed after `orbel approve`, and a compiled program was built
   again. In `never-approved`, there is no `approved.json`. Each has its own `program` and its own `migrations`, and works when

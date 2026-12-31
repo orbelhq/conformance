@@ -49,9 +49,9 @@ func refusesAMissingFolder(ctx context.Context, own project) error {
 func appliesAnOlderMigration(ctx context.Context, own project) error {
 	return errors.Join(
 		own.succeeds(ctx, program.Migrate),
-		own.write("20200101_000000_create_shelves.sql", "CREATE TABLE shelves (name VARCHAR(40) PRIMARY KEY);\n"),
+		own.writeApproved("20200101_000000_create_shelves.sql", "CREATE TABLE shelves (name VARCHAR(40) PRIMARY KEY);\n"),
 		own.succeeds(ctx, program.Migrate),
-		own.write("20990101_000000_add_first_shelf.sql", "INSERT INTO shelves (name) VALUES ('first');\n"),
+		own.writeApproved("20990101_000000_add_first_shelf.sql", "INSERT INTO shelves (name) VALUES ('first');\n"),
 		own.succeeds(ctx, program.Migrate),
 	)
 }
@@ -74,8 +74,8 @@ func startsOnItsOnlyDatabase(ctx context.Context, own project) error {
 
 func repairsAMigration(ctx context.Context, own project) error {
 	err := errors.Join(
-		own.write("20990101_000000_create_shelves.sql", "CREATE TABLE shelves (id VARCHAR(36) PRIMARY KEY);\n"),
-		own.write(brokenMigration, "CREATE TABLE shelf_labels (id VARCHAR(36) PRIMARY;\n"),
+		own.writeApproved("20990101_000000_create_shelves.sql", "CREATE TABLE shelves (id VARCHAR(36) PRIMARY KEY);\n"),
+		own.writeApproved(brokenMigration, "CREATE TABLE shelf_labels (id VARCHAR(36) PRIMARY;\n"),
 	)
 	if err != nil {
 		return err
@@ -85,7 +85,7 @@ func repairsAMigration(ctx context.Context, own project) error {
 		return err
 	}
 
-	if err := own.write(brokenMigration, "CREATE TABLE shelf_labels (id VARCHAR(36) PRIMARY KEY);\n"); err != nil {
+	if err := own.writeApproved(brokenMigration, "CREATE TABLE shelf_labels (id VARCHAR(36) PRIMARY KEY);\n"); err != nil {
 		return err
 	}
 
@@ -96,16 +96,16 @@ func repairsAMigration(ctx context.Context, own project) error {
 // choosesItsMigrations writes a table that each database makes in its own words. The next file needs it.
 func choosesItsMigrations(ctx context.Context, own project) error {
 	err := errors.Join(
-		own.write(
+		own.writeApproved(
 			"20990101_000000_create_seats.postgresql.sql",
 			"CREATE TABLE seats (name VARCHAR(40), places INT4RANGE, EXCLUDE USING gist (places WITH &&));\n",
 		),
-		own.write(
+		own.writeApproved(
 			"20990101_000000_create_seats.mysql.sql",
 			"CREATE TABLE seats (name VARCHAR(40), size ENUM('small', 'big'));\n",
 		),
-		own.write("20990101_000000_create_seats.sqlite.sql", "CREATE TABLE seats (name TEXT) STRICT;\n"),
-		own.write("20990102_000000_add_a_seat.sql", "INSERT INTO seats (name) VALUES ('first');\n"),
+		own.writeApproved("20990101_000000_create_seats.sqlite.sql", "CREATE TABLE seats (name TEXT) STRICT;\n"),
+		own.writeApproved("20990102_000000_add_a_seat.sql", "INSERT INTO seats (name) VALUES ('first');\n"),
 	)
 
 	return errors.Join(err, own.succeeds(ctx, program.Migrate))

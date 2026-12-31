@@ -139,10 +139,6 @@ func (p project) migrations() string {
 	return filepath.Join(p.program.Directory, "migrations")
 }
 
-func (p project) write(name, sql string) error {
-	return os.WriteFile(filepath.Join(p.migrations(), name), []byte(sql), 0o600)
-}
-
 // runSQLFile runs a file of SQL of the witness on this database.
 func (p project) runSQLFile(ctx context.Context, database *databases.Database, name string) error {
 	sql, err := fs.ReadFile(os.DirFS(p.program.Directory), name)

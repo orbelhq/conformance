@@ -42,7 +42,7 @@ func waitsForItsTables(ctx context.Context, witness Witness, database *databases
 func waitsForAMigration(ctx context.Context, own project) error {
 	err := errors.Join(
 		own.succeeds(ctx, program.Migrate),
-		own.write("20990101_000000_create_shelves.sql", "CREATE TABLE shelves (name VARCHAR(40) PRIMARY KEY);\n"),
+		own.writeApproved("20990101_000000_create_shelves.sql", "CREATE TABLE shelves (name VARCHAR(40) PRIMARY KEY);\n"),
 	)
 	if err != nil {
 		return err

@@ -36,6 +36,9 @@ func comfortLocks() []Check {
 		{Says: "refuses each lock while Redis is frozen",
 			Rules: []string{"R5", "R3"}, Step: 7,
 			Run: throughAProxy(redisStore(), "LOCK_STORE", refusesLocksWithout((*databases.TCPProxy).Freeze))},
+		{Says: "leaves no refused lock in a Redis that wakes up, one second later",
+			Rules: []string{"R5", "R3"}, Step: 7,
+			Run: throughAProxy(redisStore(), "LOCK_STORE", leavesNoRefusedLock)},
 		{Says: "takes its locks in the database when only the address of Redis is given",
 			Rules: []string{"R1", "R3"}, Step: 7, Run: takesNoLockInRedis},
 	}
@@ -53,6 +56,11 @@ func (s priceServer) startImport(ctx context.Context, seconds int) <-chan api.An
 	time.Sleep(time.Second)
 
 	return answer
+}
+
+// importSeveralAtOnce makes the core open its connections to Redis: on a new one, a core may send nothing of its lock.
+func (s priceServer) importSeveralAtOnce(ctx context.Context) []api.Answer {
+	return atOnce(16, func() api.Answer { return s.importPrices(ctx, 0) })
 }
 
 func refusesATakenLock(ctx context.Context, server priceServer) error {
@@ -110,6 +118,37 @@ func refusesLocksWithout(
 			return server.importPrices(ctx, 0).Is(http.StatusNoContent)
 		}))
 	}
+}
+
+// leavesNoRefusedLock lets Redis read late a request that nobody waits for any more. It counts the keys and asks for no
+// other lock, because a core may leave a silent Redis alone for a while.
+func leavesNoRefusedLock(ctx context.Context, server priceServer, redis proxiedStore) error {
+	taken, err := countOf(server.importSeveralAtOnce(ctx), http.StatusNoContent, http.StatusServiceUnavailable)
+	if err != nil || taken == 0 {
+		return errors.Join(err, fmt.Errorf("%d imports took the lock, expected one or more", taken))
+	}
+
+	before, err := redis.askNumber(ctx, keyCount)
+	if err != nil {
+		return err
+	}
+
+	redis.proxy.Freeze()
+
+	refused := areBusy(server.importSeveralAtOnce(ctx))
+
+	redis.proxy.Restore()
+
+	if err = errors.Join(refused, sleep(ctx, time.Second)); err != nil {
+		return err
+	}
+
+	after, err := redis.askNumber(ctx, keyCount)
+	if err == nil && after > before {
+		err = fmt.Errorf("a lock that nobody has stays in Redis: it holds %d keys, expected %d", after, before)
+	}
+
+	return err
 }
 
 func takesNoLockInRedis(ctx context.Context, witness Witness) error {

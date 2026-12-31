@@ -18,6 +18,9 @@ const (
 		`local left = redis.call('PTTL', key) if left == -1 then return -1 end longest = math.max(longest, left) end ` +
 		`return longest" 0`
 
+	// keyCount leaves out the keys that have ended, and DBSIZE does not.
+	keyCount = `EVAL "return #redis.call('KEYS', '*')" 0`
+
 	// eachValue gives every key with what it holds, in hexadecimal. DUMP can compress a text: only a type that is not
 	// in this list needs it.
 	eachValue = `EVAL "local all = {} for _, key in ipairs(redis.call('KEYS', '*')) do ` +

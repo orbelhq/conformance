@@ -23,6 +23,10 @@ func webhookTries() []Check {
 			}, triesAgainAfterOneSecond)},
 		{Says: "waits 15 seconds for a subscriber that does not answer, and does not delay the others",
 			Rules: []string{"B17", "B18", "F18"}, Step: 10, Run: givesUpAfter15Seconds},
+		{Says: "stops calling a subscriber after 5 failures in a row, and not another one on the same machine",
+			Rules: []string{"B24", "B17"}, Step: 10, Run: onPublisherWitness(map[string]http.HandlerFunc{
+				"/broken": answersAlways(http.StatusInternalServerError),
+			}, pausesOneSubscriber)},
 		{Says: "stops after the answer 410, and tells the project",
 			Rules: []string{"B19"}, Step: 10, Run: onPublisherWitness(map[string]http.HandlerFunc{
 				"/gone": answersAlways(http.StatusGone),
@@ -186,5 +190,33 @@ func stopsWhenTheSubscriberIsGone(ctx context.Context, publisher webhookPublishe
 		time.Sleep(quietTime)
 
 		return errors.Join(stopped, receiver.hasReceived("/gone", 1))
+	})
+}
+
+// pausesOneSubscriber runs on SQLite, where the worker does one thing at a time: no call leaves during the fifth one.
+func pausesOneSubscriber(ctx context.Context, publisher webhookPublisher, receiver *webhookReceiver) error {
+	failures := []error{publisher.subscribeAll(ctx, receiver, "/broken")}
+	for range 4 * failuresBeforePause {
+		failures = append(failures, publisher.announce(ctx, "Hello").Is(http.StatusNoContent))
+	}
+
+	if err := errors.Join(failures...); err != nil {
+		return err
+	}
+
+	return publisher.project.whileWorkerRuns(ctx, func() error {
+		tries, err := receiver.waitFor(ctx, "/broken", failuresBeforePause)
+		if err != nil {
+			return err
+		}
+
+		sent := errors.Join(
+			publisher.subscribeAll(ctx, receiver, "/healthy"), publisher.announce(ctx, "Hello").Is(http.StatusNoContent),
+		)
+		arrived := askWithin(ctx, callPause/3, func() error { return receiver.hasReceived("/healthy", 1) })
+
+		almostTheEnd := time.Until(tries[failuresBeforePause-1].at.Add(callPause - 5*time.Second))
+
+		return errors.Join(sent, arrived, sleep(ctx, almostTheEnd), receiver.hasReceived("/broken", failuresBeforePause))
 	})
 }

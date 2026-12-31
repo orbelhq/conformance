@@ -136,9 +136,7 @@ func takesAsLongForAnInvitedUser(ctx context.Context, server authServer) error {
 }
 
 func (s authServer) askForCodeFrom(ctx context.Context, address, path, email string) api.Answer {
-	request := api.Request{Method: http.MethodPost, Path: path, Body: objectOf(field("email", email))}
-
-	return addressedCaller{s.client, address}.send(ctx, request)
+	return s.postFrom(ctx, address, path, objectOf(field("email", email)))
 }
 
 func limitsTheCodesOfAnEmailAndAddress(ctx context.Context, server authServer) error {

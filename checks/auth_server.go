@@ -38,7 +38,7 @@ func authPackage() []Check {
 		authIdempotencyKeys(), devicePINs(), pinChanges(), secondProofs(), appSecrets(),
 		waitingSignIns(), firstApps(), mailboxProofs(), mfaChanges(),
 		smsStarts(), smsRequests(), smsCodes(), phoneChanges(), takenPhones(), smsSecrets(), newAccounts(), projectSignIns(),
-		passkeyChecks(), googleAndAppleChecks(),
+		passkeyChecks(), sharedSignInLimits(), googleAndAppleChecks(),
 	)
 }
 

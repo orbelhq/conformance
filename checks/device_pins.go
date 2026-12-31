@@ -80,7 +80,11 @@ func (s authServer) addPIN(ctx context.Context) (user, devicePIN, error) {
 }
 
 func (s authServer) signInWithPIN(ctx context.Context, device devicePIN) api.Answer {
-	return s.client.Post(ctx, pinSessions, objectOf(field("deviceKey", device.Key), field("pin", device.digits)))
+	return s.client.Post(ctx, pinSessions, device.body())
+}
+
+func (d devicePIN) body() string {
+	return objectOf(field("deviceKey", d.Key), field("pin", d.digits))
 }
 
 func (s authServer) sendWrongPINs(ctx context.Context, device devicePIN, times int) error {

@@ -119,6 +119,7 @@ func (c Check) onDatabases(onSQLite, onPostgreSQL, onMySQL func(context.Context,
 	first.Says, first.Run = c.Says+", on SQLite", onSQLite
 	second.Says, second.Run = c.Says+", on PostgreSQL", onPostgreSQL
 	third.Says, third.Run = c.Says+", on MySQL", onMySQL
+	second.HasTwinOnSQLite, third.HasTwinOnSQLite = true, true
 
 	return []Check{first, second, third}
 }

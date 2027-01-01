@@ -12,7 +12,6 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/orbelhq/conformance/api"
 	"github.com/orbelhq/conformance/databases"
 	"github.com/orbelhq/conformance/program"
 )
@@ -125,7 +124,11 @@ func (p project) removeMigrationOf(table string) error {
 		return err
 	}
 
-	if len(files) != 1 {
+	if len(files) == 0 {
+		return fmt.Errorf("no file of migrations/ creates the table %s: %w", table, fs.ErrNotExist)
+	}
+
+	if len(files) > 1 {
 		return fmt.Errorf("expected one file for the table %s in migrations/, found %q", table, files)
 	}
 
@@ -137,9 +140,7 @@ func startsWithoutIdempotencyMigration(ctx context.Context, own project) error {
 		return err
 	}
 
-	return onServer(own.settings, func(ctx context.Context, server *program.Server) error {
-		return isReady(ctx, api.Client{Address: server.Address})
-	})(ctx, Witness{Program: own.program})
+	return onServer(own.settings, storesAParcel)(ctx, Witness{Program: own.program})
 }
 
 func refusesWithoutSessionTables(ctx context.Context, witness Witness) error {

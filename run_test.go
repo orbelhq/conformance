@@ -1,75 +1,34 @@
 package main
 
 import (
+	"cmp"
 	"errors"
-	"net/http"
-	"os"
-	"path/filepath"
+	"io/fs"
+	"slices"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/orbelhq/conformance/checks"
 	"github.com/orbelhq/conformance/databases"
-	"github.com/orbelhq/conformance/program"
 )
-
-// TestMain makes the test its own witness: started as `program serve`, it is a server that keeps no rule.
-// Its other commands do nothing, and say that all went well.
-func TestMain(m *testing.M) {
-	if len(os.Args) > 1 && os.Args[1] == "serve" {
-		serveNothing()
-	}
-
-	if len(os.Args) > 1 && !strings.HasPrefix(os.Args[1], "-") {
-		os.Exit(0)
-	}
-
-	os.Exit(m.Run())
-}
-
-func serveNothing() {
-	server := http.Server{
-		Addr: "127.0.0.1:" + os.Getenv("PORT"),
-		Handler: http.HandlerFunc(
-			func(answer http.ResponseWriter, _ *http.Request) { answer.WriteHeader(http.StatusNoContent) },
-		),
-		ReadHeaderTimeout: time.Minute,
-	}
-
-	if server.ListenAndServe() != nil {
-		os.Exit(1)
-	}
-}
-
-func emptyWitness(t *testing.T) program.Program {
-	t.Helper()
-
-	self, err := os.Executable()
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	directory := t.TempDir()
-	if err = os.Symlink(self, filepath.Join(directory, "program")); err != nil {
-		t.Fatal(err)
-	}
-
-	witness, err := program.New(directory, "")
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	return witness
-}
 
 func TestNoCheckAcceptsAServerThatKeepsNoRule(t *testing.T) {
 	t.Parallel()
 
 	// This server does no work, and most checks wait for what never comes: more of them fit in the same time.
-	const waitingAtOnce = 16
+	const waitingAtOnce = 32
 
-	results, err := run(t.Context(), emptyWitness(t), checks.All(), waitingAtOnce)
+	// This server has no database: its twin on SQLite already tries the function of a check.
+	chosen := slices.DeleteFunc(checks.All(), func(check checks.Check) bool { return check.HasTwinOnSQLite })
+
+	// The checks that last the longest come first: none of them is then alone at the end. The others come in the order
+	// of their sentences: those that start a database are neighbours in the list, and would all start one together.
+	slices.SortFunc(chosen, func(one, other checks.Check) int {
+		return cmp.Or(cmp.Compare(other.Limit, one.Limit), cmp.Compare(one.Says, other.Says))
+	})
+
+	results, err := run(t.Context(), emptyWitness(t), chosen, waitingAtOnce)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -79,9 +38,9 @@ func TestNoCheckAcceptsAServerThatKeepsNoRule(t *testing.T) {
 			t.Errorf("this check accepts anything: the core %s", one.check.Says)
 		}
 
-		// Such an error would hide a check that accepts anything.
-		if errors.Is(one.err, databases.ErrDocker) {
-			t.Errorf("this check was not tried: the core %s: %v", one.check.Says, one.err)
+		// Such an error comes before the rule of the check is tried, and would hide a check that accepts anything.
+		if errors.Is(one.err, databases.ErrDocker) || errors.Is(one.err, fs.ErrNotExist) {
+			t.Errorf("Docker or a missing file stopped this check: the core %s: %v", one.check.Says, one.err)
 		}
 	}
 }

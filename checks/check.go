@@ -27,6 +27,8 @@ type Check struct {
 	OfAuthPackage bool
 	// MeasuresMemory is true when it compares the memory of a server with a limit.
 	MeasuresMemory bool
+	// HasTwinOnSQLite is true when another check does the same on SQLite, with the same function.
+	HasTwinOnSQLite bool
 	// Limit is how long a check that waits for the clock may last. The others leave it out.
 	Limit time.Duration
 	// Run gives nil when the core does it.

@@ -65,12 +65,17 @@ func readParcel(ctx context.Context, client api.Client, address string) (parcelV
 
 // atOnce asks the same thing several times at the same moment.
 func atOnce[Answer any](times int, ask func() Answer) []Answer {
+	return eachAtOnce(times, func(int) Answer { return ask() })
+}
+
+// eachAtOnce is the same, and gives its number to each call, from 0.
+func eachAtOnce[Answer any](times int, ask func(number int) Answer) []Answer {
 	answers := make([]Answer, times)
 
 	var all sync.WaitGroup
 
 	for number := range times {
-		all.Go(func() { answers[number] = ask() })
+		all.Go(func() { answers[number] = ask(number) })
 	}
 
 	all.Wait()

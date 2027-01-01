@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"maps"
 	"net/http"
-	"sync/atomic"
 	"time"
 
 	"github.com/orbelhq/conformance/api"
@@ -138,10 +137,8 @@ func acceptsFromOneCaller(ctx context.Context, expected int, servers ...api.Clie
 		return err
 	}
 
-	var sent atomic.Int64
-
-	answers := atOnce(4*expected, func() api.Answer {
-		from := addressedCaller{servers[int(sent.Add(1))%len(servers)], "198.51.100.1"}
+	answers := eachAtOnce(4*expected, func(number int) api.Answer {
+		from := addressedCaller{servers[number%len(servers)], "198.51.100.1"}
 
 		return from.send(ctx, api.Request{Method: http.MethodGet, Path: countries + "FR"})
 	})

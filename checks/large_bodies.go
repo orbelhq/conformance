@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
-	"sync/atomic"
 	"time"
 
 	"github.com/orbelhq/conformance/api"
@@ -35,23 +34,11 @@ func largeBodies() []Check {
 			Rules: []string{"M3"}, Step: 6, Run: onNewSQLiteServer(behindAProxy, treatsALargeBodyAfterItsTurn)},
 		{Says: "treats four large bodies at once from one address, and keeps the other turns for the others",
 			Rules: []string{"M3"}, Step: 6, Run: onNewSQLiteServer(behindAProxy, keepsTurnsForOtherAddresses)},
+		{Says: "treats the next large bodies of one address after their turn",
+			Rules: []string{"M3"}, Step: 6, Run: onNewSQLiteServer(behindAProxy, treatsTheNextBodiesOfAnAddress)},
 		{Says: "treats four large bodies at once from one user, whatever the address",
 			Rules: []string{"M3"}, Step: 6, Run: onAccountServer(behindAProxy, withMember(keepsTurnsForOtherUsers))},
 	}
-}
-
-// pauseSender sends large bodies from an address, with the token of a user when there is one.
-type pauseSender struct {
-	addressedCaller
-
-	token string
-}
-
-// senderAt gives a sender for each number: its address is in a range that is kept for the tests of networks.
-func senderAt(server *program.Server, number int) pauseSender {
-	address := fmt.Sprintf("198.18.%d.%d", number/256, number%256)
-
-	return pauseSender{addressedCaller: addressedCaller{api.Client{Address: server.Address}, address}}
 }
 
 func refusesALargeBodyThatWaitsTooLong(ctx context.Context, server *program.Server) error {
@@ -62,15 +49,11 @@ func refusesALargeBodyThatWaitsTooLong(ctx context.Context, server *program.Serv
 		return next.sendPause(ctx, 0, largestUsualBody).Is(http.StatusNoContent)
 	})
 
-	asked := time.Now()
-	refused := isBusy(next.sendLargeBody(ctx, 0))
-
-	if waited := time.Since(asked); waited < longestTurnWait-time.Second/2 || waited > longestTurnWait+2*time.Second {
-		refused = errors.Join(refused, fmt.Errorf("the refusal came after %s, expected %s", waited, longestTurnWait))
-	}
-
 	return errors.Join(
-		small, refused, areAllAccepted(<-busy), next.sendLargeBody(ctx, 0).Is(http.StatusNoContent),
+		small,
+		next.isRefusedAfterItsWait(ctx),
+		areAllAccepted(<-busy),
+		next.sendLargeBody(ctx, 0).Is(http.StatusNoContent),
 	)
 }
 
@@ -88,9 +71,28 @@ func treatsALargeBodyAfterItsTurn(ctx context.Context, server *program.Server) e
 }
 
 func keepsTurnsForOtherAddresses(ctx context.Context, server *program.Server) error {
-	busy := sendLargeBodies(ctx, 6, senderAt(server, 1))
+	sender := senderAt(server, 1)
+	busy := sendLargeBodies(ctx, 6, sender)
 
-	return errors.Join(senderAt(server, 2).isTreatedAtOnce(ctx), treatsFourAndRefusesTheOthers(<-busy))
+	return errors.Join(
+		senderAt(server, 2).isTreatedAtOnce(ctx),
+		sender.isRefusedAfterItsWait(ctx),
+		treatsFourAndRefusesTheOthers(<-busy),
+	)
+}
+
+// treatsTheNextBodiesOfAnAddress sends eight bodies: the last four wait as long as the first four last.
+func treatsTheNextBodiesOfAnAddress(ctx context.Context, server *program.Server) error {
+	const seconds = 2
+
+	asked := time.Now()
+	err := areAllAccepted(<-sendLargeBodies(ctx, seconds, senderAt(server, 1)))
+
+	if spent := time.Since(asked); spent < 2*seconds*time.Second {
+		err = errors.Join(err, fmt.Errorf("eight large bodies of one address were treated together, in %s", spent))
+	}
+
+	return err
 }
 
 // keepsTurnsForOtherUsers changes the address at each body: only the user is the same. The other user has the address
@@ -117,21 +119,15 @@ func keepsTurnsForOtherUsers(ctx context.Context, server accountServer, member u
 	return errors.Join(other.isTreatedAtOnce(ctx), treatsFourAndRefusesTheOthers(<-busy))
 }
 
-func (s pauseSender) isTreatedAtOnce(ctx context.Context) error {
-	return finishesWithin(time.Second, func() error {
-		return s.sendLargeBody(ctx, 0).Is(http.StatusNoContent)
-	})
-}
-
 func treatsFourAndRefusesTheOthers(answers []api.Answer) error {
-	treated, err := countOf(answers, http.StatusNoContent, http.StatusServiceUnavailable)
-	if treated != largeBodiesOfACaller {
-		err = errors.Join(err, fmt.Errorf(
-			"%d large bodies of one caller were treated at once, expected %d", treated, largeBodiesOfACaller,
-		))
+	err := haveStatusOrAreBusy(answers, http.StatusNoContent, largeBodiesOfACaller)
+
+	treated, countErr := countOf(answers, http.StatusNoContent, http.StatusServiceUnavailable)
+	if treated > largeBodiesOfACaller {
+		err = errors.Join(err, fmt.Errorf("%d large bodies of one caller were treated at once", treated))
 	}
 
-	return err
+	return errors.Join(err, countErr)
 }
 
 // takeEveryTurn sends eight large bodies from two addresses, for these seconds.
@@ -144,35 +140,15 @@ func takeEveryTurn(ctx context.Context, server *program.Server, seconds int) <-c
 func sendLargeBodies(ctx context.Context, seconds int, senders ...pauseSender) <-chan []api.Answer {
 	answers := make(chan []api.Answer, 1)
 
-	var sent atomic.Int64
-
 	go func() {
-		answers <- atOnce(largeBodiesAtOnce, func() api.Answer {
-			return senders[int(sent.Add(1))%len(senders)].sendLargeBody(ctx, seconds)
+		answers <- eachAtOnce(largeBodiesAtOnce, func(number int) api.Answer {
+			return senders[number%len(senders)].sendLargeBody(ctx, seconds)
 		})
 	}()
 
 	time.Sleep(time.Second)
 
 	return answers
-}
-
-func (s pauseSender) sendLargeBody(ctx context.Context, seconds int) api.Answer {
-	return s.sendPause(ctx, seconds, largestUsualBody+1)
-}
-
-func (s pauseSender) sendPause(ctx context.Context, seconds, size int) api.Answer {
-	return s.sendBody(ctx, padded(fmt.Sprintf(`{"seconds":%d}`, seconds), size))
-}
-
-func (s pauseSender) sendBody(ctx context.Context, body string) api.Answer {
-	request := api.Request{Method: http.MethodPost, Path: sentPauses, Body: body}
-
-	if s.token != "" {
-		request.Headers = map[string]string{"Authorization": "Bearer " + s.token}
-	}
-
-	return s.send(ctx, request)
 }
 
 func areAllAccepted(answers []api.Answer) error {

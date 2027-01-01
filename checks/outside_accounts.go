@@ -29,7 +29,7 @@ const (
 
 // jwtPackage gives the checks of the package `jwt`.
 func jwtPackage() []Check {
-	return slices.Concat(outsideAccountStarts(), companyTokens(), companyKeys())
+	return slices.Concat(outsideAccountStarts(), companyTokens(), companyRefusalReasons(), companyKeys())
 }
 
 // companyServer is a running server of the witness `jwt`, whose users have their account in the service of a company.

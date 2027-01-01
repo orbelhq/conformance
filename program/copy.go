@@ -20,7 +20,28 @@ func (p Program) Copy(folder string) (Program, error) {
 	copied := p
 	copied.Directory = filepath.Join(folder, "witness")
 
-	return copied, os.CopyFS(copied.Directory, oneProject{files})
+	if err := os.CopyFS(copied.Directory, oneProject{files}); err != nil {
+		return Program{}, err
+	}
+
+	return copied, keepDates(copied.Directory, files)
+}
+
+// keepDates gives each copied file the date of the original. A language may treat a file that just changed in another
+// way: PHP does not keep it compiled, and each thread then takes more memory.
+func keepDates(folder string, files fs.FS) error {
+	return fs.WalkDir(os.DirFS(folder), ".", func(name string, entry fs.DirEntry, err error) error {
+		if err != nil || !entry.Type().IsRegular() {
+			return err
+		}
+
+		original, err := fs.Stat(files, name)
+		if err != nil {
+			return err
+		}
+
+		return os.Chtimes(filepath.Join(folder, name), original.ModTime(), original.ModTime())
+	})
 }
 
 // oneProject shows the files of a project without the other projects in its folder.

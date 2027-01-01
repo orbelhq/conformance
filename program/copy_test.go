@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+	"time"
 )
 
 func TestCopiesAProjectWithoutTheOnesInItsFolder(t *testing.T) {
@@ -41,5 +42,31 @@ func TestCopiesAProjectWithoutTheOnesInItsFolder(t *testing.T) {
 		if _, err := os.Lstat(filepath.Join(copied.Directory, name)); !errors.Is(err, fs.ErrNotExist) {
 			t.Errorf("the copy holds %s, of another project", name)
 		}
+	}
+}
+
+func TestCopiesTheDatesOfTheFiles(t *testing.T) {
+	t.Parallel()
+
+	original := t.TempDir()
+	lastYear := time.Now().AddDate(-1, 0, 0).Truncate(time.Second)
+	file := filepath.Join(original, "user.txt")
+
+	if err := errors.Join(os.WriteFile(file, nil, 0o600), os.Chtimes(file, lastYear, lastYear)); err != nil {
+		t.Fatal(err)
+	}
+
+	copied, err := Program{Directory: original}.Copy(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	found, err := os.Stat(filepath.Join(copied.Directory, "user.txt"))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if !found.ModTime().Equal(lastYear) {
+		t.Errorf("the copy is from %s, and the file from %s", found.ModTime(), lastYear)
 	}
 }

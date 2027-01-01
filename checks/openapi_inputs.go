@@ -83,7 +83,7 @@ func describedVisits() describedValues {
 }
 
 func manyPhones(count int) string {
-	return `"phones":[` + strings.TrimSuffix(strings.Repeat(`"+33612345678",`, count), ",") + "]"
+	return `"phones":` + jsonList(`"+33612345678"`, count)
 }
 
 func describedNoteCounts() describedValues {

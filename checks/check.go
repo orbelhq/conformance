@@ -55,7 +55,7 @@ func All() []Check {
 		starts(), projectSettings(), jsonBodies(), values(), inputs(), addresses(), answers(), limits(), timeouts(), stops(),
 		storage(), projectValues(), decimals(), largeBodies(), jsonSizes(), largestLimits(),
 		lists(), searches(), parcelVersions(), idempotency(), refusedIdempotencyKeys(), lostCommits(),
-		innerEntities(), transactions(),
+		innerEntities(), transactions(), longWrites(),
 		databaseStarts(), databaseAccounts(), coreTables(), tableCleaning(), migrations(), pendingMigrations(), backups(),
 		isolation(), shortTransactions(), connections(), replicas(), replicaOutages(), connectionPooler(),
 		features(), openFeatures(), userFeatures(), slowQueries(), migrationLocks(), uniqueKeys(), dependencyInjection(),

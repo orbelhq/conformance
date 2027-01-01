@@ -50,9 +50,17 @@ func writeEmptyFiles(t *testing.T, project string) {
 		ages/codes.sql ages/enrollment-codes.sql ages/features.sql ages/first-tries.sql ages/id-token-nonces.sql
 		ages/idempotency-keys.sql ages/last-uses.sql ages/next-tries.sql ages/passkey-challenges.sql
 		ages/rate-limits.sql ages/received-webhooks.sql ages/session-starts.sql ages/session-store.sql
-		ages/waiting-sign-ins.sql ages/sqlite/files.sql ages/postgresql/files.sql ages/mysql/files.sql
+		ages/waiting-sign-ins.sql ages/sqlite/files.sql
 		expiry/sessions.sql later/20990101_000000_limit_open_parcels.sql many-invoices.sql
-		migrations/20260101_000000_create_nothing.sql
+		migrations/20260101_000000_create_api_keys.sql migrations/20260101_000000_create_background_jobs.sql
+		migrations/20260101_000000_create_cache.sql migrations/20260101_000000_create_feature_flags.sql
+		migrations/20260101_000000_create_idempotency_keys.sql migrations/20260101_000000_create_locks.sql
+		migrations/20260101_000000_create_push_devices.sql migrations/20260101_000000_create_rate_limits.sql
+		migrations/20260101_000000_create_received_webhooks.sql migrations/20260101_000000_create_scheduled_tasks.sql
+		migrations/20260101_000000_create_session_revocations.sql
+		migrations/20260101_000000_create_session_store.sql migrations/20260101_000000_create_signature_nonces.sql
+		migrations/20260101_000000_create_stored_files.sql migrations/20260101_000000_create_transaction_locks.sql
+		migrations/20260101_000000_create_user_sessions.sql
 	`) {
 		path := filepath.Join(project, name)
 		if err := errors.Join(os.MkdirAll(filepath.Dir(path), 0o700), os.WriteFile(path, nil, 0o600)); err != nil {

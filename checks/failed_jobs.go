@@ -23,6 +23,8 @@ func failedJobs() []Check {
 			Rules: []string{"F4", "F8", "F9", "F24"}, Step: 8, Run: onNoteWitness(holdsOnlyTheSameThing)},
 		{Says: "sets aside at once a job that the business refuses, until a person asks to try it again",
 			Rules: []string{"F10", "F11", "F24"}, Step: 8, Run: onNoteWitness(setsARefusalAside)},
+		{Says: "sets aside at the first try a job that looks for a thing that does not exist",
+			Rules: []string{"F10", "O12"}, Step: 8, Run: onNoteWitness(setsAMissingThingAside)},
 		{Says: "sets aside a job that stops the worker three times, and does the others",
 			Rules: []string{"F5", "F10"}, Step: 8, Run: onNoteWitness(setsADeadlyJobAside)},
 	}
@@ -90,6 +92,21 @@ func setsARefusalAside(ctx context.Context, server noteServer) error {
 			server.hasPrinted(ctx, held, ""),
 			server.succeeds(ctx, program.RetryJobs),
 			server.waitUntilPrinted(ctx, held, fragileNote+",next"),
+		)
+	})
+}
+
+func setsAMissingThingAside(ctx context.Context, server noteServer) error {
+	if _, err := server.placeOrder(ctx, missingNote); err != nil {
+		return err
+	}
+
+	return server.whileRuns(ctx, program.Work, func(worker *program.Server) error {
+		// The line `job.failed` is the one of a job that will be tried again.
+		return errors.Join(
+			waitForLine(ctx, worker, "job.set_aside", "error"),
+			checkLines(worker, eventLines{"job.failed", "warn", 0}),
+			server.showsJobsOf(ctx, "PrintNote"),
 		)
 	})
 }

@@ -27,6 +27,7 @@ const (
 	slowNote    = "slow"
 	endlessNote = "endless"
 	deadlyNote  = "deadly"
+	missingNote = "missing"
 
 	// Printing the text `slow` lasts this long.
 	printingTime = 4 * time.Second

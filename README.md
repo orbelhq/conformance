@@ -23,6 +23,7 @@ go run . -step 3 ../php-framework/tests/Witness
 | `-rule H6` | Only the checks of this rule |
 | `-short` | Leaves out each check that takes more than 10 minutes, and names it: today, the 25 minutes of `M10`. Do that check in a second command, with `-rule M10` and without `-short` |
 | `-no-auth` | For the CI of a core, which has no witness of the package `auth`: leaves out each check that needs this package, and names it. The CI of the package never gives it |
+| `-no-memory` | For a run that measures the coverage of a core, when its tool makes each server take more memory: leaves out each check that compares the memory of a server with a limit, and names it. The same CI must also do these checks, in a run without this option |
 | `-database postgresql://…` | One MySQL or PostgreSQL database for every server, instead of SQLite, for the first witness. It must be empty |
 | `-no-container` | For Go, Rust and Node.js, which build their classes in plain code: the refusal of a circle need not name it all |
 

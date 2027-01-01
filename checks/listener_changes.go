@@ -49,13 +49,17 @@ const migratedNoteCount = 100
 // while it is set aside, and at last when it is done.
 func protectsUnfinishedJobs(folder string) func(context.Context, noteServer) error {
 	return func(ctx context.Context, server noteServer) error {
-		later, copyErr := server.otherVersion(folder)
+		later, err := server.otherVersion(folder)
+		if err != nil {
+			return err
+		}
+
 		migration := fmt.Sprintf("UPDATE orders SET note_count = %d;\n", migratedNoteCount)
 
 		order, err := server.placeOrder(ctx, fragileNote)
 
 		err = errors.Join(
-			copyErr, err,
+			err,
 			later.refuses(ctx, "PrintNote", program.Migrate),
 			later.writeApproved("20990101_000000_change_orders.sql", migration),
 			server.refusesToMigrate(ctx, later, order),

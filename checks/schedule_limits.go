@@ -73,17 +73,29 @@ func limitsTheThingsOfATask(ctx context.Context, own project, database *database
 
 	return onScheduleProject(func(ctx context.Context, server scheduleServer) error {
 		err := server.whileRuns(ctx, program.Work, func(worker *program.Server) error {
-			err := errors.Join(
-				askWithin(ctx, 3*time.Minute, func() error { return wrote(worker, "schedule.limit_reached", "error") }),
-				askWithin(ctx, 3*time.Minute, func() error { return server.hasReminders(ctx, firstOfManyInvoices, 1) }),
-				worker.AskToStop(),
-			)
-			_, stopErr := worker.WaitForExit(ctx, workerStopLimit)
+			err := askWithin(ctx, 3*time.Minute, func() error { return wrote(worker, "schedule.limit_reached", "error") })
+			if err != nil {
+				return err
+			}
 
-			return errors.Join(err, stopErr)
+			err = askWithin(ctx, 3*time.Minute, func() error { return server.hasReminders(ctx, firstOfManyInvoices, 1) })
+			if err != nil {
+				return err
+			}
+
+			if err = worker.AskToStop(); err != nil {
+				return err
+			}
+
+			_, err = worker.WaitForExit(ctx, workerStopLimit)
+
+			return err
 		})
+		if err != nil {
+			return err
+		}
 
-		return errors.Join(err, askUntilRight(ctx, func() error { return server.hasJobsUpToTheLimit(ctx) }))
+		return askUntilRight(ctx, func() error { return server.hasJobsUpToTheLimit(ctx) })
 	})(ctx, own)
 }
 

@@ -113,10 +113,14 @@ func (r passkeyRequest) isRightSince(start time.Time) error {
 
 func takesAnAnswerOnce(ctx context.Context, server authServer) error {
 	member, passkey, err := server.addPasskey(ctx)
-	request, requestErr := server.requestPasskeySignIn(ctx)
+	if err != nil {
+		return err
+	}
+
+	request, err := server.requestPasskeySignIn(ctx)
 	forged, forgeErr := passkey.Forge()
 
-	if err = errors.Join(err, requestErr, forgeErr); err != nil {
+	if err = errors.Join(err, forgeErr); err != nil {
 		return err
 	}
 

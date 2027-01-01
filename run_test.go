@@ -153,7 +153,7 @@ func TestNamesWhatARunLeavesOut(t *testing.T) {
 	all := func() []checks.Check {
 		return []checks.Check{
 			{Says: "answers", Step: 3, Rules: []string{"H6"}, Limit: 10 * time.Minute},
-			{Says: "keeps its memory", Step: 9, Rules: []string{"M10"}, Limit: 11 * time.Minute},
+			{Says: "keeps its memory", Step: 9, Rules: []string{"M10"}, Limit: 11 * time.Minute, MeasuresMemory: true},
 			{Says: "sends a code", Step: 11, Rules: []string{"J24"}, OfAuthPackage: true},
 		}
 	}
@@ -169,6 +169,7 @@ func TestNamesWhatARunLeavesOut(t *testing.T) {
 		{selection{step: 9, rule: "M10"}, 1, ""},
 		{selection{step: 11}, 3, ""},
 		{selection{step: 11, isWithoutAuth: true}, 2, "NOT RUN J24            The core sends a code.\n"},
+		{selection{step: 11, isWithoutMemory: true}, 2, "NOT RUN M10            The core keeps its memory.\n"},
 	} {
 		var out strings.Builder
 

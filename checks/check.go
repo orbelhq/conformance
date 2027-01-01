@@ -49,7 +49,7 @@ func All() []Check {
 	return slices.Concat(
 		logs(), logContents(), hiddenFields(), logOutputs(), tracing(),
 		starts(), projectSettings(), jsonBodies(), values(), inputs(), addresses(), answers(), limits(), timeouts(), stops(),
-		storage(), projectValues(), decimals(), largeBodies(),
+		storage(), projectValues(), decimals(), largeBodies(), jsonSizes(), largestLimits(),
 		lists(), searches(), parcelVersions(), idempotency(), refusedIdempotencyKeys(), lostCommits(),
 		innerEntities(), transactions(),
 		databaseStarts(), databaseAccounts(), coreTables(), tableCleaning(), migrations(), pendingMigrations(), backups(),

@@ -28,6 +28,9 @@ func memoryUnderLoad() []Check {
 		{Says: "survives 256 large bodies at once with 256 MB",
 			Rules: []string{"M10", "M3"}, Step: 9,
 			Run: onNewSQLiteServer(program.Settings{"MEMORY_LIMIT": "256MB"}, survivesLargeBodies)},
+		{Says: "survives 256 JSON bodies at once with 256 MB, each with 50,000 values",
+			Rules: []string{"M10", "M3"}, Step: 9,
+			Run: onNewSQLiteServer(program.Settings{"MEMORY_LIMIT": "256MB"}, survivesManyValues)},
 		{Says: "survives 64 sign ins at once with 256 MB",
 			Rules: []string{"M10", "M3"}, Step: 9,
 			Run: onAccountServer(
@@ -52,6 +55,23 @@ func survivesLargeBodies(ctx context.Context, server *program.Server) error {
 		sendLargeBody(ctx, client, 0).Is(http.StatusNoContent),
 		// A server that reads no body takes no memory either.
 		client.Post(ctx, sentPauses, padded("{}", largestUsualBody+1)).Blames("seconds: required"),
+	)
+}
+
+// survivesManyValues sends small objects: each one takes far more memory than its text.
+func survivesManyValues(ctx context.Context, server *program.Server) error {
+	client := api.Client{Address: server.Address}
+	values := jsonList(`{"text":"a short text"}`, (mostValues-3)/2)
+
+	answers, err := askUnderMemoryLimit(server, bodiesTogether, func() api.Answer {
+		return sendUnknownList(ctx, client, sentPauses, values)
+	})
+	answers = slices.DeleteFunc(answers, func(answer api.Answer) bool { return answer.Failure() != nil })
+
+	return errors.Join(
+		err,
+		haveStatusOrAreBusy(answers, http.StatusUnprocessableEntity, largeBodiesAtOnce),
+		sendLargeBody(ctx, client, 0).Is(http.StatusNoContent),
 	)
 }
 

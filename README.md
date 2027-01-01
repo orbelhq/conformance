@@ -8,7 +8,7 @@ reads the code of a core.
 
 ## Run it
 
-With Go, Docker from the step 4, and the witness of a core on your machine. From the step 9, two checks of `M10` read the
+With Go, Docker from the step 4, and the witness of a core on your machine. From the step 9, three checks of `M10` read the
 memory of the server in `/proc`, which only Linux has:
 
 ```bash

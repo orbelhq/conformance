@@ -75,6 +75,12 @@ and those named below.
   `PaperPrinter` and `ScreenPrinter` do. In `faults/circle`, `LeftHand` and `RightHand` need each other.
 - In `faults/limit-name`, a route is limited per `colour`, a field that nobody sends. In `faults/limit-text`, the limit
   of a route is written `ten per hour`.
+- `faults/page-size`, `faults/body-size` and `faults/route-timeout` are the first witness, where one route asks for too
+  much. In the first one, `GET /v1/parcels` allows a `limit` of 1,001. In the second one, `POST /v1/note-counts` accepts a
+  body of 51 MB. In the third one, `GET /v1/long-pauses/{seconds}` has a maximum time of 301 seconds. The refusal names the
+  address of the route.
+- The folder `largest-limits` is the first witness with the largest limits on these three routes: a `limit` of 1,000, 50 MB
+  and 300 seconds. It has its own `program` and its own `migrations`, and works when it is copied alone.
 - In `faults/closed-route`, no action opens a session, and `POST /v1/secrets` is not public. In
   `faults/unlimited-sign-in`, `POST /v1/sessions` is public, its action `SignIn` opens a session, and the route does not
   say `limitSignInAttempts`. In `faults/not-a-guard`, the project has a right sign in, and the route
@@ -672,6 +678,10 @@ all of them.
 The folder `faults/guarded-public-file` of this witness is a copy of it, whose public route of file also names a guard: the
 class `EveryUser`, which says yes to every user. It works when it is copied alone. The refusal names the address of the
 route. When the compiler of the language refuses it, `program` ends with this refusal, which names the address too.
+
+The folders `largest-limits` and `faults/file-size` are two more copies, each with its own `program` and its own
+`migrations`. The field of `POST /v1/archives` accepts 50 megabytes in the first one, and 51 in the second one, which must
+refuse to start. The refusal gives the limit, `50`.
 
 ## The witness that does background work
 

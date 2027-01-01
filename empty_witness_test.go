@@ -12,14 +12,15 @@ import (
 	"github.com/orbelhq/conformance/program"
 )
 
-// emptyWitness has every project that a check starts, with the files that a check reads. Each one keeps no rule.
+// emptyWitness has the projects of WITNESS.md that a check starts, with the files that a check reads. All of them are
+// the same program, which keeps no rule.
 func emptyWitness(t *testing.T) program.Program {
 	t.Helper()
 
-	directory := t.TempDir()
+	directory, built := t.TempDir(), t.TempDir()
 
-	install := exec.CommandContext(t.Context(), "go", "install", "./norule")
-	install.Env = append(os.Environ(), "GOBIN="+directory)
+	install := exec.CommandContext(t.Context(), "go", "install", "./emptywitness")
+	install.Env = append(os.Environ(), "GOBIN="+built)
 
 	if said, err := install.CombinedOutput(); err != nil {
 		t.Fatalf("%v: %s", err, said)
@@ -29,7 +30,7 @@ func emptyWitness(t *testing.T) program.Program {
 		project := filepath.Join(directory, folder)
 		writeEmptyFiles(t, project)
 
-		if err := os.Symlink(filepath.Join(directory, "norule"), filepath.Join(project, "program")); err != nil {
+		if err := os.Symlink(filepath.Join(built, "emptywitness"), filepath.Join(project, "program")); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -66,7 +67,8 @@ func rightProjects() []string {
 		request-order schedules services unused-package webhooks
 		approvals/approved-code approvals/changed-code approvals/never-approved
 		auth auth/google-and-apple auth/google-and-devices auth/google-for-known-users auth/google-with-mfa auth/mfa
-		auth/new-accounts auth/passkeys auth/passkeys-as-only-line auth/pins auth/sms auth/without-google-and-apple
+		auth/new-accounts auth/passkeys auth/passkeys-as-only-line auth/passkeys-with-mfa auth/pins auth/sms
+		auth/without-google-and-apple
 		files files/largest-limits
 		jobs jobs/delayed-printing jobs/in-any-order jobs/with-note-language jobs/without-printing
 		jobs/without-statistics

@@ -48,7 +48,7 @@ func refusesAMissingFolder(ctx context.Context, own project) error {
 // appliesAnOlderMigration adds a row to the table of the older file, which fails when this table is absent. The same
 // row a second time must fail, or the first one was not added.
 func appliesAnOlderMigration(ctx context.Context, own project) error {
-	const sameShelf = "20990102_000000_add_first_shelf_again.sql"
+	const secondInsert = "20990102_000000_add_first_shelf_again.sql"
 
 	return errors.Join(
 		own.succeeds(ctx, program.Migrate),
@@ -56,8 +56,8 @@ func appliesAnOlderMigration(ctx context.Context, own project) error {
 		own.succeeds(ctx, program.Migrate),
 		own.writeApproved("20990101_000000_add_first_shelf.sql", "INSERT INTO shelves (name) VALUES ('first');\n"),
 		own.succeeds(ctx, program.Migrate),
-		own.writeApproved(sameShelf, "INSERT INTO shelves (name) VALUES ('first');\n"),
-		own.refuses(ctx, sameShelf, program.Migrate),
+		own.writeApproved(secondInsert, "INSERT INTO shelves (name) VALUES ('first');\n"),
+		own.refuses(ctx, secondInsert, program.Migrate),
 	)
 }
 
@@ -101,7 +101,7 @@ func repairsAMigration(ctx context.Context, own project) error {
 // choosesItsMigrations writes a table that each database makes in its own words. The next file needs it, and the last
 // one must fail because the table is there.
 func choosesItsMigrations(ctx context.Context, own project) error {
-	const sameTable = "20990103_000000_create_seats_again.sql"
+	const secondCreate = "20990103_000000_create_seats_again.sql"
 
 	err := errors.Join(
 		own.writeApproved(
@@ -115,8 +115,8 @@ func choosesItsMigrations(ctx context.Context, own project) error {
 		own.writeApproved("20990101_000000_create_seats.sqlite.sql", "CREATE TABLE seats (name TEXT) STRICT;\n"),
 		own.writeApproved("20990102_000000_add_a_seat.sql", "INSERT INTO seats (name) VALUES ('first');\n"),
 		own.succeeds(ctx, program.Migrate),
-		own.writeApproved(sameTable, "CREATE TABLE seats (name VARCHAR(40));\n"),
+		own.writeApproved(secondCreate, "CREATE TABLE seats (name VARCHAR(40));\n"),
 	)
 
-	return errors.Join(err, own.refuses(ctx, sameTable, program.Migrate))
+	return errors.Join(err, own.refuses(ctx, secondCreate, program.Migrate))
 }

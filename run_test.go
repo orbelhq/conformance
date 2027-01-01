@@ -16,18 +16,40 @@ import (
 func TestNoCheckAcceptsAServerThatKeepsNoRule(t *testing.T) {
 	t.Parallel()
 
-	// This server does no work, and most checks wait for what never comes: more of them fit in the same time.
-	const waitingAtOnce = 40
+	all, witness := checks.All(), emptyWitness(t)
 
 	// The checks that last the longest come first: none of them is then alone at the end.
-	longestFirst := slices.SortedStableFunc(slices.Values(checks.All()), func(one, other checks.Check) int {
-		return cmp.Compare(other.Limit, one.Limit)
-	})
+	slices.SortStableFunc(all, func(one, other checks.Check) int { return cmp.Compare(other.Limit, one.Limit) })
 
-	results, err := run(t.Context(), emptyWitness(t), longestFirst, waitingAtOnce)
-	if err != nil {
-		t.Fatal(err)
+	for name, group := range map[string]struct {
+		leftOut func(checks.Check) bool
+		atOnce  int
+	}{
+		// This server does no work, so most checks only wait for what never comes.
+		"waiting": {startsSQLDatabase, 32},
+		// The start of a database takes the processors and the memory.
+		"on databases": {func(check checks.Check) bool { return !startsSQLDatabase(check) }, 10},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
+			results, err := run(t.Context(), witness, slices.DeleteFunc(slices.Clone(all), group.leftOut), group.atOnce)
+			if err != nil {
+				t.Fatal(err)
+			}
+
+			areAllRefusals(t, results)
+		})
 	}
+}
+
+// startsSQLDatabase reads the name of a check, which says its database. A few others start one too.
+func startsSQLDatabase(check checks.Check) bool {
+	return strings.Contains(check.Says, "MySQL") || strings.Contains(check.Says, "PostgreSQL")
+}
+
+func areAllRefusals(t *testing.T, results []result) {
+	t.Helper()
 
 	for _, one := range results {
 		if one.err == nil {

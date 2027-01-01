@@ -1,5 +1,5 @@
-// Command norule is a witness that keeps no rule. Its server gives the same empty answer to every request. Its other
-// commands do nothing, and say that all went well.
+// Command emptywitness is a witness that keeps no rule. Its server gives the same empty answer to every request. Its
+// other commands do nothing, and say that all went well.
 package main
 
 import (

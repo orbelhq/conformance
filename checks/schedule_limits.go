@@ -79,7 +79,11 @@ func limitsTheThingsOfATask(ctx context.Context, own project, database *database
 			}
 
 			err = askWithin(ctx, 3*time.Minute, func() error { return server.hasReminders(ctx, firstOfManyInvoices, 1) })
-			if err = errors.Join(err, worker.AskToStop()); err != nil {
+			if err != nil {
+				return err
+			}
+
+			if err = worker.AskToStop(); err != nil {
 				return err
 			}
 

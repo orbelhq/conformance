@@ -123,9 +123,9 @@ func limitsTheValuesOfAWebhook(ctx context.Context, server orderServer) error {
 	}
 
 	send := func(count int) api.Answer {
-		message := paymentWith(`"orderId":` + quoted(order) + `,"amount":1,"unknown":` + jsonList("0", count))
+		data := strings.Join([]string{field("orderId", order), `"amount":1`, `"unknown":` + jsonList("0", count)}, ",")
 
-		return server.client.Send(ctx, cardService().signedByStandard(message))
+		return server.client.Send(ctx, cardService().signedByStandard(paymentWith(data)))
 	}
 
 	// The message, its type, its data, the order, the amount and the list are the six others.

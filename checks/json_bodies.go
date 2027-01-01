@@ -11,7 +11,7 @@ func jsonBodies() []Check {
 		{Says: "refuses a body that two programs could read differently",
 			Rules: []string{"H6", "H25"}, Step: 3, Run: refusesUnclearJSON},
 		{Says: "accepts 64 levels of JSON and refuses 65", Rules: []string{"H6", "H17"}, Step: 3, Run: limitsTheDepth},
-		{Says: "answers to a JSON of 100,000 levels, and stays up", Rules: []string{"H6"}, Step: 3, Run: survivesADeepBody},
+		{Says: "refuses a JSON of 40,000 levels, and stays up", Rules: []string{"H6"}, Step: 3, Run: survivesADeepBody},
 		{Says: "refuses a name written in another case", Rules: []string{"H6", "H9"}, Step: 3, Run: refusesAnotherCase},
 		{Says: "reads the escaped characters of a text", Rules: []string{"H6"}, Step: 3, Run: readsEscapedText},
 	}
@@ -48,8 +48,9 @@ func limitsTheDepth(ctx context.Context, witness Witness) error {
 		RefusesWith(http.StatusBadRequest, "invalid_json")
 }
 
+// survivesADeepBody stays under the largest number of values, which has another refusal.
 func survivesADeepBody(ctx context.Context, witness Witness) error {
-	answer := witness.API().Post(ctx, visits, visitBody(`"note":`+nested(100_000)))
+	answer := witness.API().Post(ctx, visits, visitBody(`"note":`+nested(40_000)))
 	if err := answer.RefusesWith(http.StatusBadRequest, "invalid_json"); err != nil {
 		return err
 	}

@@ -435,6 +435,7 @@ give `ENCRYPTION_KEY`, and for some of them `SESSION_DAYS`, `SESSIONS_PER_USER`,
 | `POST /v1/team-admin-greetings` | The guards `TeamOnly`, then `AdminOnly` | Answers 204 |
 | `POST /v1/admin-team-greetings` | The guards `AdminOnly`, then `TeamOnly` | Answers 204 |
 | `POST /v1/greetings` | Everybody | Answers 204 |
+| `POST /v1/pauses` | A signed in user | The same as `POST /v1/pauses` of the first witness |
 | `POST /v1/preview-greetings` | A signed in user, behind the feature `preview` | Answers 204 |
 | `POST /v1/notes` | A signed in user | The action `WriteNote`. Receives `text`, required. Stores a note, and answers 201 with `id`, `ownerId`, the identifier of the caller, and `text` |
 | `POST /v1/refused-notes` | A signed in user | The action `WriteRefusedNote`. Stores a note in the same way, then refuses with the conflict `note_refused`, which says `This note is refused.` |

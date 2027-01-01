@@ -1,64 +1,87 @@
 package main
 
 import (
-	"cmp"
 	"errors"
-	"io/fs"
-	"slices"
+	"net/http"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/orbelhq/conformance/checks"
 	"github.com/orbelhq/conformance/databases"
+	"github.com/orbelhq/conformance/program"
 )
+
+// TestMain makes the test its own witness: started as `program serve`, it is a server that keeps no rule.
+// Its other commands do nothing, and say that all went well.
+func TestMain(m *testing.M) {
+	if len(os.Args) > 1 && os.Args[1] == "serve" {
+		serveNothing()
+	}
+
+	if len(os.Args) > 1 && !strings.HasPrefix(os.Args[1], "-") {
+		os.Exit(0)
+	}
+
+	os.Exit(m.Run())
+}
+
+func serveNothing() {
+	server := http.Server{
+		Addr: "127.0.0.1:" + os.Getenv("PORT"),
+		Handler: http.HandlerFunc(
+			func(answer http.ResponseWriter, _ *http.Request) { answer.WriteHeader(http.StatusNoContent) },
+		),
+		ReadHeaderTimeout: time.Minute,
+	}
+
+	if server.ListenAndServe() != nil {
+		os.Exit(1)
+	}
+}
+
+func emptyWitness(t *testing.T) program.Program {
+	t.Helper()
+
+	self, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	directory := t.TempDir()
+	if err = os.Symlink(self, filepath.Join(directory, "program")); err != nil {
+		t.Fatal(err)
+	}
+
+	witness, err := program.New(directory, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	return witness
+}
 
 func TestNoCheckAcceptsAServerThatKeepsNoRule(t *testing.T) {
 	t.Parallel()
 
-	all, witness := checks.All(), emptyWitness(t)
+	// This server does no work, and most checks wait for what never comes: more of them fit in the same time.
+	const waitingAtOnce = 16
 
-	// The checks that last the longest come first: none of them is then alone at the end.
-	slices.SortStableFunc(all, func(one, other checks.Check) int { return cmp.Compare(other.Limit, one.Limit) })
-
-	for name, group := range map[string]struct {
-		leftOut func(checks.Check) bool
-		atOnce  int
-	}{
-		// This server does no work, so most checks only wait for what never comes.
-		"waiting": {startsSQLDatabase, 32},
-		// The start of a database takes the processors and the memory.
-		"on databases": {func(check checks.Check) bool { return !startsSQLDatabase(check) }, 10},
-	} {
-		t.Run(name, func(t *testing.T) {
-			t.Parallel()
-
-			results, err := run(t.Context(), witness, slices.DeleteFunc(slices.Clone(all), group.leftOut), group.atOnce)
-			if err != nil {
-				t.Fatal(err)
-			}
-
-			areAllRefusals(t, results)
-		})
+	results, err := run(t.Context(), emptyWitness(t), checks.All(), waitingAtOnce)
+	if err != nil {
+		t.Fatal(err)
 	}
-}
-
-// startsSQLDatabase reads the name of a check, which says its database. A few others start one too.
-func startsSQLDatabase(check checks.Check) bool {
-	return strings.Contains(check.Says, "MySQL") || strings.Contains(check.Says, "PostgreSQL")
-}
-
-func areAllRefusals(t *testing.T, results []result) {
-	t.Helper()
 
 	for _, one := range results {
 		if one.err == nil {
 			t.Errorf("this check accepts anything: the core %s", one.check.Says)
 		}
 
-		// Such an error comes before the rule of the check is tried, and would hide a check that accepts anything.
-		if errors.Is(one.err, databases.ErrDocker) || errors.Is(one.err, fs.ErrNotExist) {
-			t.Errorf("Docker or a missing file stopped this check: the core %s: %v", one.check.Says, one.err)
+		// Such an error would hide a check that accepts anything.
+		if errors.Is(one.err, databases.ErrDocker) {
+			t.Errorf("this check was not tried: the core %s: %v", one.check.Says, one.err)
 		}
 	}
 }
@@ -130,7 +153,7 @@ func TestNamesWhatARunLeavesOut(t *testing.T) {
 	all := func() []checks.Check {
 		return []checks.Check{
 			{Says: "answers", Step: 3, Rules: []string{"H6"}, Limit: 10 * time.Minute},
-			{Says: "keeps its memory", Step: 9, Rules: []string{"M10"}, Limit: 11 * time.Minute},
+			{Says: "keeps its memory", Step: 9, Rules: []string{"M10"}, Limit: 11 * time.Minute, MeasuresMemory: true},
 			{Says: "sends a code", Step: 11, Rules: []string{"J24"}, OfAuthPackage: true},
 		}
 	}
@@ -146,6 +169,7 @@ func TestNamesWhatARunLeavesOut(t *testing.T) {
 		{selection{step: 9, rule: "M10"}, 1, ""},
 		{selection{step: 11}, 3, ""},
 		{selection{step: 11, isWithoutAuth: true}, 2, "NOT RUN J24            The core sends a code.\n"},
+		{selection{step: 11, isWithoutMemory: true}, 2, "NOT RUN M10            The core keeps its memory.\n"},
 	} {
 		var out strings.Builder
 

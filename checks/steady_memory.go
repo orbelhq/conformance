@@ -28,7 +28,7 @@ const (
 func steadyMemory() []Check {
 	return []Check{
 		{Says: "takes 5% more memory at most after 20 minutes of the same load",
-			Rules: []string{"M10", "M4"}, Step: 9, Limit: warmUp + steadyPeriod + 5*time.Minute,
+			Rules: []string{"M10", "M4"}, Step: 9, MeasuresMemory: true, Limit: warmUp + steadyPeriod + 5*time.Minute,
 			Run: onNewSQLiteServer(program.Settings{
 				"TRUSTED_PROXIES": "127.0.0.1", "IDEMPOTENCY_STORE": "database",
 			}, keepsItsMemory)},

@@ -37,7 +37,9 @@ type selection struct {
 	isShort bool
 	// isWithoutAuth leaves out the checks that need the package `auth`.
 	isWithoutAuth bool
-	shard         shard
+	// isWithoutMemory leaves out the checks that compare the memory of a server with a limit.
+	isWithoutMemory bool
+	shard           shard
 }
 
 // longestShortCheck is how long one check of a short run may last.
@@ -73,13 +75,7 @@ func readOptions() (chosen selection, database string) {
 		false,
 		"the core builds its classes in plain code, as in Go, Rust and Node.js",
 	)
-	flag.BoolVar(&chosen.isShort, "short", false, "leave out the checks that take more than 10 minutes, and name them")
-	flag.BoolVar(
-		&chosen.isWithoutAuth,
-		"no-auth",
-		false,
-		"for a core alone: leave out the checks that need the package auth, and name them",
-	)
+	chosen.addLeaveOutOptions()
 	flag.Var(&chosen.shard, "shard", "do one part of the checks, such as `1/2` on one machine and 2/2 on another")
 
 	flag.Usage = func() {
@@ -97,6 +93,23 @@ func readOptions() (chosen selection, database string) {
 	chosen.hasContainer = !*noContainer
 
 	return chosen, database
+}
+
+// addLeaveOutOptions adds the options that leave checks out: a run names each one that it does not do.
+func (c *selection) addLeaveOutOptions() {
+	flag.BoolVar(&c.isShort, "short", false, "leave out the checks that take more than 10 minutes, and name them")
+	flag.BoolVar(
+		&c.isWithoutAuth,
+		"no-auth",
+		false,
+		"for a core alone: leave out the checks that need the package auth, and name them",
+	)
+	flag.BoolVar(
+		&c.isWithoutMemory,
+		"no-memory",
+		false,
+		"for a run that measures the coverage: leave out the checks that measure the memory of a server, and name them",
+	)
 }
 
 func runChecks(ctx context.Context, witness program.Program, chosen selection) error {
@@ -131,7 +144,8 @@ func (c selection) leftOut(all []checks.Check) []checks.Check {
 }
 
 func (c selection) skips(check checks.Check) bool {
-	return c.isShort && isLong(check) || c.isWithoutAuth && check.OfAuthPackage
+	return c.isShort && isLong(check) || c.isWithoutAuth && check.OfAuthPackage ||
+		c.isWithoutMemory && check.MeasuresMemory
 }
 
 func (c selection) asksFor(check checks.Check) bool {

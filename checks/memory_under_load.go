@@ -26,13 +26,13 @@ const (
 func memoryUnderLoad() []Check {
 	return []Check{
 		{Says: "survives 256 large bodies at once with 256 MB",
-			Rules: []string{"M10", "M3"}, Step: 9,
+			Rules: []string{"M10", "M3"}, Step: 9, MeasuresMemory: true,
 			Run: onNewSQLiteServer(program.Settings{"MEMORY_LIMIT": "256MB"}, survivesLargeBodies)},
 		{Says: "survives 256 JSON bodies at once with 256 MB, each with 50,000 values",
-			Rules: []string{"M10", "M3"}, Step: 9,
+			Rules: []string{"M10", "M3"}, Step: 9, MeasuresMemory: true,
 			Run: onNewSQLiteServer(program.Settings{"MEMORY_LIMIT": "256MB"}, survivesManyValues)},
 		{Says: "survives 64 sign ins at once with 256 MB",
-			Rules: []string{"M10", "M3"}, Step: 9,
+			Rules: []string{"M10", "M3"}, Step: 9, MeasuresMemory: true,
 			Run: onAccountServer(
 				program.Settings{"MEMORY_LIMIT": "256MB", "TRUSTED_PROXIES": "127.0.0.1"}, withMember(survivesSignIns),
 			)},

@@ -25,6 +25,8 @@ type Check struct {
 	OfContainer bool
 	// OfAuthPackage is true when its witness needs the package `auth`, which a core alone does not have.
 	OfAuthPackage bool
+	// MeasuresMemory is true when it compares the memory of a server with a limit.
+	MeasuresMemory bool
 	// Limit is how long a check that waits for the clock may last. The others leave it out.
 	Limit time.Duration
 	// Run gives nil when the core does it.

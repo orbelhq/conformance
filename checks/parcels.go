@@ -104,6 +104,19 @@ func countOf(answers []api.Answer, status int, others ...int) (int, error) {
 	return found, wrong
 }
 
+// checkEachWithStatus checks the answers that have this status, such as the refusals of a request that was sent twice.
+func checkEachWithStatus(answers []api.Answer, status int, check func(api.Answer) error) error {
+	var failures []error
+
+	for _, answer := range answers {
+		if answer.Status == status {
+			failures = append(failures, check(answer))
+		}
+	}
+
+	return errors.Join(failures...)
+}
+
 func isOneOf(answer api.Answer, statuses []int) bool {
 	for _, status := range statuses {
 		if answer.Is(status) == nil {

@@ -176,15 +176,13 @@ func (s serverWithProviders) keepsOneLinkOfTwo(ctx context.Context, subject stri
 		both <- one.ID
 	}
 
-	removed, err := countOf(
-		atOnce(len(links), func() api.Answer { return created.removeLink(ctx, <-both) }),
-		http.StatusNoContent, http.StatusConflict, http.StatusServiceUnavailable,
-	)
+	answers := atOnce(len(links), func() api.Answer { return created.removeLink(ctx, <-both) })
+	removed, err := countOf(answers, http.StatusNoContent, http.StatusConflict, http.StatusServiceUnavailable)
 	remaining, listErr := listOf[linkView](ctx, created, accountLinks)
 
 	if err = errors.Join(err, listErr); err == nil && len(remaining) != len(links)-min(removed, 1) {
 		err = errors.New("two removals together left no way to sign in, or kept a link that was removed")
 	}
 
-	return err
+	return errors.Join(err, checkEachWithStatus(answers, http.StatusConflict, isLastSignInMethod))
 }

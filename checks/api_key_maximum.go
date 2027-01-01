@@ -48,7 +48,7 @@ func limitsTheKeysOfAUser(ctx context.Context, server apiKeyServer) error {
 		failures = append(failures, seller.requestKey(ctx, keyName).Is(http.StatusCreated))
 	}
 
-	failures = append(failures, seller.hasTooManyKeys(ctx))
+	failures = append(failures, seller.createsNoOtherKey(ctx))
 
 	time.Sleep(time.Until(end.Add(time.Second)))
 
@@ -65,7 +65,7 @@ func (o keyOwner) fillsFreePlacesAtOnce(ctx context.Context) error {
 		err = fmt.Errorf("a user who has %d keys created %d more at once", keysPerUser-freePlaces, created)
 	}
 
-	failures := []error{err}
+	failures := []error{err, checkEachWithStatus(answers, http.StatusConflict, hasTooManyKeys)}
 
 	for _, answer := range answers {
 		if answer.Status != http.StatusCreated {
@@ -87,10 +87,10 @@ func (o keyOwner) replacesAKey(ctx context.Context) error {
 
 	return errors.Join(
 		err,
-		o.hasTooManyKeys(ctx),
+		o.createsNoOtherKey(ctx),
 		o.send(ctx, http.MethodDelete, keys+"/"+last.ID, "").Is(http.StatusNoContent),
 		o.requestKey(ctx, keyName).Is(http.StatusCreated),
-		o.hasTooManyKeys(ctx),
+		o.createsNoOtherKey(ctx),
 	)
 }
 
@@ -100,6 +100,10 @@ func (s apiKeyServer) letsAnotherUserHaveKeys(ctx context.Context) error {
 	return err
 }
 
-func (o keyOwner) hasTooManyKeys(ctx context.Context) error {
-	return o.requestKey(ctx, keyName).RefusesWith(http.StatusConflict, tooManyKeysCode)
+func (o keyOwner) createsNoOtherKey(ctx context.Context) error {
+	return hasTooManyKeys(o.requestKey(ctx, keyName))
+}
+
+func hasTooManyKeys(answer api.Answer) error {
+	return answer.RefusesWith(http.StatusConflict, tooManyKeysCode)
 }

@@ -69,5 +69,5 @@ func keepsTheAnswerOfAUser(ctx context.Context, server accountServer, member use
 		err = fmt.Errorf("the same user has the feature in %d places out of %d", open, places)
 	}
 
-	return err
+	return errors.Join(err, checkEachWithStatus(answers, http.StatusNotFound, isHidden))
 }

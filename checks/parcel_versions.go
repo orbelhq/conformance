@@ -99,12 +99,12 @@ func refusesAnOldVersion(ctx context.Context, witness Witness) error {
 	}
 
 	changed := witness.API().Send(ctx, versionedRequest{address, old}.prioritize())
-	if err := changed.RefusesWith(http.StatusPreconditionFailed, "conflict"); err != nil {
+	if err := isOldVersion(changed); err != nil {
 		return err
 	}
 
 	removed := witness.API().Send(ctx, versionedRequest{address, old}.remove())
-	if err := removed.RefusesWith(http.StatusPreconditionFailed, "conflict"); err != nil {
+	if err := isOldVersion(removed); err != nil {
 		return err
 	}
 
@@ -144,7 +144,11 @@ func letsOneCallerWin(ctx context.Context, witness Witness) error {
 		return fmt.Errorf("%d callers changed the same version, expected 1", changed)
 	}
 
-	return nil
+	return checkEachWithStatus(answers, http.StatusPreconditionFailed, isOldVersion)
+}
+
+func isOldVersion(answer api.Answer) error {
+	return answer.RefusesWith(http.StatusPreconditionFailed, "conflict")
 }
 
 func losesNoChange(ctx context.Context, witness Witness) error {

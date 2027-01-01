@@ -95,7 +95,7 @@ func (u user) asksForNewPhonesTogether(ctx context.Context, phones []string, exp
 		err = errors.Join(err, fmt.Errorf("%d new phones were accepted together, expected %d", accepted, expected))
 	}
 
-	return err
+	return errors.Join(err, checkEachWithStatus(answers, http.StatusTooManyRequests, isRateLimited))
 }
 
 // sendsNoMoreCode refuses the owner of a phone, and a stranger too.

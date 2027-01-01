@@ -57,7 +57,10 @@ func (p signingPartner) writesOnceAtOnce(ctx context.Context) error {
 		err = fmt.Errorf("one signed request created %d transfers", created)
 	}
 
-	return errors.Join(err, isUnauthenticated(p.client.Send(ctx, request)), p.hasTransfers(ctx, created))
+	return errors.Join(
+		err, checkEachWithStatus(answers, http.StatusUnauthorized, isUnauthenticated),
+		isUnauthenticated(p.client.Send(ctx, request)), p.hasTransfers(ctx, created),
+	)
 }
 
 // refusesAfterAFailure shows that the transaction of the action does not undo the nonce.

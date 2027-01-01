@@ -65,7 +65,8 @@ func keepsTwentyPasskeys(ctx context.Context, server authServer) error {
 	}
 
 	return errors.Join(
-		err, member.fillsPasskeys(ctx, room-added), member.addsNoOtherPasskey(ctx),
+		err, checkEachWithStatus(answers, http.StatusConflict, hasTooManyPasskeys),
+		member.fillsPasskeys(ctx, room-added), member.addsNoOtherPasskey(ctx),
 		server.signInWithPasskey(ctx, passkey).Is(http.StatusCreated),
 	)
 }
@@ -105,6 +106,10 @@ func (u user) addsNoOtherPasskey(ctx context.Context) error {
 		_, answer = u.addChangedPasskey(ctx, unchanged)
 	}
 
+	return hasTooManyPasskeys(answer)
+}
+
+func hasTooManyPasskeys(answer api.Answer) error {
 	return answer.RefusesWith(http.StatusConflict, "too_many_passkeys")
 }
 

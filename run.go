@@ -20,7 +20,7 @@ type result struct {
 	err   error
 }
 
-// run starts the checks in their order against one shared server, `atOnce` together, and gives the results in this order.
+// run starts the checks in their order against one shared server, `atOnce` together. The results have the same order.
 func run(ctx context.Context, witness program.Program, chosen []checks.Check, atOnce int) ([]result, error) {
 	server, err := witness.Serve(ctx, nil)
 	if err != nil {

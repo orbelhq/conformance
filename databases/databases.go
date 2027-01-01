@@ -2,6 +2,7 @@
 package databases
 
 import (
+	"bytes"
 	"context"
 	"crypto/rand"
 	"encoding/json"
@@ -28,6 +29,23 @@ type Database struct {
 	folder   string
 	password string
 	port     string
+}
+
+// Pull downloads the images of the database, when this machine does not have them.
+func (r Configuration) Pull(ctx context.Context) error {
+	file, err := json.Marshal(r.composeFile(rand.Text()))
+	if err != nil {
+		return err
+	}
+
+	pull := exec.CommandContext(ctx, "docker", "compose", "--file", "-", "pull", "--quiet", "--policy", "missing")
+	pull.Stdin = bytes.NewReader(file)
+
+	if said, err := pull.CombinedOutput(); err != nil {
+		return fmt.Errorf("docker did not download an image: %w: %s", err, said)
+	}
+
+	return nil
 }
 
 // Start gives the database once it answers.

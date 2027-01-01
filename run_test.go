@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/orbelhq/conformance/checks"
+	"github.com/orbelhq/conformance/databases"
 	"github.com/orbelhq/conformance/program"
 )
 
@@ -66,7 +67,7 @@ func TestNoCheckAcceptsAServerThatKeepsNoRule(t *testing.T) {
 	t.Parallel()
 
 	// This server does no work, and most checks wait for what never comes: more of them fit in the same time.
-	const waitingAtOnce = 32
+	const waitingAtOnce = 16
 
 	results, err := run(t.Context(), emptyWitness(t), checks.All(), waitingAtOnce)
 	if err != nil {
@@ -76,6 +77,11 @@ func TestNoCheckAcceptsAServerThatKeepsNoRule(t *testing.T) {
 	for _, one := range results {
 		if one.err == nil {
 			t.Errorf("this check accepts anything: the core %s", one.check.Says)
+		}
+
+		// Such an error would hide a check that accepts anything.
+		if errors.Is(one.err, databases.ErrDocker) {
+			t.Errorf("this check was not tried: the core %s: %v", one.check.Says, one.err)
 		}
 	}
 }

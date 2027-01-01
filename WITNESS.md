@@ -313,7 +313,8 @@ Receives `grams`, from 1 to 100,000, and `seconds`, from 0 to 20 and 0 when it i
 waits for this number of seconds, adds the grams to those of the parcel, and saves it. It answers 200.
 
 A weighing changes the row of the parcel in the table `parcels`. Two checks add a trigger to this table, in PostgreSQL. It
-makes the `COMMIT` wait for 3 seconds, and the check cuts the connection meanwhile.
+makes the `COMMIT` wait for 3 seconds, and the check cuts the connection meanwhile. Two others add a trigger that
+makes the change of the row itself last for 30 seconds, in PostgreSQL and in MySQL.
 
 ### `POST /v1/parcels/{parcelId}/repack`
 

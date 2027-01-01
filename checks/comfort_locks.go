@@ -158,9 +158,7 @@ func takesNoLockInRedis(ctx context.Context, witness Witness) error {
 	}
 
 	settings := program.Settings{"REDIS_URL": "redis://" + redis.HostAndPort()}
-	err = onPriceServer(settings, func(ctx context.Context, server priceServer) error {
-		return server.importPrices(ctx, 0).Is(http.StatusNoContent)
-	})(ctx, witness)
+	err = onPriceServer(settings, refusesATakenLock)(ctx, witness)
 
 	return errors.Join(err, hasNoConnection("Redis", redis))
 }

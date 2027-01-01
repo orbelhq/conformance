@@ -20,7 +20,7 @@ type result struct {
 	err   error
 }
 
-// run does the checks against one shared server, `atOnce` together, and gives the results in the order of the checks.
+// run starts the checks in their order against one shared server, `atOnce` together, and gives the results in this order.
 func run(ctx context.Context, witness program.Program, chosen []checks.Check, atOnce int) ([]result, error) {
 	server, err := witness.Serve(ctx, nil)
 	if err != nil {
@@ -34,8 +34,9 @@ func run(ctx context.Context, witness program.Program, chosen []checks.Check, at
 	var all sync.WaitGroup
 
 	for number, check := range chosen {
+		places <- struct{}{}
+
 		all.Go(func() {
-			places <- struct{}{}
 			defer func() { <-places }()
 
 			limited, cancel := context.WithTimeout(ctx, max(check.Limit, checkLimit))

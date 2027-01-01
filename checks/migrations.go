@@ -45,14 +45,19 @@ func refusesAMissingFolder(ctx context.Context, own project) error {
 	return own.refuses(ctx, "migrations", program.Migrate)
 }
 
-// appliesAnOlderMigration reads the table of the older file from a newer one, which fails when it is absent.
+// appliesAnOlderMigration adds a row to the table of the older file, which fails when this table is absent. The same
+// row a second time must fail, or the first one was not added.
 func appliesAnOlderMigration(ctx context.Context, own project) error {
+	const sameShelf = "20990102_000000_add_first_shelf_again.sql"
+
 	return errors.Join(
 		own.succeeds(ctx, program.Migrate),
 		own.writeApproved("20200101_000000_create_shelves.sql", "CREATE TABLE shelves (name VARCHAR(40) PRIMARY KEY);\n"),
 		own.succeeds(ctx, program.Migrate),
 		own.writeApproved("20990101_000000_add_first_shelf.sql", "INSERT INTO shelves (name) VALUES ('first');\n"),
 		own.succeeds(ctx, program.Migrate),
+		own.writeApproved(sameShelf, "INSERT INTO shelves (name) VALUES ('first');\n"),
+		own.refuses(ctx, sameShelf, program.Migrate),
 	)
 }
 

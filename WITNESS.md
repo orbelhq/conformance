@@ -105,6 +105,9 @@ and those named below.
   route, but neither the core nor a package reads a file of this name. Nothing else is wrong
   in them. The refusal names the package, or the file. When the compiler of the language refuses it, or its `check`,
   `program` ends with this refusal.
+- In `faults/tool-without-package`, the action `OpenShop`, at `POST /v1/shops`, answers 204. Its route is public and is a
+  tool, with the sentence `Opens the shop.`, and the package `mcp` is not installed. The refusal gives the command
+  `orbel add mcp`. Only step 15 starts this project.
 - The folder `empty` is a project as `orbel new` gives it, with its own `program`: it has no domain, no address, and only the
   migrations of `orbel new`.
 - The folder `unused-package` is the project `empty` with the package `auth` installed. It has no line of this package.
@@ -118,8 +121,8 @@ and those named below.
   again. In `never-approved`, there is no `approved.json`. Each has its own `program` and its own `migrations`, and works when
   it is copied alone.
 - The folders `accounts`, `request-order`, `cache`, `webhooks`, `api-keys`, `files`, `jobs`, `schedules`, `services`,
-  `background-calls`, `notifications`, `push`, `emails`, `auth`, `jwt` and `project-settings` are other witnesses, with their own
-  `program` and their own `migrations`. They are described at the end.
+  `background-calls`, `notifications`, `push`, `emails`, `auth`, `jwt`, `mcp` and `project-settings` are other witnesses, with
+  their own `program` and their own `migrations`. They are described at the end.
   The first witness has no users.
 - Several servers run at the same time from the same directory: `program` writes nothing in it. Only two
   things do, and the checks give them their own copy of the directory: the witness `files`, in `data/files`, and `backup`.
@@ -1215,3 +1218,52 @@ last column. When the compiler of the language refuses one of them, `program` en
 | `api-keys` | The route of `/v1/sender` says `accepts(ApiKeys)`. The tables of the sessions and of the API keys are there, and the checks give `API_KEY_PREFIX` and `ENCRYPTION_KEY` | `/v1/sender` |
 | `signed-requests` | The same, with `accepts(SignedRequests)` | `/v1/sender` |
 | `pushes` | The project is `jwt/own-phones`, without `ProjectPushAddresses`, and with the table that `orbel add push` writes | `PushAddresses` |
+
+## The witness `mcp`
+
+The project `api-keys` with the package `mcp` and one more domain, `Orders`. Its folder `migrations` also holds the file that
+`orbel add feature-flags` writes, `…_create_feature_flags.sql`. The checks give the settings of `api-keys`, and never
+`PUBLIC_URL`. An order belongs to the user who places it.
+
+Each address of this table accepts a session, an API key and a badge, except the public ones and the three others that say so.
+The name of a tool is the one of its action, or of the method that reads. Each route that is a tool has a sentence. Where
+the table gives none, the project chooses it.
+
+| Address | Tool | What it does |
+| --- | --- | --- |
+| `POST /v1/orders` | `placeOrder`: `Places an order for the person who is signed in.` | Receives `product`, a text of 1 to 40 characters, required, `quantity`, an integer from 1 to 100, 1 by default, and `shop`, a text, `null` by default. The route also says `header('X-Shop', 'shop')`. Answers 201 with the order: `id`, `product`, `quantity`, `shop`, `version`. The product `moon` is refused with the conflict `out_of_stock` |
+| `GET /v1/orders` | `listOrders`: `Lists the orders of the person who is signed in.` | A page of the orders of the caller, filtered by `product`, a text, when it is given |
+| `GET /v1/orders/{orderId}` | `showOrder` | One order of the caller. The route says `etag('version')` |
+| `PATCH /v1/orders/{orderId}` | `changeQuantity` | Receives `quantity`, an integer from 1 to 100, required. Answers with the order. The route says `etag('version')` |
+| `DELETE /v1/orders/{orderId}` | `cancelOrder` | Removes one order of the caller, and answers 204. As the change of the quantity, it asks for `If-Match` |
+| `POST /v1/orders/{orderId}/refund` | `refundOrder` | The guard `AdminOnly`. `orderId` is an identifier of the core, so `last` is refused. Receives `amount`, an integer from 1 to 100, required. Reads no order, changes nothing, and answers 204 |
+| `POST /v1/orders/last/refund` | None | The action `RefundLastOrder`, without a guard, for a session only. Receives `amount` too, changes nothing, and answers 204 |
+| `POST /v1/reminders` | `sendReminder` | The route says `limit('2 per minute')` and has the middleware `CountReminders`, which writes a line at the level `info`, with the event `reminder.received` and the message `Reminder received`, then continues. The action changes nothing, and answers 204 |
+| `POST /v1/closings` | `closeShop` | The guard `AdminOnly`. The action throws an error that nobody expects, with the message `The blue door is blocked.` |
+| `GET /v1/prices` | `showPrices`: `Shows the prices of the shop.` | Public. Answers 200 with an `amount`, an integer |
+| `GET /v1/sales` | `showSales` | The same answer. The route is public, and also has the guard `AdminOnly`. This guard knows the person of a session, and nobody behind a key, which a public route ignores (J11) |
+| `GET /v1/discounts` | `showDiscounts` | The same answer, behind the feature `preview` |
+| `GET /v1/order-counts` | None | The method `countOrders`, for a session only, with the same answer |
+| `GET /v1/transfers` | `listTransfers` | The address of `api-keys`, which still accepts a signed request, and now is a tool too |
+
+No other address is a tool. Two more projects are in this folder, each with its own `program` and its own `migrations`:
+
+- `mcp/public-tools` is the project `mcp`, where `showPrices` is the only tool.
+- `mcp/company` is the project `jwt` with the package `mcp`. `GET /v1/sender` is its only tool, `showSender`. Its
+  `migrations` are those of `jwt`. The checks start it without `PUBLIC_URL`, then with
+  `api.example.com`: it must refuse to start, and name this setting. With `https://api.example.com`, where nothing listens, it
+  starts, and tells an application to sign in for this address.
+
+The folder `mcp/faults` holds other projects, each with its own `program` and its own `migrations`. Each one is the project
+`mcp` with one difference, and must refuse to start. The refusal holds the word of the last column. When the compiler of the
+language refuses one of them, `program` ends with this refusal, which holds it too.
+
+| Folder | Difference | Word |
+| --- | --- | --- |
+| `same-name` | One more route, `GET /v1/open-orders`, names the same read as `GET /v1/orders`, and is a tool | `listOrders` |
+| `empty-sentence` | The sentence of `placeOrder` is an empty text | `/v1/orders` |
+| `sign-in` | `POST /v1/sessions` is a tool | `/v1/sessions` |
+| `recent-login` | `POST /v1/profiles/current/close`, which says `recentLogin`, is a tool | `/v1/profiles/current/close` |
+| `received-file` | One more route, `POST /v1/pictures`, receives a file and is a tool. The table that `orbel add files` writes is there | `/v1/pictures` |
+| `sent-file` | One more route, `GET /v1/documents/{documentId}/file`, sends a file and is a tool. The same table is there | `/v1/documents/{documentId}/file` |
+| `version-field` | `quantity` is no longer the only field of `PATCH /v1/orders/{orderId}`: it also receives an integer `version` | `/v1/orders/{orderId}` |

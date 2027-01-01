@@ -18,7 +18,7 @@ go run . -step 3 ../php-framework/tests/Witness
 | Option | What it does |
 | --- | --- |
 | `-step 3` | Only the checks up to this step of the construction |
-| `-from-step 11` | Only the checks from this step on. `-from-step 11 -step 11` does the step 11 alone. The step 14 is for the CI of the package `jwt` |
+| `-from-step 11` | Only the checks from this step on. `-from-step 11 -step 11` does the step 11 alone. The step 14 is for the CI of the package `jwt`, and the step 15 for the one of `mcp` |
 | `-shard 1/2` | Only the first of two parts of the checks, to share them between two machines: the other one does `-shard 2/2`. Each check is in exactly one part, and the checks with a long limit are spread. Give every machine the same commit and the same other options |
 | `-rule H6` | Only the checks of this rule |
 | `-short` | Leaves out each check that takes more than 10 minutes, and names it: today, the 25 minutes of `M10`. Do that check in a second command, with `-rule M10` and without `-short` |
@@ -50,7 +50,7 @@ nobody signs in with Google or Apple on it. One suite at a time can play them.
 
 ## What is checked
 
-[rules/rules.txt](rules/rules.txt) lists the 275 rules that a common test must prove, each with its step. The tests of
+[rules/rules.txt](rules/rules.txt) lists the 284 rules that a common test must prove, each with its step. The tests of
 this repository refuse a rule of a finished step that has no check. Steps 2 and 3 are finished: the settings, the logs,
 and a request from its address to its answer. Step 5, the assembly, is finished too. Step 4, the database, and
 step 6, the security, still have rules without a check.

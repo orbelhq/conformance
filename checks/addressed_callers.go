@@ -20,7 +20,9 @@ type addressedCaller struct {
 }
 
 func (c addressedCaller) send(ctx context.Context, request api.Request) api.Answer {
-	request.Headers = map[string]string{"X-Forwarded-For": c.address}
+	headers := map[string]string{"X-Forwarded-For": c.address}
+	maps.Copy(headers, request.Headers)
+	request.Headers = headers
 
 	return c.client.Send(ctx, request)
 }

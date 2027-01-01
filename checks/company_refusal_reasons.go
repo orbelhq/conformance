@@ -7,40 +7,56 @@ import (
 	"slices"
 
 	"github.com/orbelhq/conformance/api"
-	"github.com/orbelhq/conformance/program"
 )
 
 const (
-	refusalReason  = "event.reason"
-	invalidToken   = "invalid_token"
-	expiredToken   = "token_expired"
-	wrongIssuer    = "wrong_issuer"
-	wrongAudience  = "wrong_audience"
-	unknownSigning = "unknown_signing_key"
+	refusalReason     = "event.reason"
+	invalidToken      = "invalid_token"
+	tokenExpired      = "token_expired"
+	wrongIssuer       = "wrong_issuer"
+	wrongAudience     = "wrong_audience"
+	unknownSigningKey = "unknown_signing_key"
 )
 
 func companyRefusalReasons() []Check {
 	return []Check{
-		{Says: "says in its logs alone why it refuses the token of a company, and nothing without a refused token",
-			Rules: []string{"J67", "O4"}, Step: 14, Run: onCompanyServer(saysWhyInTheLogs)},
+		{Says: "says why it refuses the token of a company in the line of the request, and nothing without a refused token",
+			Rules: []string{"J67"}, Step: 14, Run: onCompanyServer(saysWhyInTheLogs)},
 	}
 }
 
-// saysWhyInTheLogs asks for an exact word only when a single thing is wrong, and the rules name it.
-func saysWhyInTheLogs(ctx context.Context, server companyServer) error {
-	expected := map[string]string{
-		"an expired token": expiredToken, "another issuer": wrongIssuer, "another application": wrongAudience,
-		"an unknown key": unknownSigning, "a text that is not a token": invalidToken,
-		"somebody else after the signature": invalidToken, "the core itself": invalidToken,
+// reasonsOfWrongTokens gives two words where a token is wrong in two ways, or where the rules do not choose.
+func reasonsOfWrongTokens() map[string][]string {
+	return map[string][]string{
+		"an expired token":                  {tokenExpired},
+		"no expiry":                         {tokenExpired, invalidToken},
+		"another issuer":                    {wrongIssuer},
+		"no issuer":                         {wrongIssuer, invalidToken},
+		"another company":                   {wrongIssuer, unknownSigningKey},
+		"another application":               {wrongAudience},
+		"no application":                    {wrongAudience, invalidToken},
+		"an unknown key":                    {unknownSigningKey},
+		"the key of another company":        {unknownSigningKey, invalidToken},
+		"another algorithm":                 {unknownSigningKey, invalidToken},
+		"the public key as a secret":        {unknownSigningKey, invalidToken},
+		"nothing signs it":                  {unknownSigningKey, invalidToken},
+		"somebody else after the signature": {invalidToken},
+		"no user":                           {invalidToken},
+		"an empty user":                     {invalidToken},
+		"the core itself":                   {invalidToken},
+		"a text that is not a token":        {invalidToken},
 	}
+}
 
+func saysWhyInTheLogs(ctx context.Context, server companyServer) error {
 	tokens, err := server.wrongCompanyTokens()
 	failures := []error{err}
+	accepted := reasonsOfWrongTokens()
 
 	for name, token := range tokens {
 		reason, err := server.reasonOf(ctx, server.askWith(ctx, token))
-		if err == nil {
-			err = hasReason(reason, expected[name])
+		if err == nil && !slices.Contains(accepted[name], reason) {
+			err = fmt.Errorf("%s is %q, expected one of %q", refusalReason, reason, accepted[name])
 		}
 
 		if err != nil {
@@ -49,20 +65,6 @@ func saysWhyInTheLogs(ctx context.Context, server companyServer) error {
 	}
 
 	return errors.Join(append(failures, server.saysNoReasonWithoutARefusedToken(ctx))...)
-}
-
-// hasReason accepts any word of the rules when none is expected.
-func hasReason(reason, expected string) error {
-	accepted := []string{expiredToken, wrongIssuer, wrongAudience, unknownSigning, invalidToken}
-	if expected != "" {
-		accepted = []string{expected}
-	}
-
-	if !slices.Contains(accepted, reason) {
-		return fmt.Errorf("%s is %q, expected one of %q", refusalReason, reason, accepted)
-	}
-
-	return nil
 }
 
 func (s companyServer) saysNoReasonWithoutARefusedToken(ctx context.Context) error {
@@ -78,24 +80,32 @@ func (s companyServer) saysNoReasonWithoutARefusedToken(ctx context.Context) err
 	})
 }
 
-// reasonOf reads the line that ends the request. The text is empty when this line gives no reason.
+// reasonOf refuses a reason on any other line than the one that ends the request. It is empty when there is none.
 func (s companyServer) reasonOf(ctx context.Context, answer api.Answer) (string, error) {
+	if err := answer.Failure(); err != nil {
+		return "", err
+	}
+
 	lines, err := s.process.Output.WaitForRequestLines(ctx, answer.RequestID)
 	if err != nil {
 		return "", err
 	}
 
-	at := slices.IndexFunc(lines, func(line program.Line) bool { return line["event.name"] == "http.request" })
+	found := ""
 
-	reason, isThere := lines[at][refusalReason]
-	if !isThere {
-		return "", nil
+	for _, line := range lines {
+		reason, isThere := line[refusalReason]
+		if !isThere {
+			continue
+		}
+
+		text, isText := reason.(string)
+		if !isText || text == "" || line["event.name"] != "http.request" {
+			return "", fmt.Errorf("%s is %v in the line %v", refusalReason, reason, line["event.name"])
+		}
+
+		found = text
 	}
 
-	text, isText := reason.(string)
-	if !isText || text == "" {
-		return "", fmt.Errorf("%s is %v, expected a word", refusalReason, reason)
-	}
-
-	return text, nil
+	return found, nil
 }

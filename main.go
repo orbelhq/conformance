@@ -108,7 +108,7 @@ func (c *selection) addLeaveOutOptions() {
 		&c.isWithoutMemory,
 		"no-memory",
 		false,
-		"for a run that measures the coverage: leave out the checks that measure the memory of a server, and name them",
+		"for a run that measures the coverage: leave out the checks that limit the memory of a server, and name them",
 	)
 }
 

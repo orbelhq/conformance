@@ -7,6 +7,7 @@ import (
 	"io/fs"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -29,6 +30,8 @@ func TestNoCheckAcceptsAServerThatKeepsNoRule(t *testing.T) {
 		return cmp.Or(cmp.Compare(other.Limit, one.Limit), cmp.Compare(hashOf(one.Says), hashOf(other.Says)))
 	})
 
+	pullImages(t)
+
 	results, err := run(t.Context(), emptyWitness(t), chosen, waitingAtOnce)
 	if err != nil {
 		t.Fatal(err)
@@ -43,6 +46,28 @@ func TestNoCheckAcceptsAServerThatKeepsNoRule(t *testing.T) {
 		if errors.Is(one.err, databases.ErrDocker) || errors.Is(one.err, fs.ErrNotExist) {
 			t.Errorf("Docker or a missing file stopped this check: the core %s: %v", one.check.Says, one.err)
 		}
+	}
+}
+
+// pullImages comes before the checks: while Docker unpacks an image, it takes too long to stop a database, and every
+// check that waits for the same image starts its database at the same moment.
+func pullImages(t *testing.T) {
+	t.Helper()
+
+	var all sync.WaitGroup
+
+	for _, database := range checks.Databases() {
+		all.Go(func() {
+			if err := database.Pull(t.Context()); err != nil {
+				t.Error(err)
+			}
+		})
+	}
+
+	all.Wait()
+
+	if t.Failed() {
+		t.FailNow()
 	}
 }
 

@@ -19,6 +19,9 @@ import (
 
 const stopLimit = 30 * time.Second
 
+// ErrDocker is in the error of a database that did not start or did not stop: it says nothing of the core.
+var ErrDocker = errors.New("docker did not start or stop a database")
+
 // Database is a server that runs in a container.
 type Database struct {
 	engine   engine
@@ -47,7 +50,7 @@ func (r Configuration) Start(ctx context.Context) (*Database, error) {
 	}
 
 	if err := database.start(ctx); err != nil {
-		return nil, errors.Join(err, database.Stop(ctx))
+		return nil, errors.Join(ErrDocker, err, database.Stop(ctx))
 	}
 
 	return database, nil
@@ -180,6 +183,10 @@ func (d *Database) Stop(ctx context.Context) error {
 	_, err := d.output(
 		exec.CommandContext(limited, "docker", "compose", "--progress", "quiet", "down", "--volumes", "--timeout", "0"),
 	)
+
+	if err != nil {
+		err = errors.Join(ErrDocker, err)
+	}
 
 	return errors.Join(err, os.RemoveAll(d.folder))
 }

@@ -145,6 +145,9 @@ type composeService struct {
 	Ports       []string              `json:"ports"`
 	Healthcheck healthcheck           `json:"healthcheck"`
 	TmpFS       string                `json:"tmpfs,omitempty"`
+	// NetworkMode is empty for a network of its own, where a service finds another one by its name. Docker has room for
+	// about thirty of them.
+	NetworkMode string `json:"network_mode,omitempty"`
 }
 
 type dependency struct {
@@ -159,7 +162,7 @@ type healthcheck struct {
 }
 
 func (r Configuration) composeFile(password string) composition {
-	services := map[string]composeService{service: {
+	database := composeService{
 		Image:       r.image,
 		Command:     r.arguments,
 		Environment: r.engine.settings(password),
@@ -171,13 +174,15 @@ func (r Configuration) composeFile(password string) composition {
 			StartPeriod: "1s",
 			Retries:     120,
 		},
-	}}
-
-	if r.hasPooler {
-		services[pooler] = pgBouncer(password)
 	}
 
-	return composition{services}
+	if r.hasPooler {
+		return composition{map[string]composeService{service: database, pooler: pgBouncer(password)}}
+	}
+
+	database.NetworkMode = "bridge"
+
+	return composition{map[string]composeService{service: database}}
 }
 
 func pgBouncer(password string) composeService {

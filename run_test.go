@@ -66,7 +66,7 @@ func TestNoCheckAcceptsAServerThatKeepsNoRule(t *testing.T) {
 	t.Parallel()
 
 	// This server does no work, and most checks wait for what never comes: more of them fit in the same time.
-	const waitingAtOnce = 16
+	const waitingAtOnce = 32
 
 	results, err := run(t.Context(), emptyWitness(t), checks.All(), waitingAtOnce)
 	if err != nil {

@@ -81,6 +81,7 @@ func rightProjects() []string {
 		jobs jobs/delayed-printing jobs/in-any-order jobs/with-note-language jobs/without-printing
 		jobs/without-statistics
 		jwt jwt/own-phones
+		mcp mcp/company mcp/public-tools
 		notifications
 		push push/own-phones push/own-phones-and-two-companies push/two-companies
 	`)
@@ -93,12 +94,13 @@ func faultyProjects() []string {
 	for project, faults := range map[string]string{
 		".": `both-kinds-of-keys body-size circle closed-route double feature-answer feature-input inner-class limit-name
 			limit-text missing missing-package not-a-guard page-size route-timeout scattered-middlewares
-			sessions-outside-action unlimited-sign-in unread-file`,
+			sessions-outside-action tool-without-package unlimited-sign-in unread-file`,
 		"auth": `method-written-twice mfa-exemption-for-google mfa-exemption-without-route no-user-creator no-user-provider
 			passkey-alone passkey-and-pin sms-to-nowhere sms-to-unknown-country sms-without-company two-user-providers`,
 		"cache": "kept-text",
 		"files": "file-size guarded-public-file",
 		"jwt":   "api-keys empty-audience no-audience pushes recent-login sign-in signed-requests two-companies",
+		"mcp":   "empty-sentence received-file recent-login same-name sent-file sign-in version-field",
 		"notifications": `failover-and-sticky failover-and-weights no-company prefix-on-last-line scheduled-notification
 			sticky-and-weights too-few-weights too-many-weights two-lines wrong-company`,
 		"push":      "failover for-prefix no-company sticky weights wrong-company",

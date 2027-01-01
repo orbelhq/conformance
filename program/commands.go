@@ -106,6 +106,16 @@ func OpenPreviewToTwenty(ctx context.Context) *exec.Cmd {
 	return exec.CommandContext(ctx, "./program", "feature", "preview", "20%")
 }
 
+// OpenPreviewToHalf opens the feature `preview` to fifty callers out of a hundred.
+func OpenPreviewToHalf(ctx context.Context) *exec.Cmd {
+	return exec.CommandContext(ctx, "./program", "feature", "preview", "50%")
+}
+
+// OpenPreviewToTeam opens the feature `preview` to the callers whom the guard `TeamOnly` lets in.
+func OpenPreviewToTeam(ctx context.Context) *exec.Cmd {
+	return exec.CommandContext(ctx, "./program", "feature", "preview", "TeamOnly")
+}
+
 // MisspellPreview gives the feature `preview` a state that does not exist.
 func MisspellPreview(ctx context.Context) *exec.Cmd {
 	return exec.CommandContext(ctx, "./program", "feature", "preview", "maybe")

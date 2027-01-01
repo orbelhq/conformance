@@ -47,9 +47,13 @@ func features() []Check {
 
 func isClosed(ctx context.Context, client api.Client) error {
 	return errors.Join(
-		client.Get(ctx, previews).RefusesWith(http.StatusNotFound, "route_not_found"),
+		isHidden(client.Get(ctx, previews)),
 		quotesWith(ctx, client, "old"),
 	)
+}
+
+func isHidden(answer api.Answer) error {
+	return answer.RefusesWith(http.StatusNotFound, "route_not_found")
 }
 
 func isPublic(ctx context.Context, client api.Client) error {

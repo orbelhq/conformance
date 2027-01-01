@@ -22,7 +22,7 @@ and those named below.
   `…_create_locks.sql`, `…_create_transaction_locks.sql`, `…_create_scheduled_tasks.sql`, `…_create_idempotency_keys.sql`
   and `…_create_feature_flags.sql`. The other witnesses hold those of `orbel new`, and those of `orbel add auth` when they
   open sessions: `…_create_user_sessions.sql`, `…_create_session_revocations.sql` and `…_create_session_store.sql`.
-  `accounts` also holds the one of the idempotency keys.
+  `accounts` also holds those of the idempotency keys and of the feature flags.
 - Its migrations are in the folder `migrations`. A check copies the witness and changes this folder: `program` must work
   from any place. A folder inside the witness that has its own `program` is another project: the copy leaves it out, so
   the witness never needs it.
@@ -421,6 +421,7 @@ give `ENCRYPTION_KEY`, and for some of them `SESSION_DAYS`, `SESSIONS_PER_USER`,
   `$argon2id$v=19$m=19456,t=2,p=1$…`. A new password that the core refuses answers 422 `weak_password`.
 - The identifier of an owner is a text: the notes of an action that `./program run` starts belong to `system`.
 - The guard `TeamOnly` lets the roles `team` and `admin` in, and the guard `AdminOnly` the role `admin`.
+- A check types `./program feature preview TeamOnly`, which opens the feature to those whom this guard lets in.
 - `expiry/sessions.sql` is a file of SQL for PostgreSQL, written for the table of the core. A check runs it while the
   server runs. It moves the end of every session to the day before.
 
@@ -434,6 +435,7 @@ give `ENCRYPTION_KEY`, and for some of them `SESSION_DAYS`, `SESSIONS_PER_USER`,
 | `POST /v1/team-admin-greetings` | The guards `TeamOnly`, then `AdminOnly` | Answers 204 |
 | `POST /v1/admin-team-greetings` | The guards `AdminOnly`, then `TeamOnly` | Answers 204 |
 | `POST /v1/greetings` | Everybody | Answers 204 |
+| `POST /v1/preview-greetings` | A signed in user, behind the feature `preview` | Answers 204 |
 | `POST /v1/notes` | A signed in user | The action `WriteNote`. Receives `text`, required. Stores a note, and answers 201 with `id`, `ownerId`, the identifier of the caller, and `text` |
 | `POST /v1/refused-notes` | A signed in user | The action `WriteRefusedNote`. Stores a note in the same way, then refuses with the conflict `note_refused`, which says `This note is refused.` |
 | `POST /v1/tagged-notes` | A signed in user | The action `WriteTaggedNote`. Receives `text`, required, and `tags`, an optional list of texts, empty when it is absent. Stores the text as `WriteNote` does, and answers in the same way |
@@ -448,7 +450,7 @@ The three other addresses of the sessions come from the core.
 
 The checks run the actions `CreateUser`, `WriteNote` and `WriteRefusedNote` with `./program run`. They also ask for
 `WriteTaggedNote` and `WriteAuthoredNote`, which the core refuses to run in this way. The domains `Users` and
-`Notes` both have an action `Greet`: `POST /v1/greetings` names the one of `Notes`, and the three other greetings the one
+`Notes` both have an action `Greet`: `POST /v1/greetings` names the one of `Notes`, and the four other greetings the one
 of `Users`. The document of OpenAPI gives the names of classes: `CreateUser` receives a `CreateUserInput`, `WriteNote`
 answers a `NoteView`, and the project declares its routes in the order of this table.
 

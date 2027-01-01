@@ -98,8 +98,11 @@ func repairsAMigration(ctx context.Context, own project) error {
 	return errors.Join(own.succeeds(ctx, program.Migrate), own.succeeds(ctx, program.Migrate))
 }
 
-// choosesItsMigrations writes a table that each database makes in its own words. The next file needs it.
+// choosesItsMigrations writes a table that each database makes in its own words. The next file needs it, and the last
+// one must fail because the table is there.
 func choosesItsMigrations(ctx context.Context, own project) error {
+	const sameTable = "20990103_000000_create_seats_again.sql"
+
 	err := errors.Join(
 		own.writeApproved(
 			"20990101_000000_create_seats.postgresql.sql",
@@ -111,7 +114,9 @@ func choosesItsMigrations(ctx context.Context, own project) error {
 		),
 		own.writeApproved("20990101_000000_create_seats.sqlite.sql", "CREATE TABLE seats (name TEXT) STRICT;\n"),
 		own.writeApproved("20990102_000000_add_a_seat.sql", "INSERT INTO seats (name) VALUES ('first');\n"),
+		own.succeeds(ctx, program.Migrate),
+		own.writeApproved(sameTable, "CREATE TABLE seats (name VARCHAR(40));\n"),
 	)
 
-	return errors.Join(err, own.succeeds(ctx, program.Migrate))
+	return errors.Join(err, own.refuses(ctx, sameTable, program.Migrate))
 }

@@ -17,7 +17,7 @@ func TestNoCheckAcceptsAServerThatKeepsNoRule(t *testing.T) {
 	t.Parallel()
 
 	// This server does no work, and most checks wait for what never comes: more of them fit in the same time.
-	const waitingAtOnce = 32
+	const waitingAtOnce = 40
 
 	// The checks that last the longest come first: none of them is then alone at the end.
 	longestFirst := slices.SortedStableFunc(slices.Values(checks.All()), func(one, other checks.Check) int {

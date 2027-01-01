@@ -105,6 +105,8 @@ func setsAMissingThingAside(ctx context.Context, server noteServer) error {
 		// The line `job.failed` is the one of a job that will be tried again.
 		return errors.Join(
 			waitForLine(ctx, worker, "job.set_aside", "error"),
+			sleep(ctx, quietTime),
+			checkLines(worker, eventLines{"job.set_aside", "error", 1}),
 			checkLines(worker, eventLines{"job.failed", "warn", 0}),
 			server.showsJobsOf(ctx, "PrintNote"),
 		)

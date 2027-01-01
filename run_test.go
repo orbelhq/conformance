@@ -22,8 +22,11 @@ func TestNoCheckAcceptsAServerThatKeepsNoRule(t *testing.T) {
 	// This server has no database: its twin on SQLite already tries the function of a check.
 	chosen := slices.DeleteFunc(checks.All(), func(check checks.Check) bool { return check.HasTwinOnSQLite })
 
-	// The checks that last the longest come first: none of them is then alone at the end.
-	slices.SortStableFunc(chosen, func(one, other checks.Check) int { return cmp.Compare(other.Limit, one.Limit) })
+	// The checks that last the longest come first: none of them is then alone at the end. The others come in the order
+	// of their sentences: those that start a database are neighbours in the list, and would all start one together.
+	slices.SortFunc(chosen, func(one, other checks.Check) int {
+		return cmp.Or(cmp.Compare(other.Limit, one.Limit), cmp.Compare(one.Says, other.Says))
+	})
 
 	results, err := run(t.Context(), emptyWitness(t), chosen, waitingAtOnce)
 	if err != nil {

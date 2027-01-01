@@ -3,6 +3,7 @@ package main
 import (
 	"cmp"
 	"errors"
+	"hash/crc32"
 	"io/fs"
 	"slices"
 	"strings"
@@ -22,10 +23,10 @@ func TestNoCheckAcceptsAServerThatKeepsNoRule(t *testing.T) {
 	// This server has no database: its twin on SQLite already tries the function of a check.
 	chosen := slices.DeleteFunc(checks.All(), func(check checks.Check) bool { return check.HasTwinOnSQLite })
 
-	// The checks that last the longest come first: none of them is then alone at the end. The others come in the order
-	// of their sentences: those that start a database are neighbours in the list, and would all start one together.
+	// The checks that last the longest come first: none of them is then alone at the end. The others come in an order
+	// without meaning: in the list, those that start a database are neighbours, and too many would start one together.
 	slices.SortFunc(chosen, func(one, other checks.Check) int {
-		return cmp.Or(cmp.Compare(other.Limit, one.Limit), cmp.Compare(one.Says, other.Says))
+		return cmp.Or(cmp.Compare(other.Limit, one.Limit), cmp.Compare(hashOf(one.Says), hashOf(other.Says)))
 	})
 
 	results, err := run(t.Context(), emptyWitness(t), chosen, waitingAtOnce)
@@ -44,6 +45,8 @@ func TestNoCheckAcceptsAServerThatKeepsNoRule(t *testing.T) {
 		}
 	}
 }
+
+func hashOf(sentence string) uint32 { return crc32.ChecksumIEEE([]byte(sentence)) }
 
 func TestReportsWhatFailedAndWhy(t *testing.T) {
 	t.Parallel()

@@ -716,6 +716,7 @@ The texts of an order keep the order of their printing.
 | `slow` | Writes the event `printer.busy` in the logs, at the level `info`, then waits 4 seconds. The line is out before the wait |
 | `endless` | Does the same, but waits 10 minutes, unless the printer is ready |
 | `deadly` | Writes the event `printer.broken` in the logs, at the level `error`, then kills its own process, as a lack of memory would do. The line is out before the end |
+| `missing` | Reads a `PrintedText` with the `get` of its repository, for an identifier just created, which no printed text has. The action lets the error of the core pass, and writes no refusal of its own |
 
 These waits stop when the core interrupts the job. Any other text asks for nothing.
 

@@ -42,14 +42,9 @@ func keepsTwentyLinks(ctx context.Context, server serverWithProviders) error {
 		return errors.Join(err, fmt.Errorf("the user has room for %d links, and added %d", room, added))
 	}
 
-	for _, answer := range answers {
-		if answer.Status == http.StatusConflict {
-			err = errors.Join(err, hasTooManyLinks(answer))
-		}
-	}
-
 	return errors.Join(
-		err, server.fillsLinks(ctx, member, room-added),
+		err, checkEachWithStatus(answers, http.StatusConflict, hasTooManyLinks),
+		server.fillsLinks(ctx, member, room-added),
 		hasTooManyLinks(server.link(ctx, member, server.onGoogle(randomText()))),
 		hasTooManyLinks(server.link(ctx, member, server.onApple(randomText()))),
 		server.signInAs(ctx, first).Is(http.StatusCreated),

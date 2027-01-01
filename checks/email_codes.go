@@ -176,7 +176,7 @@ func opensOneSessionAtOnce(ctx context.Context, server authServer) error {
 		err = errors.Join(err, fmt.Errorf("one code opened %d sessions", opened))
 	}
 
-	return err
+	return errors.Join(err, checkEachWithStatus(answers, http.StatusUnauthorized, isWrongCode))
 }
 
 // countsTriesOfACodeAtOnce sends the right code last: a core that lost one of the tries accepts it.
@@ -187,7 +187,12 @@ func countsTriesOfACodeAtOnce(ctx context.Context, server authServer) error {
 	}
 
 	answers := atOnce(triesPerCode, func() api.Answer { return server.signInWith(ctx, code.wrong()) })
-	_, err = countOf(answers, http.StatusUnauthorized)
+	answers = append(answers, server.signInWith(ctx, code))
 
-	return errors.Join(err, isWrongCode(server.signInWith(ctx, code)))
+	failures := make([]error, len(answers))
+	for number, answer := range answers {
+		failures[number] = isWrongCode(answer)
+	}
+
+	return errors.Join(failures...)
 }

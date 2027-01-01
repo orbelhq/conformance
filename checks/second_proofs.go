@@ -147,7 +147,9 @@ func (u userWithApp) opensOneSessionWith(ctx context.Context, code string) error
 
 	opened, err := countOf(answers, http.StatusCreated, http.StatusUnauthorized)
 
-	return errors.Join(err, onlyOneOpened(opened))
+	return errors.Join(
+		err, onlyOneOpened(opened), checkEachWithStatus(answers, http.StatusUnauthorized, isWrongCode),
+	)
 }
 
 func exemptsOnlyThePIN(ctx context.Context, server authServer) error {

@@ -99,7 +99,7 @@ func countsTriesAtOnce(ctx context.Context, server accountServer, _ user) error 
 		)
 	}
 
-	return err
+	return errors.Join(err, checkEachWithStatus(answers, http.StatusTooManyRequests, isRateLimited))
 }
 
 func limitsOneAddress(maximum int) func(context.Context, accountServer) error {

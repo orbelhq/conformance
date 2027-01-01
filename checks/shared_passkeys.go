@@ -49,15 +49,14 @@ func addToOneAccountAtOnce(ctx context.Context, users ...user) error {
 		sends <- send
 	}
 
-	added, err := countOf(
-		atOnce(cap(sends), func() api.Answer { return (<-sends)() }),
-		http.StatusCreated, http.StatusConflict, http.StatusServiceUnavailable,
-	)
+	answers := atOnce(cap(sends), func() api.Answer { return (<-sends)() })
+
+	added, err := countOf(answers, http.StatusCreated, http.StatusConflict, http.StatusServiceUnavailable)
 	if err == nil && added > 1 {
 		err = fmt.Errorf("the same passkey was added %d times", added)
 	}
 
-	return err
+	return errors.Join(err, checkEachWithStatus(answers, http.StatusConflict, isKnownPasskey))
 }
 
 func (u user) addAgain(ctx context.Context, passkey *webauthn.Passkey) api.Answer {

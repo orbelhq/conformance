@@ -101,13 +101,14 @@ func opensOneSessionPerToken(ctx context.Context, server serverWithProviders) er
 		return err
 	}
 
-	opened, err := countOf(
-		atOnce(8, func() api.Answer { return server.sendToken(ctx, token) }),
-		http.StatusCreated, http.StatusUnauthorized, http.StatusServiceUnavailable,
-	)
+	answers := atOnce(8, func() api.Answer { return server.sendToken(ctx, token) })
+
+	opened, err := countOf(answers, http.StatusCreated, http.StatusUnauthorized, http.StatusServiceUnavailable)
 	if err == nil && opened != 1 {
 		err = fmt.Errorf("the same token opened %d sessions, expected 1", opened)
 	}
 
-	return errors.Join(err, owner.hasSessions(ctx, 2))
+	return errors.Join(
+		err, checkEachWithStatus(answers, http.StatusUnauthorized, isWrongToken), owner.hasSessions(ctx, 2),
+	)
 }

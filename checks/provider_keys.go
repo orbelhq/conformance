@@ -142,8 +142,9 @@ func (s serverWithProviders) readsKeysRarelyOf(ctx context.Context, who identity
 		failures = append(failures, isWrongToken(unknown()))
 	}
 
-	_, err := countOf(atOnce(count, unknown), http.StatusUnauthorized, http.StatusServiceUnavailable)
-	failures = append(failures, err)
+	answers := atOnce(count, unknown)
+	_, err := countOf(answers, http.StatusUnauthorized, http.StatusServiceUnavailable)
+	failures = append(failures, err, checkEachWithStatus(answers, http.StatusUnauthorized, isWrongToken))
 
 	if reads := who.provider.KeyReads() - before; reads > readsPerMinute {
 		failures = append(failures,

@@ -55,14 +55,16 @@ func takesASignatureOnce(ctx context.Context, server authServer) error {
 		return err
 	}
 
-	opened, err := countOf(atOnce(signaturesTogether, func() api.Answer {
-		return server.sendSignature(ctx, request, credential)
-	}), http.StatusCreated, http.StatusUnauthorized, http.StatusServiceUnavailable)
+	answers := atOnce(signaturesTogether, func() api.Answer { return server.sendSignature(ctx, request, credential) })
+
+	opened, err := countOf(answers, http.StatusCreated, http.StatusUnauthorized, http.StatusServiceUnavailable)
 	if err == nil && opened != 1 {
 		err = fmt.Errorf("the same signature opened %d sessions, expected 1", opened)
 	}
 
-	return errors.Join(err, member.hasSessions(ctx, 2))
+	return errors.Join(
+		err, checkEachWithStatus(answers, http.StatusUnauthorized, isWrongPasskey), member.hasSessions(ctx, 2),
+	)
 }
 
 func givesRandomChallenges(ctx context.Context, server authServer) error {

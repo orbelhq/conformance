@@ -115,13 +115,15 @@ func readsCompanyKeysRarely(ctx context.Context, server companyServer) error {
 		err = errors.Join(err, isUnauthenticated(unknown()))
 	}
 
-	_, countErr := countOf(atOnce(count, unknown), http.StatusUnauthorized)
+	for _, answer := range atOnce(count, unknown) {
+		err = errors.Join(err, isUnauthenticated(answer))
+	}
 
 	if requests := server.company.Requests() - before; requests > 2*readsPerMinute {
 		err = errors.Join(err, fmt.Errorf("%d unknown keys made %d requests to the company", 2*count, requests))
 	}
 
-	return errors.Join(err, countErr, server.knows(ctx, "ada"))
+	return errors.Join(err, server.knows(ctx, "ada"))
 }
 
 // sparesAFailingCompany allows the three tries of a call that fails (B22), at each reading.

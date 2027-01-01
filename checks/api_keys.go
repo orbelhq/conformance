@@ -224,7 +224,7 @@ func acceptsPerMinute(answers []api.Answer, limit int) error {
 		err = fmt.Errorf("%d requests of a key were accepted, expected %d", accepted, limit)
 	}
 
-	return err
+	return errors.Join(err, checkEachWithStatus(answers, http.StatusTooManyRequests, isRateLimited))
 }
 
 func hasNoAPIKeyAddresses(ctx context.Context, _ accountServer, member user) error {

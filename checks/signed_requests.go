@@ -124,15 +124,18 @@ func countsSignedRequests(ctx context.Context, partner signingPartner) error {
 		return err
 	}
 
-	refused, err := countOf(
-		atOnce(12, func() api.Answer { return partner.withWrongSecret().sendSigned(ctx, readOfTransfers()) }),
-		http.StatusTooManyRequests, http.StatusUnauthorized,
-	)
+	wrong := atOnce(12, func() api.Answer { return partner.withWrongSecret().sendSigned(ctx, readOfTransfers()) })
+
+	refused, err := countOf(wrong, http.StatusTooManyRequests, http.StatusUnauthorized)
 	if err == nil && refused == 0 {
 		err = errors.New("12 wrong signatures came from one address, and none was refused with 429")
 	}
 
 	answers := atOnce(12, func() api.Answer { return partner.sendSigned(ctx, readOfTransfers()) })
 
-	return errors.Join(err, acceptsPerMinute(answers, 4), other.readsTransfers(ctx))
+	return errors.Join(
+		err, checkEachWithStatus(wrong, http.StatusUnauthorized, isUnauthenticated),
+		checkEachWithStatus(wrong, http.StatusTooManyRequests, isRateLimited),
+		acceptsPerMinute(answers, 4), other.readsTransfers(ctx),
+	)
 }

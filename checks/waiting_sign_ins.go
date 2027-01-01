@@ -111,22 +111,40 @@ func limitsTriesAtOnce(ctx context.Context, own project, _ *databases.Database) 
 			return err
 		}
 
-		read := 0
+		answers := atOnce(together, func() api.Answer { return server.giveSecondProof(ctx, waiting, wrongAppCode) })
+		err = areReadUntilTheLastTry(answers)
 
-		for _, answer := range atOnce(together, func() api.Answer {
-			return server.giveSecondProof(ctx, waiting, wrongAppCode)
-		}) {
-			if isWrongCode(answer) == nil {
-				read++
-			}
-		}
-
-		if read == 0 || read > triesPerSignIn {
-			err = fmt.Errorf("%d codes were read together, expected 1 to %d", read, triesPerSignIn)
+		// A code that received 503 may not count: these ones take the tries that remain.
+		for range triesPerSignIn {
+			err = errors.Join(err, server.giveSecondProof(ctx, waiting, wrongAppCode).Failure())
 		}
 
 		return errors.Join(err, signInHasExpired(server.giveSecondProof(ctx, waiting, member.app.RecoveryCodes[0])))
 	})(ctx, own)
+}
+
+// areReadUntilTheLastTry lets the core answer 503 to some of the codes: the others can hold the sign in.
+func areReadUntilTheLastTry(answers []api.Answer) error {
+	var read, busy int
+
+	var failures []error
+
+	for _, answer := range answers {
+		switch {
+		case isWrongCode(answer) == nil:
+			read++
+		case isBusy(answer) == nil:
+			busy++
+		default:
+			failures = append(failures, signInHasExpired(answer))
+		}
+	}
+
+	if read > triesPerSignIn || read+busy < triesPerSignIn {
+		failures = append(failures, fmt.Errorf("%d codes were read together, expected %d", read, triesPerSignIn))
+	}
+
+	return errors.Join(failures...)
 }
 
 func signInHasExpired(answer api.Answer) error {

@@ -120,7 +120,14 @@ func keepsATrackingNumberUnique(ctx context.Context, witness Witness) error {
 		return fmt.Errorf("%d parcels have the same number, expected 1", created)
 	}
 
-	return witness.API().Post(ctx, parcels, body).RefusesWith(http.StatusConflict, "parcel_already_registered")
+	return errors.Join(
+		checkEachWithStatus(answers, http.StatusConflict, isAlreadyRegistered),
+		isAlreadyRegistered(witness.API().Post(ctx, parcels, body)),
+	)
+}
+
+func isAlreadyRegistered(answer api.Answer) error {
+	return answer.RefusesWith(http.StatusConflict, "parcel_already_registered")
 }
 
 func stopsWaitingForALock(ctx context.Context, server *program.Server) error {

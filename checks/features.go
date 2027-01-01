@@ -152,51 +152,58 @@ func opensToAPercentage(ctx context.Context, own project) error {
 	return onServer(own.settings, func(ctx context.Context, server *program.Server) error {
 		client := api.Client{Address: server.Address}
 
-		if err := own.changeFeature(ctx, program.OpenPreviewToTen); err != nil {
+		openErr := own.changeFeature(ctx, program.OpenPreviewToTen)
+		ten, tenErr := addressesWithFeature(ctx, client)
+		again, againErr := addressesWithFeature(ctx, client)
+		growErr := own.changeFeature(ctx, program.OpenPreviewToTwenty)
+		twenty, twentyErr := addressesWithFeature(ctx, client)
+
+		if err := errors.Join(openErr, tenErr, againErr, growErr, twentyErr); err != nil {
 			return err
 		}
 
-		ten, again := addressesWithFeature(ctx, client), addressesWithFeature(ctx, client)
 		if !slices.Equal(ten, again) {
 			return fmt.Errorf("the same callers do not have the same answer: %v, then %v", ten, again)
 		}
 
-		if err := own.changeFeature(ctx, program.OpenPreviewToTwenty); err != nil {
-			return err
-		}
-
-		twenty := addressesWithFeature(ctx, client)
-		for _, caller := range ten {
-			if !slices.Contains(twenty, caller) {
-				return fmt.Errorf("%s had the feature at 10%%, and lost it at 20%%", caller)
-			}
-		}
-
-		if len(ten) < 5 || len(ten) > 40 || len(twenty) <= len(ten) || len(twenty) > 70 {
-			return fmt.Errorf(
-				"%d then %d callers of %d have the feature, expected about 20 then 40",
-				len(ten),
-				len(twenty),
-				callerCount,
-			)
-		}
-
-		return nil
+		return growsFromTenToTwentyPercent(ten, twenty)
 	})(ctx, Witness{Program: own.program})
 }
 
+func growsFromTenToTwentyPercent(ten, twenty []string) error {
+	for _, caller := range ten {
+		if !slices.Contains(twenty, caller) {
+			return fmt.Errorf("%s had the feature at 10%%, and lost it at 20%%", caller)
+		}
+	}
+
+	if len(ten) < 5 || len(ten) > 40 || len(twenty) <= len(ten) || len(twenty) > 70 {
+		return fmt.Errorf(
+			"%d then %d callers of %d have the feature, expected about 20 then 40", len(ten), len(twenty), callerCount,
+		)
+	}
+
+	return nil
+}
+
 // addressesWithFeature gives the callers for whom the address exists.
-func addressesWithFeature(ctx context.Context, client api.Client) []string {
-	var found []string
+func addressesWithFeature(ctx context.Context, client api.Client) ([]string, error) {
+	var (
+		found    []string
+		failures []error
+	)
 
 	for number := range callerCount {
 		caller := fmt.Sprintf("203.0.113.%d", number+1)
 		request := api.Request{Method: http.MethodGet, Path: previews, Headers: map[string]string{"X-Forwarded-For": caller}}
 
-		if client.Send(ctx, request).Is(http.StatusOK) == nil {
+		answer := client.Send(ctx, request)
+		if answer.Is(http.StatusOK) == nil {
 			found = append(found, caller)
+		} else {
+			failures = append(failures, isHidden(answer))
 		}
 	}
 
-	return found
+	return found, errors.Join(failures...)
 }

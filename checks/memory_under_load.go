@@ -43,8 +43,8 @@ func survivesLargeBodies(ctx context.Context, server *program.Server) error {
 	body := padded(`{"seconds":1}`, megabyte)
 	last := senderAt(server, 0)
 
-	answers, err := askUnderMemoryLimit(server, bodiesTogether, func(number int) api.Answer {
-		return senderAt(server, number).sendBody(ctx, body)
+	answers, err := askUnderMemoryLimit(server, bodiesTogether, func(sender pauseSender) api.Answer {
+		return sender.sendBody(ctx, body)
 	})
 	answers = slices.DeleteFunc(answers, func(answer api.Answer) bool { return answer.Failure() != nil })
 
@@ -61,8 +61,8 @@ func survivesLargeBodies(ctx context.Context, server *program.Server) error {
 func survivesManyValues(ctx context.Context, server *program.Server) error {
 	body := objectOf(`"seconds":0`, `"unknown":`+jsonList(`{"text":"a short text"}`, (mostValues-3)/2))
 
-	answers, err := askUnderMemoryLimit(server, bodiesTogether, func(number int) api.Answer {
-		return senderAt(server, number).sendBody(ctx, body)
+	answers, err := askUnderMemoryLimit(server, bodiesTogether, func(sender pauseSender) api.Answer {
+		return sender.sendBody(ctx, body)
 	})
 	answers = slices.DeleteFunc(answers, func(answer api.Answer) bool { return answer.Failure() != nil })
 
@@ -74,8 +74,8 @@ func survivesManyValues(ctx context.Context, server *program.Server) error {
 }
 
 func survivesSignIns(ctx context.Context, server accountServer, member user) error {
-	answers, err := askUnderMemoryLimit(server.process, signInsTogether, func(number int) api.Answer {
-		return member.signInFrom(ctx, senderAt(server.process, number).address)
+	answers, err := askUnderMemoryLimit(server.process, signInsTogether, func(sender pauseSender) api.Answer {
+		return member.signInFrom(ctx, sender.address)
 	})
 
 	return errors.Join(
@@ -106,10 +106,10 @@ func haveStatusOrAreBusy(answers []api.Answer, status, least int) error {
 	return errors.Join(failures...)
 }
 
-// askUnderMemoryLimit asks all at once, and reads the memory of the server until the last answer. Each request must
-// come from its own address: one caller alone cannot take every turn, nor sign in as often.
+// askUnderMemoryLimit asks all at once, and reads the memory of the server until the last answer. Each request
+// comes from its own address: one caller alone cannot take every turn, nor sign in as often.
 func askUnderMemoryLimit(
-	server *program.Server, times int, ask func(number int) api.Answer,
+	server *program.Server, times int, ask func(pauseSender) api.Answer,
 ) ([]api.Answer, error) {
 	var answers []api.Answer
 
@@ -118,7 +118,7 @@ func askUnderMemoryLimit(
 	go func() {
 		defer close(finished)
 
-		answers = eachAtOnce(times, ask)
+		answers = eachAtOnce(times, func(number int) api.Answer { return ask(senderAt(server, number)) })
 	}()
 
 	most, err := mostMemoryUntil(finished, server)

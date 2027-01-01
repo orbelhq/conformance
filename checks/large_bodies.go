@@ -116,7 +116,11 @@ func keepsTurnsForOtherUsers(ctx context.Context, server accountServer, member u
 
 	busy := sendLargeBodies(ctx, 6, senders...)
 
-	return errors.Join(other.isTreatedAtOnce(ctx), treatsFourAndRefusesTheOthers(<-busy))
+	return errors.Join(
+		other.isTreatedAtOnce(ctx),
+		senders[1].isRefusedAfterItsWait(ctx),
+		treatsFourAndRefusesTheOthers(<-busy),
+	)
 }
 
 func treatsFourAndRefusesTheOthers(answers []api.Answer) error {

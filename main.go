@@ -39,7 +39,9 @@ type selection struct {
 	isWithoutAuth bool
 	// isWithoutMemory leaves out the checks that compare the memory of a server with a limit.
 	isWithoutMemory bool
-	shard           shard
+	// isWithoutInterruption leaves out the checks that need a core that can interrupt a write.
+	isWithoutInterruption bool
+	shard                 shard
 }
 
 // longestShortCheck is how long one check of a short run may last.
@@ -110,6 +112,12 @@ func (c *selection) addLeaveOutOptions() {
 		false,
 		"for a run that measures the coverage: leave out the checks that limit the memory of a server, and name them",
 	)
+	flag.BoolVar(
+		&c.isWithoutInterruption,
+		"no-write-interruption",
+		false,
+		"for PHP, which cannot interrupt a write: leave out the checks that need it, and name them",
+	)
 }
 
 func runChecks(ctx context.Context, witness program.Program, chosen selection) error {
@@ -145,7 +153,8 @@ func (c selection) leftOut(all []checks.Check) []checks.Check {
 
 func (c selection) skips(check checks.Check) bool {
 	return c.isShort && isLong(check) || c.isWithoutAuth && check.OfAuthPackage ||
-		c.isWithoutMemory && check.MeasuresMemory
+		c.isWithoutMemory && check.MeasuresMemory ||
+		c.isWithoutInterruption && check.InterruptsWrite
 }
 
 func (c selection) asksFor(check checks.Check) bool {

@@ -27,6 +27,8 @@ type Check struct {
 	OfAuthPackage bool
 	// MeasuresMemory is true when it compares the memory of a server with a limit.
 	MeasuresMemory bool
+	// InterruptsWrite is true when only a core that can interrupt a write must do it: PHP alone cannot.
+	InterruptsWrite bool
 	// HasTwinOnSQLite is true when another check does the same on SQLite, with the same function.
 	HasTwinOnSQLite bool
 	// Limit is how long a check that waits for the clock may last. The others leave it out.

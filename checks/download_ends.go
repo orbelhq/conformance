@@ -52,15 +52,15 @@ func (d download) receives(part, parts int) error {
 }
 
 func cutsWhoReadsNothing(ctx context.Context, sent download) error {
-	return sent.isCut(ctx, expectedCut{longestSilence, callerIsSlow}, func() error { return nil })
+	return sent.isCut(ctx, expectedCut{after: longestSilence, reason: callerIsSlow}, func() error { return nil })
 }
 
 func cutsWhoSendsEmptyLines(ctx context.Context, sent download) error {
-	return sent.isCut(ctx, expectedCut{longestSilence, callerIsSlow}, sent.SendEmptyLine)
+	return sent.isCut(ctx, expectedCut{after: longestSilence, reason: callerIsSlow}, sent.SendEmptyLine)
 }
 
 func cutsWhoReadsTooSlowly(ctx context.Context, sent download) error {
-	return sent.isCut(ctx, expectedCut{longestSending, callerIsSlow}, sent.readSlowly)
+	return sent.isCut(ctx, expectedCut{after: longestSending, reason: callerIsSlow}, sent.readSlowly)
 }
 
 // endsTheAnswerBeforeItStops makes a pause that is shorter than the time that a server has to end its requests.
@@ -73,11 +73,20 @@ func endsTheAnswerBeforeItStops(ctx context.Context, sent download) error {
 }
 
 func cutsTheAnswerWhenItStops(ctx context.Context, sent download) error {
-	if err := sent.server.AskToStop(); err != nil {
+	return sent.isCutByStop(ctx, expectedCut{after: endTime, reason: serverStops})
+}
+
+// cutsTheAnswerAfterABlockedWrite gives 30 seconds more to a write that PHP cannot interrupt once it is blocked.
+func cutsTheAnswerAfterABlockedWrite(ctx context.Context, sent download) error {
+	return sent.isCutByStop(ctx, expectedCut{after: endTime, blockedWrite: longestSilence, reason: serverStops})
+}
+
+func (d download) isCutByStop(ctx context.Context, expected expectedCut) error {
+	if err := d.server.AskToStop(); err != nil {
 		return err
 	}
 
-	return sent.isCut(ctx, expectedCut{endTime, serverStops}, sent.readSlowly)
+	return d.isCut(ctx, expected, d.readSlowly)
 }
 
 // readSlowly reads a piece at each look: the whole file needs more than the longest sending.
@@ -97,13 +106,15 @@ func writesThatTheCallerLeft(ctx context.Context, sent download) error {
 
 // expectedCut is the time after which the server cuts an answer, and the word that it writes.
 type expectedCut struct {
-	after  time.Duration
-	reason string
+	after time.Duration
+	// blockedWrite is how much later the cut may come, when a write must end first.
+	blockedWrite time.Duration
+	reason       string
 }
 
 // isCut checks when the server leaves, what it writes, and that the connection is over.
 func (d download) isCut(ctx context.Context, expected expectedCut, doMeanwhile func() error) error {
-	waited, err := d.waitForEnd(expected.after+toleratedDelay, doMeanwhile)
+	waited, err := d.waitForEnd(expected.after+expected.blockedWrite+toleratedDelay, doMeanwhile)
 	if err != nil {
 		return err
 	}

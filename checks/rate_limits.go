@@ -34,6 +34,8 @@ func rateLimits() []Check {
 	return []Check{
 		{Says: "refuses what is over REQUESTS_PER_MINUTE, and says when to come back",
 			Rules: []string{"H18", "H22", "H25", "P15"}, Step: 6, Run: refusesTooMany},
+		{Says: "refuses to start when REQUESTS_PER_MINUTE is not a number",
+			Rules: []string{"H18", "P2"}, Step: 6, Run: refusesEachWith(misplacedValue, "REQUESTS_PER_MINUTE")},
 		{Says: "says the limits and what remains", Rules: []string{"H22"}, Step: 6, Run: saysWhatRemains},
 		{Says: "holds the limit of a route for all the servers together",
 			Rules: []string{"H19"}, Step: 6, Run: holdsForAllTheServers},

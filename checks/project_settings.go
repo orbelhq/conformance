@@ -14,9 +14,6 @@ import (
 	"github.com/orbelhq/conformance/program"
 )
 
-// misplacedValue is the secret of another setting, written on the wrong line.
-const misplacedValue = "written-on-the-wrong-line"
-
 // deliverySettings are what the witness read in its three settings.
 type deliverySettings struct {
 	URL      string `json:"url"`

@@ -61,9 +61,10 @@ func asksForTheProjectToKeepThePhones(ctx context.Context, witness Witness) erro
 
 func refusesWrongCompanyAddresses(ctx context.Context, witness Witness) error {
 	return checkEach(map[string]program.Settings{
-		"absent":           {},
-		"in http":          {companySetting: "http://login.company.example/realms/staff"},
-		"without a scheme": {companySetting: "login.company.example/realms/staff"},
+		"absent":                        {},
+		"in http":                       {companySetting: "http://login.company.example/realms/staff"},
+		"the secret of another setting": {companySetting: misplacedValue},
+		"without a scheme":              {companySetting: "login.company.example/realms/staff"},
 		"on this machine in http": {
 			companySetting: "http://127.0.0.1:9/realms/staff", privateHostsSetting: "127.0.0.1:9",
 		},

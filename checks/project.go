@@ -8,7 +8,6 @@ import (
 	"maps"
 	"os"
 	"path/filepath"
-	"strings"
 
 	"github.com/orbelhq/conformance/api"
 	"github.com/orbelhq/conformance/databases"
@@ -241,23 +240,6 @@ func (p project) succeeds(ctx context.Context, command program.Command) error {
 	}
 
 	return err
-}
-
-func (p project) refuses(ctx context.Context, says string, command program.Command) error {
-	result, err := p.program.Run(ctx, p.settings, command)
-	if err != nil {
-		return err
-	}
-
-	if result.Code == 0 {
-		return fmt.Errorf("the program ended with the code 0, as if all was well: %.800s", result.Text)
-	}
-
-	if !strings.Contains(result.Text, says) {
-		return fmt.Errorf("the refusal does not say %q: %.800s", says, result.Text)
-	}
-
-	return nil
 }
 
 // moveMigrationsTo moves the migrations to the folder of one database.

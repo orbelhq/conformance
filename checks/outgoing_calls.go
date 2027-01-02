@@ -172,7 +172,7 @@ func reportsAnUnavailableService(ctx context.Context, witness Witness) error {
 
 func refusesAWrongService(ctx context.Context, witness Witness) error {
 	return startRefusal{
-		program.Settings{"ALLOWED_PRIVATE_HOSTS": "receipts"},
-		[]string{"ALLOWED_PRIVATE_HOSTS", "receipts"},
+		program.Settings{"ALLOWED_PRIVATE_HOSTS": misplacedValue},
+		[]string{"ALLOWED_PRIVATE_HOSTS"},
 	}.check(ctx, witness)
 }

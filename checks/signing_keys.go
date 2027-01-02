@@ -174,7 +174,7 @@ func refusesEndedSigningKeys(ctx context.Context, partner signingPartner) error 
 
 func refusesWithoutEncryptionKey(ctx context.Context, witness Witness) error {
 	return checkEach(map[string]string{
-		"no key": "", "a short key": base64.StdEncoding.EncodeToString([]byte("short")), "not base64": "a key!",
+		"no key": "", "a short key": base64.StdEncoding.EncodeToString([]byte("short")), "not base64": misplacedValue,
 	}, func(key string) error {
 		settings := program.Settings{"API_KEY_PREFIX": "acme"}
 		if key != "" {

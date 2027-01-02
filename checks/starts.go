@@ -17,7 +17,7 @@ func starts() []Check {
 	return []Check{
 		{Says: "refuses to start without a setting that production needs",
 			Rules: []string{"P2"}, Step: 3, Run: refusesEachWith("", "DATABASE_URL", "TRUSTED_PROXIES")},
-		{Says: "refuses to start with a wrong setting, and says what to write",
+		{Says: "refuses to start with a wrong setting, and says what to write without the value that it received",
 			Rules: []string{"P2", "O15", "A6"}, Step: 3, Run: refusesAWrongSetting},
 		{Says: "treats an environment that it does not know as production",
 			Rules: []string{"P2"}, Step: 3, Run: treatsTheUnknownAsProduction},
@@ -53,17 +53,22 @@ func startsWithoutDomain(ctx context.Context, own project) error {
 func refusesAWrongSetting(ctx context.Context, witness Witness) error {
 	return checkEach(map[string]startRefusal{
 		"level that does not exist": {
-			program.Settings{"LOG_LEVEL": "loud"},
-			[]string{"LOG_LEVEL", "loud", "debug", "info", "warn", "error"},
+			program.Settings{"LOG_LEVEL": misplacedValue},
+			[]string{"LOG_LEVEL", "debug", "info", "warn", "error"},
 		},
-		"port that is a word":   {program.Settings{"PORT": "web"}, []string{"PORT", "web", "65535"}},
-		"port that is too high": {program.Settings{"PORT": "65536"}, []string{"PORT", "65536", "65535"}},
-		"port 0":                {program.Settings{"PORT": "0"}, []string{"PORT", "65535"}},
+		"port that is a word":       {program.Settings{"PORT": misplacedValue}, []string{"PORT", "65535"}},
+		"port that is too high":     {program.Settings{"PORT": "65536"}, []string{"PORT", "65535"}},
+		"port that is far too high": {program.Settings{"PORT": misplacedNumber}, []string{"PORT", "65535"}},
+		"port 0":                    {program.Settings{"PORT": "0"}, []string{"PORT", "65535"}},
 		"database that is unknown": {
 			program.Settings{"DATABASE_URL": "oracle://localhost/shop"},
 			[]string{"DATABASE_URL", "sqlite", "mysql", "postgresql"},
 		},
-		"proxy that is a word": {program.Settings{"TRUSTED_PROXIES": "proxy"}, []string{"TRUSTED_PROXIES", "none"}},
+		"database that is a word": {
+			program.Settings{"DATABASE_URL": misplacedValue},
+			[]string{"DATABASE_URL", "sqlite", "mysql", "postgresql"},
+		},
+		"proxy that is a word": {program.Settings{"TRUSTED_PROXIES": misplacedValue}, []string{"TRUSTED_PROXIES", "none"}},
 	}, func(expected startRefusal) error {
 		return expected.check(ctx, witness)
 	})

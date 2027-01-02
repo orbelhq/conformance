@@ -24,6 +24,9 @@ type Fault struct {
 	Message string `json:"message"`
 	Min     *int   `json:"min"`
 	Max     *int   `json:"max"`
+
+	// Choices are the values that the field accepts, when it accepts a few only.
+	Choices []any `json:"choices"`
 }
 
 // Problem checks that the answer is an error with this status, and that its shape is the one of every error (H8).

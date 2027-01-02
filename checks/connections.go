@@ -22,6 +22,9 @@ func connections() []Check {
 			Run: onServer(program.Settings{"DATABASE_CONNECTIONS": "1"}, endsTheWaitForAConnection)},
 		{Says: "keeps its connections when the callers leave and the actions fail",
 			Rules: []string{"M6"}, Step: 4, Run: onServer(program.Settings{"DATABASE_CONNECTIONS": "2"}, keepsItsConnections)},
+		{Says: "refuses to start with a wrong DATABASE_CONNECTIONS or DATABASE_REPLICA_URL",
+			Rules: []string{"D17", "P2", "P17"}, Step: 4,
+			Run: refusesEachWith(misplacedValue, "DATABASE_CONNECTIONS", "DATABASE_REPLICA_URL")},
 	}
 }
 

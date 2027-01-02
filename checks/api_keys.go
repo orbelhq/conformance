@@ -48,8 +48,7 @@ func callersWithAPIKeys() []Check {
 
 func refusesWrongPrefixes(ctx context.Context, witness Witness) error {
 	return checkEach(map[string]string{
-		"one letter":     "a",
-		"21 letters":     strings.Repeat("a", 21),
+		"one letter": "a", "21 letters": strings.Repeat("a", 21), "the secret of another setting": misplacedValue,
 		"a capital":      "Acme",
 		"a digit first":  "1acme",
 		"a line":         "acme_shop",

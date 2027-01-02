@@ -105,13 +105,14 @@ func refusesWrongEmailSettings(ctx context.Context, witness Witness) error {
 	var refusals []startRefusal
 
 	for _, address := range []string{
-		"https://shop:" + password + "@127.0.0.1:9", "shop:" + password + "@127.0.0.1:9", "smtps://",
+		"https://shop:" + password + "@127.0.0.1:9", "shop:" + password + "@127.0.0.1:9", "smtps://", misplacedValue,
 	} {
 		refusals = append(refusals, refusalOfEmailSetting("EMAIL_URL", address))
 	}
 
 	for _, sender := range []string{
-		"shop", "Ma Boutique", "Ma Boutique <shop>", "Ma Boutique <shop@example.com", "shop@example.com, other@example.com",
+		misplacedValue, "Ma Boutique", "Ma Boutique <shop>",
+		"Ma Boutique <shop@example.com", "shop@example.com, other@example.com",
 		"shop@example.com\r\nBcc: eve@example.com", "Ma Boutique\r\nBcc: eve@example.com <shop@example.com>",
 		"Ma Boutique\nBcc: eve@example.com <shop@example.com>",
 	} {

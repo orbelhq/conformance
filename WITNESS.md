@@ -147,6 +147,16 @@ Plans a visit, and answers 201 with it.
 `note` has one example for the documentation, `Near the window`. The answer has `id`, a new UUID version 7, then the same
 fields.
 
+### `GET /v1/visit-lengths` and `POST /v1/visit-lengths`
+
+Both receive `minutes`, required: the length of a visit, one of the three whole numbers 30, 60 and 90. `GET` reads it in the
+query, and `POST` in the body. What is not a number is refused with `wrong_type`, and another number with `unknown_choice`.
+Nothing is stored. Both answer 200:
+
+```json
+{ "minutes": 30 }
+```
+
 ### `GET /v1/countries/{countryCode}`
 
 `countryCode` is a text of the domain, `^[A-Z]{2}$`, refused with `country_code_invalid`. `guests` is a whole number

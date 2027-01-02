@@ -20,6 +20,8 @@ func openAPIDocuments() []Check {
 				program.Settings{"SERVICE_NAME": nameOfService, "SERVICE_VERSION": "1.4.0"}, describesTheService))},
 		{Says: "answers as for an unknown address at /openapi.json, unless OPENAPI is public",
 			Rules: []string{"H11", "H25"}, Step: 12, Run: hidesOpenAPI},
+		{Says: "refuses to start when OPENAPI is neither off nor public",
+			Rules: []string{"H11", "P2"}, Step: 12, Run: refusesEachWith(misplacedValue, "OPENAPI")},
 		{Says: "shows neither its health, nor OpenAPI itself, nor a received webhook in OpenAPI",
 			Rules: []string{"H11"}, Step: 12, Run: onOrderWitness(onSQLiteProject(
 				withDocument(webhookSecrets(), leavesOutOtherAddresses)))},

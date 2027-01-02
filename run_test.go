@@ -134,16 +134,18 @@ func TestChoosesByStepRuleAndContainer(t *testing.T) {
 	}
 }
 
+// checksWithANeed holds one check for each option that leaves some out, after one that every run does.
+func checksWithANeed() []checks.Check {
+	return []checks.Check{
+		{Says: "answers", Step: 3, Rules: []string{"H6"}, Limit: 10 * time.Minute},
+		{Says: "keeps its memory", Step: 9, Rules: []string{"M10"}, Limit: 11 * time.Minute, MeasuresMemory: true},
+		{Says: "sends a code", Step: 11, Rules: []string{"J24"}, OfAuthPackage: true},
+		{Says: "cuts an answer", Step: 12, Rules: []string{"P11"}, InterruptsWrite: true},
+	}
+}
+
 func TestNamesWhatARunLeavesOut(t *testing.T) {
 	t.Parallel()
-
-	all := func() []checks.Check {
-		return []checks.Check{
-			{Says: "answers", Step: 3, Rules: []string{"H6"}, Limit: 10 * time.Minute},
-			{Says: "keeps its memory", Step: 9, Rules: []string{"M10"}, Limit: 11 * time.Minute, MeasuresMemory: true},
-			{Says: "sends a code", Step: 11, Rules: []string{"J24"}, OfAuthPackage: true},
-		}
-	}
 
 	for _, asked := range []struct {
 		choice   selection
@@ -157,14 +159,15 @@ func TestNamesWhatARunLeavesOut(t *testing.T) {
 		{selection{step: 11}, 3, ""},
 		{selection{step: 11, isWithoutAuth: true}, 2, "NOT RUN J24            The core sends a code.\n"},
 		{selection{step: 11, isWithoutMemory: true}, 2, "NOT RUN M10            The core keeps its memory.\n"},
+		{selection{step: 12, isWithoutInterruption: true}, 3, "NOT RUN P11            The core cuts an answer.\n"},
 	} {
 		var out strings.Builder
 
-		if err := nameLeftOut(&out, asked.choice.leftOut(all())); err != nil {
+		if err := nameLeftOut(&out, asked.choice.leftOut(checksWithANeed())); err != nil {
 			t.Fatal(err)
 		}
 
-		if done := len(asked.choice.apply(all())); done != asked.done || out.String() != asked.expected {
+		if done := len(asked.choice.apply(checksWithANeed())); done != asked.done || out.String() != asked.expected {
 			t.Errorf("%+v does %d checks and says %q", asked.choice, done, out.String())
 		}
 	}

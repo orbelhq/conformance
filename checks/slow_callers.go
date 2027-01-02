@@ -44,7 +44,10 @@ func slowCallers() []Check {
 		{Says: "ends an answer that is on its way before it stops",
 			Rules: []string{"P11", "O3"}, Step: 10, Run: onLocalDownload(endsTheAnswerBeforeItStops)},
 		{Says: "cuts an answer 25 seconds after the order to stop, and writes that it was stopping",
-			Rules: []string{"P11", "O3", "O4"}, Step: 10, Run: onLocalDownload(cutsTheAnswerWhenItStops)},
+			Rules: []string{"P11", "O3", "O4"}, Step: 10, InterruptsWrite: true,
+			Run: onLocalDownload(cutsTheAnswerWhenItStops)},
+		{Says: "cuts an answer at most 55 seconds after the order to stop, and writes that it was stopping",
+			Rules: []string{"P11", "O3", "O4"}, Step: 10, Run: onLocalDownload(cutsTheAnswerAfterABlockedWrite)},
 	}
 }
 

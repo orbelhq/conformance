@@ -85,7 +85,9 @@ func ignoresWhatItDoesNotKnow(ctx context.Context, server orderServer) error {
 }
 
 func refusesWrongSecrets(ctx context.Context, witness Witness) error {
-	return checkEach(map[string]string{"no secret": "", "not in base64": "whsec_***"}, func(secret string) error {
+	return checkEach(map[string]string{
+		"no secret": "", "the secret of another setting": misplacedValue, "not in base64": "whsec_***",
+	}, func(secret string) error {
 		settings := webhookSecrets()
 		settings["WALLET_WEBHOOK_SECRET"] = secret
 

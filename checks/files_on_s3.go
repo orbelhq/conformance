@@ -106,7 +106,7 @@ func refusesWrongStoresIn(setting string) func(context.Context, Witness) error {
 		const secret = "a-secret-that-is-not-one"
 
 		refusals := map[string]startRefusal{
-			"an unknown store": {program.Settings{setting: "r2"}, []string{setting, "local", "s3"}},
+			"an unknown store": {program.Settings{setting: misplacedValue}, []string{setting, "local", "s3"}},
 		}
 
 		for _, name := range []string{"S3_URL", "S3_REGION", "S3_BUCKET", "S3_ACCESS_KEY_ID", "S3_SECRET_ACCESS_KEY"} {

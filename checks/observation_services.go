@@ -20,9 +20,9 @@ func observationServices() []Check {
 	return []Check{
 		{Says: "refuses to start with a wrong SENTRY_DSN or OTEL_EXPORTER_OTLP_ENDPOINT",
 			Rules: []string{"P2", "O15"}, Step: 9,
-			Run: refusesEachWith("somewhere", "SENTRY_DSN", "OTEL_EXPORTER_OTLP_ENDPOINT")},
+			Run: refusesEachWith(misplacedValue, "SENTRY_DSN", "OTEL_EXPORTER_OTLP_ENDPOINT")},
 		{Says: "refuses to start when SENTRY_DSN or OTEL_EXPORTER_OTLP_ENDPOINT is a private address that nobody allowed",
-			Rules: []string{"P16"}, Step: 9, Run: refusesPrivateServices},
+			Rules: []string{"P2", "P16"}, Step: 9, Run: refusesPrivateServices},
 		{Says: "sends its last failure to SENTRY_DSN before it ends",
 			Rules: []string{"P11", "O23"}, Step: 9, Run: onReportingServer(onDeveloperMachine(), sendsItsLastFailure)},
 		{Says: "sends its last trace before it ends",
@@ -34,21 +34,28 @@ func observationServices() []Check {
 	}
 }
 
-// refusesPrivateServices also tries https: a core that only refuses to send in clear is not enough.
+// refusesPrivateServices also tries https: a core that only refuses to send in clear is not enough. Each address holds
+// what no refusal may show.
 func refusesPrivateServices(ctx context.Context, witness Witness) error {
-	cases := map[string]program.Settings{}
+	const reports, traces = "SENTRY_DSN", "OTEL_EXPORTER_OTLP_ENDPOINT"
+
+	cases := map[string]startRefusal{}
 
 	for _, host := range []string{"127.0.0.1:4000", "localhost:4000", "[::1]:4000", "10.0.0.7:4000", "169.254.169.254"} {
 		for _, scheme := range []string{"http://", "https://"} {
-			dsn := strings.Replace(sentry.DSN(host), "http://", scheme, 1)
-			cases["SENTRY_DSN="+dsn] = program.Settings{"SENTRY_DSN": dsn}
-			cases["OTEL_EXPORTER_OTLP_ENDPOINT="+scheme+host] = program.Settings{"OTEL_EXPORTER_OTLP_ENDPOINT": scheme + host}
+			dsn := strings.NewReplacer("http://", scheme, sentry.PublicKey, misplacedNumber).Replace(sentry.DSN(host))
+			endpoint := scheme + host + "/" + misplacedValue
+
+			cases[reports+"="+dsn] = startRefusal{
+				program.Settings{reports: dsn}, []string{reports, "ALLOWED_PRIVATE_HOSTS"},
+			}
+			cases[traces+"="+endpoint] = startRefusal{
+				program.Settings{traces: endpoint}, []string{traces, "ALLOWED_PRIVATE_HOSTS"},
+			}
 		}
 	}
 
-	return checkEach(cases, func(settings program.Settings) error {
-		return startRefusal{settings, []string{"ALLOWED_PRIVATE_HOSTS"}}.check(ctx, witness)
-	})
+	return checkEach(cases, func(refusal startRefusal) error { return refusal.check(ctx, witness) })
 }
 
 // onDeveloperMachine makes the core end without waiting 5 seconds first, and show the messages that nobody carries.

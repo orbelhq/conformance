@@ -30,7 +30,7 @@ func refusedIdempotencyKeys() []Check {
 }
 
 func refusesAnUnknownIdempotencyStore(ctx context.Context, witness Witness) error {
-	settings := program.Settings{"IDEMPOTENCY_STORE": "memory"}
+	settings := program.Settings{"IDEMPOTENCY_STORE": misplacedValue}
 
 	return startRefusal{settings, []string{"IDEMPOTENCY_STORE", "database"}}.check(ctx, witness)
 }

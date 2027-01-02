@@ -197,7 +197,8 @@ func refusesWrongSendingKeys(ctx context.Context, witness Witness) error {
 	long := webhookSecrets()["WEBHOOK_SENDING_KEY"]
 
 	return checkEach(map[string]string{
-		"no key": "", "a short key": long[:31], "a short old key": long + "," + long[:31],
+		"no key": "", "the secret of another setting": misplacedValue,
+		"a short key": long[:31], "a short old key": long + "," + long[:31],
 	}, func(key string) error {
 		settings := webhookSecrets()
 		settings["WEBHOOK_SENDING_KEY"] = key

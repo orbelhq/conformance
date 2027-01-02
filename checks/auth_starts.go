@@ -11,6 +11,8 @@ func authStarts() []Check {
 	return []Check{
 		{Says: "refuses to start without a right AUTH_KEY",
 			Rules: []string{"J22", "J44"}, Step: 11, Run: onAuthWitness(refusesWrongAuthKeys)},
+		{Says: "refuses to start when OTPS_PER_IP is not a number",
+			Rules: []string{"J27", "P2"}, Step: 11, Run: onAuthWitness(refusesAWrongLimitOfCodes)},
 		{Says: "refuses to start when a way to sign in is written twice",
 			Rules: []string{"J22"}, Step: 11, Run: refusesAuthProject("method-written-twice")},
 		{Says: "refuses to start without a class that follows UserProvider, or with two",
@@ -28,7 +30,8 @@ func refusesWrongAuthKeys(ctx context.Context, witness Witness) error {
 	short := strings.Repeat("k", 31)
 
 	return checkEach(map[string]string{
-		"absent": "", "too short": short, "nothing after the comma": authKey + ",", "nothing before it": "," + authKey,
+		"absent": "", "too short": short, "the secret of another setting": misplacedValue,
+		"nothing after the comma": authKey + ",", "nothing before it": "," + authKey,
 		"too short after the comma": authKey + "," + short, "too short before it": short + "," + authKey,
 	}, func(key string) error {
 		settings := emailSettings(smtpsScheme, "127.0.0.1:9")
@@ -38,6 +41,14 @@ func refusesWrongAuthKeys(ctx context.Context, witness Witness) error {
 
 		return startRefusal{settings, []string{"AUTH_KEY"}}.check(ctx, witness)
 	})
+}
+
+func refusesAWrongLimitOfCodes(ctx context.Context, witness Witness) error {
+	settings := emailSettings(smtpsScheme, "127.0.0.1:9")
+	settings["AUTH_KEY"] = authKey
+	settings["OTPS_PER_IP"] = misplacedValue
+
+	return startRefusal{settings, []string{"OTPS_PER_IP"}}.check(ctx, witness)
 }
 
 // refusesAuthProject starts a project of the folder `auth/faults`. Its settings are right.

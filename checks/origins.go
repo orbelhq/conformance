@@ -27,7 +27,7 @@ func origins() []Check {
 			Rules: []string{"P15"}, Step: 6,
 			Run: onCheckpointServer(program.Settings{"ALLOWED_ORIGINS": ourSite}, allowsTheHeadersOfTheProject)},
 		{Says: "refuses to start with a website that is not well written",
-			Rules: []string{"P15", "L9"}, Step: 6, Run: refusesAWrongSite},
+			Rules: []string{"P15", "L9", "P2"}, Step: 6, Run: refusesAWrongSite},
 	}
 }
 
@@ -190,9 +190,11 @@ func headerContains(answer api.Answer, name, expected string) error {
 
 func refusesAWrongSite(ctx context.Context, witness Witness) error {
 	return checkEach(
-		map[string]string{"no https": "shop.example.com", "a page": ourSite + "/cart", "everybody": "*"},
+		map[string]string{
+			"no address": misplacedValue, "no https": "shop.example.com", "a page": ourSite + "/cart", "everybody": "*",
+		},
 		func(site string) error {
-			return startRefusal{program.Settings{"ALLOWED_ORIGINS": site}, []string{"ALLOWED_ORIGINS", site}}.check(ctx, witness)
+			return startRefusal{program.Settings{"ALLOWED_ORIGINS": site}, []string{"ALLOWED_ORIGINS"}}.check(ctx, witness)
 		},
 	)
 }

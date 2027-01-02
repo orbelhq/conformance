@@ -88,7 +88,7 @@ func keepsOldCopiesAfterAFailure(ctx context.Context, own project) error {
 
 func refusesWrongBackupSettings(ctx context.Context, own project) error {
 	return checkEach(map[string]program.Settings{
-		"BACKUP_DAYS": {"BACKUP_DAYS": "a month"}, "BACKUP_STORE": {"BACKUP_STORE": "r2"},
+		"BACKUP_DAYS": {"BACKUP_DAYS": misplacedValue}, "BACKUP_STORE": {"BACKUP_STORE": misplacedValue},
 	}, func(wrong program.Settings) error {
 		changed := own
 		changed.settings = maps.Clone(own.settings)

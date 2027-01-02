@@ -17,8 +17,8 @@ func storeSettings() []Check {
 			Rules: []string{"K19", "L9", "R7"}, Step: 7, Run: refusesUnknownStores},
 		{Says: "refuses to start with sessions in Memcached, or in Redis without its address",
 			Rules: []string{"J12", "K19", "R1", "R7"}, Step: 7, Run: onAccountWitness(refusesWrongSessionStores)},
-		{Says: "refuses to start with a store whose address is missing",
-			Rules: []string{"R1", "R7", "T2"}, Step: 7, Run: refusesStoresWithoutAddress},
+		{Says: "refuses to start with a store whose address is missing or wrong",
+			Rules: []string{"P2", "R1", "R7", "T2"}, Step: 7, Run: refusesStoresWithoutAddress},
 		{Says: "sends its sessions, limits and idempotency keys to no store that the project only gives the address of",
 			Rules: []string{"K19", "R1", "R7"}, Step: 7, Run: leavesUnusedStoresAlone},
 		{Says: "starts before its Redis and its Memcached",
@@ -35,10 +35,10 @@ func refusesUnknownStores(ctx context.Context, witness Witness) error {
 	}
 
 	return checkEach(map[string]startRefusal{
-		"the cache in memory":               unknown("CACHE_STORE", "memory", "memcached"),
-		"the limits in memory":              unknown("RATE_LIMIT_STORE", "memory"),
+		"the cache in an unknown store":     unknown("CACHE_STORE", misplacedValue, "memcached"),
+		"the limits in an unknown store":    unknown("RATE_LIMIT_STORE", misplacedValue),
 		"the limits in Memcached":           unknown("RATE_LIMIT_STORE", "memcached"),
-		"the locks in memory":               unknown("LOCK_STORE", "memory"),
+		"the locks in an unknown store":     unknown("LOCK_STORE", misplacedValue),
 		"the locks in Memcached":            unknown("LOCK_STORE", "memcached"),
 		"the idempotency keys in Memcached": unknown("IDEMPOTENCY_STORE", "memcached"),
 	}, func(wrong startRefusal) error { return wrong.check(ctx, witness) })
@@ -51,6 +51,12 @@ func refusesStoresWithoutAddress(ctx context.Context, witness Witness) error {
 		"the limits in Redis":    {program.Settings{"RATE_LIMIT_STORE": "redis"}, []string{"RATE_LIMIT_STORE", "REDIS_URL"}},
 		"the idempotency keys in Redis": {
 			program.Settings{"IDEMPOTENCY_STORE": "redis"}, []string{"IDEMPOTENCY_STORE", "REDIS_URL"},
+		},
+		"the cache in a Redis whose address is wrong": {
+			program.Settings{"CACHE_STORE": "redis", "REDIS_URL": misplacedValue}, []string{"REDIS_URL"},
+		},
+		"the cache in a Memcached whose address is wrong": {
+			program.Settings{"CACHE_STORE": "memcached", "MEMCACHED_URL": misplacedValue}, []string{"MEMCACHED_URL"},
 		},
 		"the locks in Redis": {program.Settings{"LOCK_STORE": "redis"}, []string{"LOCK_STORE", "REDIS_URL"}},
 	}, func(wrong startRefusal) error { return wrong.check(ctx, witness) })

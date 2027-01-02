@@ -73,7 +73,7 @@ func refusesWrongMemoryLimits(ctx context.Context, witness Witness) error {
 		"a space":       "256 MB",
 		"a decimal":     "1.5GB",
 		"a longer unit": "256MBytes",
-		"only words":    "a lot",
+		"only words":    misplacedValue,
 	}, func(limit string) error {
 		return startRefusal{program.Settings{"MEMORY_LIMIT": limit}, []string{"MEMORY_LIMIT"}}.check(ctx, witness)
 	})

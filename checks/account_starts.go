@@ -68,14 +68,20 @@ func hasNoSessionTable(ctx context.Context, witness Witness, database *databases
 func refusesWrongSettings(ctx context.Context, witness Witness) error {
 	return checkEach(map[string]startRefusal{
 		"an unknown store": {
-			program.Settings{"SESSION_STORE": "memory"},
+			program.Settings{"SESSION_STORE": misplacedValue},
 			[]string{"SESSION_STORE", "database"},
 		},
-		"no day":                  {program.Settings{"SESSION_DAYS": "0"}, []string{"SESSION_DAYS", "365"}},
-		"more than a year":        {program.Settings{"SESSION_DAYS": "366"}, []string{"SESSION_DAYS", "365"}},
-		"no session":              {program.Settings{"SESSIONS_PER_USER": "0"}, []string{"SESSIONS_PER_USER", "10"}},
-		"too many sessions":       {program.Settings{"SESSIONS_PER_USER": "10001"}, []string{"SESSIONS_PER_USER", "10"}},
-		"sign ins without number": {program.Settings{"SIGN_INS_PER_IP": "many"}, []string{"SIGN_INS_PER_IP"}},
+		"far more than a year": {program.Settings{"SESSION_DAYS": misplacedNumber}, []string{"SESSION_DAYS", "365"}},
+		"days that are a word": {program.Settings{"SESSION_DAYS": misplacedValue}, []string{"SESSION_DAYS", "365"}},
+		"no day":               {program.Settings{"SESSION_DAYS": "0"}, []string{"SESSION_DAYS", "365"}},
+		"more than a year":     {program.Settings{"SESSION_DAYS": "366"}, []string{"SESSION_DAYS", "365"}},
+		"sessions that are a word": {
+			program.Settings{"SESSIONS_PER_USER": misplacedValue},
+			[]string{"SESSIONS_PER_USER", "10"},
+		},
+		"no session":               {program.Settings{"SESSIONS_PER_USER": "0"}, []string{"SESSIONS_PER_USER", "10"}},
+		"too many sessions":        {program.Settings{"SESSIONS_PER_USER": "10001"}, []string{"SESSIONS_PER_USER", "10"}},
+		"sign ins that are a word": {program.Settings{"SIGN_INS_PER_IP": misplacedValue}, []string{"SIGN_INS_PER_IP"}},
 	}, func(wrong startRefusal) error {
 		wrong.settings["ENCRYPTION_KEY"] = encryptionKey("a")
 

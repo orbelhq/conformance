@@ -104,7 +104,7 @@ func refusesWhatS3Refuses(ctx context.Context, own documentProject, bucket s3Buc
 		"the secret of a key": {"S3_SECRET_ACCESS_KEY", "S3_BUCKET"},
 	}, func(wrong wrongSetting) error {
 		settings := maps.Clone(own.settings)
-		settings[wrong.name] = "a-value-that-is-wrong"
+		settings[wrong.name] = misplacedValue
 
 		output, err := startRefusal{settings, []string{wrong.name}}.output(ctx, Witness{Program: own.program})
 		for _, hidden := range []string{wrong.another, settings["S3_SECRET_ACCESS_KEY"]} {

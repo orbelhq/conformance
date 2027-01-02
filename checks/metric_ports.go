@@ -30,6 +30,8 @@ func metricPorts() []Check {
 			Rules: []string{"O17"}, Step: 9, Run: onWitnessInJobs(onSQLiteProject(showsMetricsOnAnotherHost))},
 		{Says: "shows its metrics on the ports 9464 and 9465 without a setting",
 			Rules: []string{"O17"}, Step: 9, Run: onWitnessInJobs(onSQLiteProject(showsMetricsOnTheDefaultPorts))},
+		{Says: "refuses to start with a wrong METRICS_PORT or METRICS_HOST",
+			Rules: []string{"O17", "P2"}, Step: 9, Run: refusesEachWith(misplacedValue, "METRICS_PORT", "METRICS_HOST")},
 	}
 }
 

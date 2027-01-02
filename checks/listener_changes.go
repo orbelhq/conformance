@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"path/filepath"
 	"slices"
 	"time"
 
@@ -29,17 +28,6 @@ func listenerChanges() []Check {
 				Rules: []string{"F27"}, Step: 8, Run: onNoteWitness(givesNoPastEvent)},
 		},
 	)
-}
-
-// otherVersion copies another version of the witness beside this one, for the same database.
-func (s noteServer) otherVersion(folder string) (project, error) {
-	version, other := s.project, s.original
-	other.Directory = filepath.Join(other.Directory, folder)
-
-	copied, err := other.Copy(filepath.Join(filepath.Dir(s.program.Directory), folder))
-	version.program = copied
-
-	return version, err
 }
 
 // migratedNoteCount is the number of notes that every order has once the migration of the later version is applied.

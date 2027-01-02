@@ -772,6 +772,10 @@ their `id`. The project puts no limit on it. The file `many-invoices.sql`, for P
 have no reminder. Their `id` are `00000000-0000-7000-8000-000000000001`, then `…002`, and so on. All are cancelled, except
 the first one.
 
+The folder `schedules/on-even-minutes` is another version of this project, with its own `program` and its own `migrations`. Only
+the schedule of `ReadMeter` is not the same: `*/2 * * * *`. It works when it is copied alone: nothing in it is a link. The
+checks run the workers of both versions together, on one database.
+
 In `schedules/faults/two-schedules`, a copy of this witness, a second line gives `ReadMeter` another schedule, every 2 minutes.
 
 ## The witness that has settings of its own

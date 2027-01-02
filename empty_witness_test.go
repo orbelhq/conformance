@@ -72,7 +72,7 @@ func writeEmptyFiles(t *testing.T, project string) {
 func rightProjects() []string {
 	return strings.Fields(`
 		accounts api-keys background-calls cache emails empty largest-limits own-phones plain-api-keys project-settings
-		request-order schedules services unused-package webhooks
+		request-order schedules schedules/on-even-minutes services unused-package webhooks
 		approvals/approved-code approvals/changed-code approvals/never-approved
 		auth auth/google-and-apple auth/google-and-devices auth/google-for-known-users auth/google-with-mfa auth/mfa
 		auth/new-accounts auth/passkeys auth/passkeys-as-only-line auth/passkeys-with-mfa auth/pins auth/sms

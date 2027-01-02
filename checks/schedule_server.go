@@ -14,6 +14,8 @@ import (
 )
 
 const (
+	meterStates = "/v1/meter-states"
+
 	// These are states of the meter `main`. A slow one takes 90 seconds, more than the minute between two readings.
 	meterReady  = "ready"
 	meterSlow   = "slow"
@@ -52,7 +54,7 @@ func onScheduleWitness(run func(context.Context, scheduleServer) error) func(con
 }
 
 func (s scheduleServer) changeMeter(ctx context.Context, state string) error {
-	return s.client.Post(ctx, "/v1/meter-states", "{"+field("state", state)+"}").Is(http.StatusNoContent)
+	return s.client.Post(ctx, meterStates, "{"+field("state", state)+"}").Is(http.StatusNoContent)
 }
 
 func (s scheduleServer) listReadings(ctx context.Context) ([]meterReading, error) {

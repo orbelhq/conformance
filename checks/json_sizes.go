@@ -23,6 +23,8 @@ func jsonSizes() []Check {
 			Rules: []string{"M3"}, Step: 6, Run: countsObjectsAndLists},
 		{Says: "accepts 50,000 values for each MB that a route accepts",
 			Rules: []string{"M3", "P22"}, Step: 6, Run: acceptsMoreValuesInALargerBody},
+		{Says: "answers 413 to too many values, even when their JSON is wrong or too deep",
+			Rules: []string{"M3"}, Step: 6, Run: countsBeforeItReads},
 		{Says: "does not count the signs of JSON inside a text",
 			Rules: []string{"M3"}, Step: 6, Run: countsNoSignInsideAText},
 		{Says: "counts the values that follow a text whose last sign is a backslash",
@@ -84,6 +86,25 @@ func countsObjectsAndLists(ctx context.Context, witness Witness) error {
 			isTooLarge(sendUnknownList(ctx, witness.API(), sentPauses, jsonList(two, largest+1))),
 		)
 	})
+}
+
+// countsBeforeItReads is far over the largest number: no rule says how to count the last values of a wrong JSON.
+func countsBeforeItReads(ctx context.Context, witness Witness) error {
+	zeros := jsonList("0", 2*mostValues)
+
+	return checkEach(map[string]string{
+		"a JSON that is not finished":     `{"seconds":0,"unknown":` + zeros,
+		"a field without a value, before": objectOf(`"seconds":`, `"unknown":`+zeros),
+		"a comma without a value":         objectOf(`"seconds":0`, `"unknown":`+zeros, ""),
+		"more than 64 levels, outside":    objectOf(`"seconds":0`, `"unknown":`+nestedAround(zeros)),
+		"more than 64 levels, at the end": objectOf(`"seconds":0`, `"unknown":`+zeros, `"deep":`+nested(65)),
+	}, func(body string) error {
+		return isTooLarge(witness.API().Post(ctx, sentPauses, body))
+	})
+}
+
+func nestedAround(list string) string {
+	return strings.Repeat("[", 64) + list + strings.Repeat("]", 64)
 }
 
 func countsAfterABackslash(ctx context.Context, witness Witness) error {

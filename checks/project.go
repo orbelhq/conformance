@@ -138,6 +138,17 @@ func onProjectCopy(ctx context.Context, witness Witness, run func(context.Contex
 	return errors.Join(err, os.RemoveAll(folder))
 }
 
+// otherVersion copies another version of the witness beside this one, for the same database.
+func (p project) otherVersion(folder string) (project, error) {
+	version, other := p, p.original
+	other.Directory = filepath.Join(other.Directory, folder)
+
+	copied, err := other.Copy(filepath.Join(filepath.Dir(p.program.Directory), folder))
+	version.program = copied
+
+	return version, err
+}
+
 func (p project) migrations() string {
 	return filepath.Join(p.program.Directory, "migrations")
 }

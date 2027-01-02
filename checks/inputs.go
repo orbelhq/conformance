@@ -2,6 +2,7 @@ package checks
 
 import (
 	"context"
+	"fmt"
 	"net/http"
 	"strings"
 )
@@ -17,6 +18,8 @@ func inputs() []Check {
 			Rules: []string{"E7", "H6"}, Step: 3, Run: asksForWhatIsRequired},
 		{Says: "refuses null for a field that can be left out",
 			Rules: []string{"E7", "H13", "H25"}, Step: 3, Run: refusesNull},
+		{Says: "says wrong_type for a number in the place of a text to choose, and unknown_choice for another text",
+			Rules: []string{"H25"}, Step: 8, Run: onScheduleWitness(saysWhyAChoiceIsWrong)},
 		{Says: "refuses an unknown field, at any place", Rules: []string{"H9"}, Step: 3, Run: refusesAnUnknownField},
 	}
 }
@@ -120,6 +123,19 @@ func refusesNull(ctx context.Context, witness Witness) error {
 	for _, name := range []string{"email", "note", "guests"} {
 		if err := witness.API().Post(ctx, visits, visitBody(`"`+name+`":null`)).Blames(name + ": wrong_type"); err != nil {
 			return err
+		}
+	}
+
+	return nil
+}
+
+// saysWhyAChoiceIsWrong sends the state of a meter, which is one of three texts.
+func saysWhyAChoiceIsWrong(ctx context.Context, server scheduleServer) error {
+	for sent, code := range map[string]string{
+		"5": "wrong_type", "true": "wrong_type", "null": "wrong_type", `"5"`: "unknown_choice", `"lost"`: "unknown_choice",
+	} {
+		if err := server.client.Post(ctx, meterStates, `{"state":`+sent+`}`).Blames("state: " + code); err != nil {
+			return fmt.Errorf("%s: %w", sent, err)
 		}
 	}
 

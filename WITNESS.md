@@ -177,7 +177,7 @@ Public. They answer as `GET /v1/countries/{countryCode}`. Their routes say that 
 ### `POST /v1/failures`
 
 Receives `text`, and always fails. The failure says `The stock is unreadable.`, and its cause says `The disk is full.`
-It is thrown at the end of 40 functions that call each other, and each one receives `text`. In a language without
+It is thrown at the end of 200 functions that call each other, and each one receives `text`. In a language without
 exceptions, the action returns the same error with its cause.
 
 ### `GET /v1/unwritable-answers`
@@ -212,7 +212,7 @@ Receives `text`, writes it in the logs four times, and answers 204. The events a
 ### `POST /v1/library-messages`
 
 Receives nothing, writes `Library message` at the level of a warning, and answers 204. The action writes as an installed
-package does, not with the logs of the core: through PSR-3, `log/slog`, `tracing`, `pino` or SLF4J.
+package does, not with the logs of the core: through PSR-3, `log/slog`, `tracing`, `console` in Node.js, or SLF4J.
 
 ### `POST /v1/private-remarks`
 
